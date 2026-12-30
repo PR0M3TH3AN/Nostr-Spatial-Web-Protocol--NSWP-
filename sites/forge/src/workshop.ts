@@ -50,7 +50,7 @@ import { angleFrame, freeWall, isPath, piecesOf, rotate, shifted, toPlan } from 
 import { entrance, exactWords as words, front, wallLength, walls, type Host, type Opening } from "./voxel/openings.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { contains, distance, intersectRims, isStrip, nearest, solids, worldPoint, type Point } from "./voxel/sketch.js";
-import { faces, layout, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
+import { faces, layout, THICKEST, MAX_BLOCKS, MAX_GRASS, MAX_TREES, REGION_LIGHTS, roofStyles, studio, type Block, type Lamp, type Plant, type Studio } from "./voxel/studio.js";
 import { items, Names, sceneSorts, sorts, text, type Author, type Content, type Sort } from "./workshop-names.js";
 import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type RecordStep, type State, type What } from "./workshop-records.js";
 
@@ -105,7 +105,7 @@ const measures = Object.keys(dimensions) as (keyof typeof dimensions)[];
 
 /** The least and the most `layout` takes, in the commands' own measures. test/workshop.test.ts holds them against it. */
 export const limits: Partial<Record<Kind, Record<string, [number, number]>>> = {
-  room: { w: [3, 64], d: [3, 64], h: [2.5, 12], thickness: [0.1, 0.5], pitch: [5, 60], steps: [0.1, 3], base: [0.1, 12], blend: [0.25, 4] }, wall: { h: [0.1, 12], thickness: [0.1, 0.5] }, floor: { w: [0.1, 64], d: [0.1, 64], h: [0.1, 12] },
+  room: { w: [3, 64], d: [3, 64], h: [2.5, 12], thickness: [0.1, 0.5], pitch: [5, 60], steps: [0.1, 3], base: [0.1, 12], blend: [0.25, 4] }, wall: { h: [0.1, 12], thickness: [0.1, THICKEST / 1000] }, floor: { w: [0.1, 64], d: [0.1, 64], h: [0.1, 12] },
   ...(freeShapes.open ? { shape: { w: [0.1, 64], d: [0.1, 64], h: [0.1, 48] } } : {}),
   light: { power: [0, 300], range: [0.5, 24] }, sign: { w: [0.2, 8], tilt: [-90, 90] }, thing: { size: [25, 400] },
 };
@@ -262,6 +262,8 @@ const rim = (b: Block): Point[] => { const a = around(b); return (b.sketch ? cor
 /** Where a building piece stands on the plan, in mm. A traced wall or path is made of short stretches. */
 const plans = (b: Block) => (b.sketch && isStrip(b) ? solids(b).map((part) => part.rim.map((p) => worldPoint(b, p))) : [rim(b)]);
 const middle = (b: Block) => toPlan(b.frame, b.x + b.w / 2, b.z + b.d / 2);
+/** A straight wall is as thick as its box. Its `thickness` ends at half a metre. */
+const thick = (b: Block) => (b.type === "wall" && !b.sketch ? Math.min(b.w, b.d) : b.thickness);
 /** The two ends of a wall's middle line, in mm. */
 const ends = (b: Block) => (b.w >= b.d ? [[b.x, b.z + b.d / 2], [b.x + b.w, b.z + b.d / 2]] : [[b.x + b.w / 2, b.z], [b.x + b.w / 2, b.z + b.d]]).map(([x, z]) => toPlan(b.frame, x, z));
 const short = (hash: string) => hash.slice(0, 12);
@@ -299,7 +301,7 @@ function shown(what: What, v: Content, name: string, ground: Page["ground"], pat
   if (kind === "thing") return { ...out, ...at, y: tidy(m(c.y + (c.liftMm ?? 0))), ...clockwise, size: c.scale, model: c.hash === lampHash ? "lantern" : short(c.hash), ...(c.solid ? { solid: true } : {}) };
   const p = middle(c), wall = kind === "wall" && !c.sketch, [a, b] = ends(c);
   return { ...out, ...(wall ? { from: [tidy(m(a.x)), tidy(m(a.z))], to: [tidy(m(b.x)), tidy(m(b.z))] } : { x: tidy(m(p.x)), z: tidy(m(p.z)), w: m(c.w), d: m(c.d), ...(c.frame ? { turn: c.frame.angle / 100 } : {}) }),
-    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : kind === "shape" ? shownShape(c) : { thickness: m(c.thickness) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}),
+    y: m(c.y), h: m(c.h), ...(kind === "floor" ? {top:m(c.y+c.h)} : kind === "shape" ? shownShape(c) : { thickness: m(thick(c)) }), finish: c.finish, ...(c.tint === undefined ? {} : { color: hex(c.tint) }), ...(c.cladding ? { cladding: c.cladding } : {}),
     ...(c.look ? { pattern: { ...c.look, ...(c.look.joint === undefined ? {} : { joint: hex(c.look.joint) }), x: m(c.look.x ?? 0), y: m(c.look.y ?? 0) } } : {}), ...(c.sketch ? { traced: true } : {}), ...(path ? { path } : {}),
     ...(kind !== "room" ? {} : { ...(c.profile ? { style: c.profile } : {}), door: c.sketch?.entrance ?? c.door ?? "+Z", ...(c.gone ? { gone: c.gone } : {}), ...(c.windows ? { windows: true } : {}), ...(c.trim ? { trim: true } : {}), ...(c.roof ? { roof: c.roofStyle ?? "by style" } : {}), ...(c.roofPitch ? { pitch: c.roofPitch } : {}),
       ...(c.doorWidth ? { doorWidth: m(c.doorWidth) } : {}), ...(c.doorHeight ? { doorHeight: m(c.doorHeight) } : {}), ...(c.doorTop ? { doorTop: c.doorTop } : {}),
@@ -323,7 +325,8 @@ function block(kind: "room" | "wall" | "floor", old: Block | undefined, set: Con
   if (has("thickness")) b.thickness = mm(set.thickness);
   if (kind === "wall" && (has("from") || has("to") || has("thickness"))) {
     const [a, c] = old ? ends(old).map((p) => [m(p.x), m(p.z)]) : [];
-    const [x, z] = (set.from as number[]) ?? a, [u, v] = (set.to as number[]) ?? c, line = freeWall([x, 0, z], [u, 0, v], b.h, b.thickness, b.finish);
+    const [x, z] = (set.from as number[]) ?? a, [u, v] = (set.to as number[]) ?? c, wide = old && !has("thickness") ? thick(old) : b.thickness, line = freeWall([x, 0, z], [u, 0, v], b.h, wide, b.finish);
+    if (wide > THICKEST) throw Error("A wall is at most " + m(THICKEST) + " m thick.");
     delete b.frame;
     b = { ...b, ...line, y: b.y };
   }
