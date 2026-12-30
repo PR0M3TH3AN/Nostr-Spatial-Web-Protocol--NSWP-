@@ -2,7 +2,7 @@
 // Nothing may be drawn, placed or moved on the way, whatever tool is in hand, and a mouse has to do exactly what it did in an older Forge.
 // node --import tsx trials/forge-touchpad-long.mjs [reach] [tools] [edges] [mouse]     (after building Forge; mouse wants OLDER=<folder of an older build>)
 // DIST=<folder> another build, SHOTS=<folder> pictures. Each part takes about a minute. Sealed.
-import { goTo, reveal } from "./forge-tools.mjs";
+import { goTo, pressTool, reveal } from "./forge-tools.mjs";
 import { browser, check, errors, open, pose, shaders, turned, off, until, bad } from "./forge-touchpad-page.mjs";
 
 const parts = process.argv.slice(2), wanted = (p) => !parts.length || parts.includes(p), OLDER = process.env.OLDER;
@@ -152,7 +152,7 @@ try {
     const seen = () => d.ev(() => window.__seen.splice(0)), whole = await page1();
     await page.mouse.move(X, Y); let was = await pose(d); await pinch(X, Y, 1.6); await page.waitForTimeout(250); let now = await pose(d), told = await seen();
     check("the browser's own spread over the map: nearer, and the page stays", (now.size !== was.size || off(now, was) > .01) && turned(now, was) < 1e-3 && told.length > 0 && JSON.stringify(await page1()) === JSON.stringify(whole), told.slice(0, 3));
-    await page.locator("[data-tool=Nature]").first().click(); await d.settled();
+    await pressTool(page.getByLabel("Forge workspace", { exact: true }), "Nature"); await d.settled();
     const over = await d.ev(() => { for (const x of [150, 250, innerWidth - 150]) for (const y of [300, 400, 500]) if (document.elementFromPoint(x, y)?.tagName !== "CANVAS") return [x, y]; return null; });
     check("there is a panel to try it over", !!over, over);
     was = await pose(d); await seen(); await pinch(...over, 1.6); await page.waitForTimeout(250); now = await pose(d); told = await seen();
@@ -178,7 +178,7 @@ try {
     check("Space in a text field writes, and the slide turns as without it", await d.ev(() => window.__field.type === "number" || window.__field.value === " ") && turned(now, was) > .1, field);
     await d.ev(() => window.__field.blur()); was = await pose(d); await slide(d, 30, 0); check("and Space isn't still held afterwards", turned(await pose(d), was) > .1);
     // The way out.
-    await page.keyboard.press("Escape"); await page.locator("[data-tool=Settings]").first().click(); await d.settled();
+    await page.keyboard.press("Escape"); await pressTool(page.getByLabel("Forge workspace", { exact: true }), "Settings"); await d.settled();
     const row = page.getByText("Two fingers on a touchpad", { exact: false }).first(); await row.scrollIntoViewIfNeeded(); await d.pic("row"); await row.click(); await page.waitForTimeout(300);
     was = await pose(d); await slide(d, 0, -30); now = await pose(d); check("set to Zoom, two fingers zoom", turned(now, was) < 1e-3 && (now.size !== was.size || off(now, was) > 1e-3)); await row.click(); await page.waitForTimeout(300);
     was = await pose(d); await slide(d, 0, 30); check("and set back, they turn", turned(await pose(d), was) > .05);
@@ -203,7 +203,7 @@ try {
       await drag(page, [X - 300, Y + 150], [X - 220, Y + 120]); await note("plain drag");
       await page.keyboard.down("Control"); await wheel(-100); await wheel(100); await wheel(-100); await page.keyboard.up("Control"); await note("Ctrl and wheel");
       await d.settled(); shots.push(await page.screenshot({ path: `${process.env.SHOTS ?? ".shots"}/touch-mouse-${name}-1.png` }));
-      await page.locator("[data-tool=Raise]").first().click(); await d.settled(); await page.mouse.move(X, Y);
+      await pressTool(page.getByLabel("Forge workspace", { exact: true }), "Raise"); await d.settled(); await page.mouse.move(X, Y);
       await page.keyboard.down("Shift"); await wheel(-100); await wheel(-100); await wheel(100); await page.keyboard.up("Shift"); await note("Shift and wheel: the brush");
       await wheel(-100); await note("wheel with a brush"); await drag(page, [X, Y], [X + 80, Y + 10]); await page.waitForTimeout(500); await d.settled(); await note("a stroke");
       out.push(["the ground after it", await d.ev(() => JSON.stringify(window.__forge.it().recipe().edits.map(({ id, ...e }) => e)))]);
