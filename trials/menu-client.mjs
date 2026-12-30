@@ -61,6 +61,7 @@ const ABOUT = {
   show: [20, "the menu brought up on a tab at a world's asking: from the view, from a row pressed in the menu, never against the visitor"],
   often: [25, "a world that speaks often: a press in the client's menu is still a press, and a world saying the same thing again has nothing drawn again"],
   covers: [13, "the view clear of the menu: the world told what of its view the client's bar, marks and sheet cover, at a desk's width and a phone's"],
+  again: [12, "a place that comes up after a page that said nothing (one that didn't load, then \"Try again\"): it has its menu, and keeps it through its own load"],
 };
 const asked = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const unknown = asked.filter((n) => !ABOUT[n]);
@@ -161,6 +162,8 @@ const serve = async (ctx, { answerSockets = true, client = CLIENT } = {}) => {
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
     if (url.origin === client) return url.pathname === "/app.js" ? fulfill(route, { status: 200, contentType: TYPES[".js"], body: clientJs }) : url.pathname === "/home.html" ? fulfill(route, { status: 200, contentType: TYPES[".html"], body: said("home") }) : fulfill(route, { status: 200, contentType: TYPES[".html"], body: clientPage });
     if (url.origin === STUCK) return fulfill(route, { status: 200, contentType: TYPES[".html"], body: said("a world that is stuck") });
+    // As a page whose code never came: it loads, and says nothing.
+    if (url.origin === PLAIN && url.pathname === "/silent") return fulfill(route, { status: 200, contentType: TYPES[".html"], body: "<!doctype html><title>silent</title><p>nothing came" });
     if (url.origin === PLAIN) return fulfill(route, { status: 200, contentType: TYPES[".html"], body: said("a page that doesn't speak the words") });
     // "The next world", where a visit needs one: the same build under another site's name.
     if (url.origin === WORLD || url.origin === "https://grove.test") {
@@ -799,7 +802,7 @@ say(state());
   await world2().evaluate(() => { window.__saved2 = window.__nswpTest.signer().saveFile({ name: "photo.txt", type: "text/plain", bytes: new Uint8Array([4]), private: true }); });
   check("vrway/headset: BitLogin's question is in the world's own menu", !!(await until2(async () => ((await tabs()).includes("bl-asks") ? true : null), 10000)), await tabs());
   // With the menu away it waits at the wrist until it is opened (ui/vr-way.ts).
-  await world2().evaluate(() => window.__nswpTest.console?.setOpen(true));
+  await world2().evaluate(() => window.__nswpTest.console?.setOpen(true, "here"));
   await page2.waitForTimeout(1200);
   const drawnYes = await world2().evaluate(() => window.__nswpTest.console?.sheet?.whereIs("Save it") ?? null);
   check("vrway/headset: its press is drawn in the headset's menu", Array.isArray(drawnYes), drawnYes);
@@ -1984,6 +1987,75 @@ VISITS.often = async () => {
     await pressWhenOnTop(page, row);
     check("often: a press after that is a press", !!(await until(() => world().evaluate((n) => window.__often.presses === n + 1, before), 3000)));
   }
+  await ctx.close();
+};
+
+// ---- again: a world in the frame after a page that loaded without a word. Nothing tells the client which page a `here`
+// came from, so the world's is taken for the silent page's load, and its own load drops it: then the client asks.
+// That is so only where the world speaks before its own load is over, as a page does whose pictures are still coming. A
+// quick machine has the load first, and then nothing is lost, on any kit. So a picture in the world's page is held back
+// here until the client has the world's menu, and the order it was heard in is a check of its own.
+VISITS.again = async () => {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1100, height: 700 } });
+  await serve(ctx);
+  let hold = false;
+  await ctx.route(`${WORLD}/`, (route) => {
+    if (!hold) return route.fallback();
+    const html = readFileSync(join(DIST, "index.html"), "utf8").replace("</body>", '<img src="/held.svg" alt="" hidden></body>');
+    return fulfill(route, { status: 200, contentType: TYPES[".html"], headers: siteRules(DIST, { "https://portal.bitblocks.network": CLIENT })("/"), body: html });
+  });
+  await ctx.route(`${WORLD}/held.svg`, async (route) => {
+    await until(() => client(() => window.__order.includes("here") && window.__client.below.world?.title === "The Gallery"), 30000);
+    results["again: the client had the world's menu while its page was still loading"] = await client(() => window.__client.below.world?.title ?? null);
+    await fulfill(route, { status: 200, contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' });
+  });
+  const page = await ctx.newPage();
+  const until = async (ask, ms = 15000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await Promise.resolve().then(ask).catch(() => null);
+      if (got || Date.now() > end) return got;
+      await page.waitForTimeout(100);
+    }
+  };
+  const client = (fn, arg) => page.evaluate(fn, arg);
+  const world = () => page.frames().find((f) => f.url().startsWith(WORLD));
+  await page.goto(`${CLIENT}/?home=${encodeURIComponent(`${CLIENT}/home.html`)}`, { timeout: 60000 });
+  await until(() => client(() => window.__client.below.world?.title === "The Gallery"), 60000);
+  // What the client hears of its frame, in order: its loads, and each `here`. Heard after the kit's own ear.
+  await client(() => {
+    const view = document.getElementById("view");
+    window.__order = [];
+    window.__sizes = [];
+    view.addEventListener("load", () => window.__order.push("load"));
+    addEventListener("message", (e) => {
+      if (e.source !== view.contentWindow) return;
+      if (e.data?.nswp === "here") window.__order.push(e.data.again ? "here again" : "here");
+      if (e.data?.nswp === "menu" && e.data.world) window.__sizes.push(new TextEncoder().encode(JSON.stringify(e.data.world)).length);
+    });
+  });
+  const order = () => client(() => window.__order);
+  await client((to) => (document.getElementById("view").src = to), `${PLAIN}/silent`);
+  await until(async () => (await order()).length > 0);
+  check("again: a page that says nothing has no menu", await client(() => window.__client.below.speaks === false && window.__client.below.world === null), await order());
+  hold = true;
+  await client((to) => (document.getElementById("view").src = to), `${WORLD}/`);
+  await until(async () => (await order()).filter((o) => o === "load").length > 1, 60000);
+  check("again: the world said it was here before its own load was over", (await order()).slice(0, 3).join(", ") === "load, here, load", await order());
+  await until(() => world()?.evaluate(() => window.__nswpTest?.state?.ready === true), 60000);
+  const kept = await until(() => client(() => window.__client.below.speaks && window.__client.below.world?.title === "The Gallery"), 5000);
+  results["again: what the client heard, in order"] = await order();
+  check("again: the world after it has its menu, once its own load is over too", !!kept, await order());
+  await page.waitForTimeout(1500);
+  check("again: it was asked, and answered once for its one load", (await order()).filter((o) => o === "here again").length === 1, await order());
+  results["again: how large each description was, in bytes"] = await client(() => window.__sizes);
+  check("again: with its rows on the client's bar", !!(await until(() => client(() => window.__client.below.port.view().hotbar.some((i) => i.id.startsWith("world:"))), 5000)));
+  check("again: and the world draws no menu of its own", (await world().evaluate(() => document.querySelectorAll("nswp-hud").length)) === 0);
+  await page.screenshot({ path: join(SHOTS, "menu-client-16-again.png") });
+  await client((to) => (document.getElementById("view").src = to), `${PLAIN}/silent`);
+  check("again: a silent page after it has no menu, though it is asked", !!(await until(() => client(() => window.__client.below.speaks === false && window.__client.below.world === null))));
+  await page.waitForTimeout(1500);
+  check("again: and still none a moment later", await client(() => window.__client.below.speaks === false), await order());
   await ctx.close();
 };
 

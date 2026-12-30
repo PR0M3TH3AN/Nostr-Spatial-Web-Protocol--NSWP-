@@ -53,7 +53,7 @@ async function enter(where, vr, file) {
   const pic = (n) => page.screenshot({ path: join(SHOTS, where + "-" + n + ".png") });
   const row = (id) => ev((id) => { const i = window.__nswpTest.controls.view().sections.flatMap((s) => s.items).find((i) => i.id === id); return i ? String(typeof i.label === "function" ? i.label() : i.label) : ""; }, id);
   const go = async () => {
-    await page.goto(WORLD + "/?recipe=" + file);
+    await page.goto(WORLD + "/?tests=all&recipe=" + file);
     if (!await until(() => ev(() => window.__nswpTest?.state?.["forge-ready"] === true), 120000)) throw Error("the world never got ready");
     const start = page.getByRole("button", { name: /^(Start creating|Continue on mobile)$/ });
     if (await start.isVisible().catch(() => false)) await start.click();

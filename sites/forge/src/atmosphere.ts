@@ -1,11 +1,14 @@
 import { onComputer } from "./computer.js";
-import { OneAir } from "./sky-horizon.js";
 import * as T from "three";
+import type { Climate } from "./environment.js";
 import type { Studio } from "./voxel/studio.js";
+import { RainFilm } from "./rain-film.js";
+import { OneAir } from "./sky-horizon.js";
 import { weatherTile } from "./weathering.js";
 
 import { Celestial, celestialShader } from "./celestial.js";
 import { castsShadows, resolveSky } from "./solar.js";
+import type { SkyEffect } from "./sky-air.js";
 import type { CloudShadows } from "./sky-shadows.js";
 import type { WoodShade } from "./wood-shade.js";
 import { onShadowPoints, shadowReach } from "./shadow-edge.js";
@@ -13,10 +16,23 @@ export { daylight } from "./solar.js";
 
 export class Atmosphere {
   private dry=0;
+  readonly rain:RainFilm;
   private air?:OneAir;
   private holdAir=false;
+  // A comparison never edits the recipe. Keep tracking the world's signal
+  // under it so that exit uses the current weather, even if the signal changed.
+  private previewClimate?: Climate;
+  get weatherPreview() { return this.previewClimate; }
+  private get climate() { return this.previewClimate ?? (this.weatherActive ? this.state?.climate : undefined); }
+  previewWeather(w?: Climate) {
+    if (this.previewClimate === w) return;
+    this.rain.preview(w && w.kind);
+    this.previewClimate = w;
+    this.resolve(this.weatherActive);
+    this.updateClouds();
+  }
   get weatherAir(){
-    const w=this.weatherActive ? this.state?.climate : undefined;
+    const w=this.climate;
     return !!(w && (w.fog || ((w.kind==="Rain" || w.kind==="Fog") && w.amount)));
   }
   private halfWidth=32;
@@ -38,6 +54,7 @@ export class Atmosphere {
   private reflectionColor = new T.Color();
   private sunlight = new T.Vector4();
   private weatherActive = false;
+  private underwater = false;
   private exposure = 1;
   private ownsEnable = false;
   private celestial = new Celestial();
@@ -55,6 +72,9 @@ export class Atmosphere {
     formation: { value: new T.Vector2(0, 1) },
   };
   private reflectedDrift = { value: new T.Vector2() };
+  private skyRevision=0;
+  get roomRevision(){ return this.skyRevision; }
+  get roomHorizon(){ return this.uniforms.horizon.value; }
   get reflection(){
     const {zenith,skyLight,coverage,formation,cloudTint}=this.uniforms;
     return {zenith,skyLight,drift:this.reflectedDrift,coverage,formation,cloudTint};
@@ -96,6 +116,7 @@ export class Atmosphere {
           q.x=q.x*formation.y+formation.x;
           #ifdef FORGE_CLOUD_SHADE
             q+=cloudEye;
+            // cloud levels
           #endif
           vec4 m=texture2D(skyNoise,q-drift);
           vec4 n=texture2D(skyNoise,q*2.52-drift*1.43+.16*m.r);
@@ -104,6 +125,7 @@ export class Atmosphere {
           float alpha=smoothstep(edge-.06,edge+.105,cloud)*smoothstep(.008,.17,h);
           vec3 shade=cloudTint*mix(1.,.54,smoothstep(edge+.03,edge+.31,cloud));
           shade=mix(shade,glow*(.49+.55*a),warm*.76);
+          // cloud lighting
           #ifdef FORGE_CLOUD_SHADE
             // Dim the direct solar disc by the same gain as the sun on the
             // ground. Never replace the fine silhouette, even over the sun.
@@ -112,6 +134,7 @@ export class Atmosphere {
           #endif
           c=mix(c,shade+.29*pow(a,12.)*glow*lit,alpha*.95);
         }
+        // weather at horizon
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -125,6 +148,7 @@ export class Atmosphere {
     private fill: T.HemisphereLight,
     readonly light = new T.Color(1,1,1),
   ) {
+    this.rain=new RainFilm(model);
     this.prior = scene.fog;
     this.dome.name = "forge-daylight";
     this.dome.frustumCulled = false;
@@ -142,6 +166,9 @@ export class Atmosphere {
     s.autoUpdate = false;
   }
   apply(s: Studio, reflection: T.Color, sunlight: T.Vector4) {
+    if(this.previewClimate)this.rain.preview(undefined);
+    this.previewClimate = undefined;
+    if(s.atmosphere?.space)this.rain.reset();
     this.state = s;
     this.reflectionColor = reflection;
     this.sunlight = sunlight;
@@ -149,6 +176,7 @@ export class Atmosphere {
     this.updateClouds();
   }
   private resolve(active: boolean) {
+    this.skyRevision++;
     this.weatherActive = active;
     const s = this.state!, d = s.atmosphere;
     const u = this.uniforms;
@@ -165,7 +193,7 @@ export class Atmosphere {
       this.sunlight.w = -1;
       this.fill.color.setHex(0xf3f7ff);
       this.sun.intensity = this.fullSun = s.sun / 100;
-      this.fill.intensity = s.fill / 100;
+      this.fill.intensity = this.fullFill = s.fill / 100;
       this.aim.setFromSphericalCoords(90, ((90 - s.elevation) * Math.PI) / 180, (s.azimuth * Math.PI) / 180);
       this.place();
       u.sunDir.value.copy(this.aim).normalize();
@@ -174,7 +202,7 @@ export class Atmosphere {
       u.coverage.value = 0;
       return;
     }
-    const sky = resolveSky(s, active ? s.climate : undefined);
+    const sky = resolveSky(s, this.climate);
     const { sun, horizon, zenith } = sky;
     this.celestial.apply(d, sky.glare, sky.lit);
     this.exposure = sky.exposure;
@@ -192,7 +220,7 @@ export class Atmosphere {
     this.clearLight.copy(this.light);
     this.sun.shadow.intensity = sky.shade; this.sun.shadow.radius = sky.shadeSky;
     this.wood?.under(sky.wood);
-    this.fill.intensity = sky.fillPower;
+    this.fill.intensity = this.fullFill = sky.fillPower;
     this.reflectionColor.copy(horizon);
     this.sunlight.set(sun.x, sun.y, sun.z, Math.min(1, sky.sunPower * .65));
     this.airColor.copy(horizon);
@@ -213,6 +241,7 @@ export class Atmosphere {
   }
   // A visit-only preview. Never write to the recipe, history or device settings.
   private fullSun = 0;
+  private fullFill = 0;
   /** Incident light for other receivers, e.g. a window in recipe metres.
    * The probe cache can use the unchanged source power between bakes. */
   get sunBeforeClouds() { return this.fullSun; }
@@ -222,45 +251,88 @@ export class Atmosphere {
   private previewClouds = false;
   private holdClouds = false;
   get cloudShadows() { return this.previewClouds; }
+  get skyPreview(){return this.clouds?.air;}
+  // Keep the most recent press while the optional module loads. A new
+  // world cancels the whole request, an undo cancels only its own switch.
   private generation = 0;
+  private pendingSky?: Set<SkyEffect>;
+  skyEffectOn(key: SkyEffect) {
+    return this.skyPreview?.has(key) ?? this.pendingSky?.has(key) ?? false;
+  }
+  private async prepareSky() {
+    const epoch = this.generation;
+    try {
+      const { CloudShadows } = await import("./sky-shadows.js");
+      if (epoch !== this.generation || this.clouds || !(this.previewClouds || this.pendingSky?.size)) return;
+      this.clouds = new CloudShadows(this.model, this.dome.material, this.uniforms.skyNoise.value);
+      this.pendingSky?.forEach(key => this.clouds!.air.set(key, true));
+      this.pendingSky = undefined;
+      this.updateClouds();
+    } catch (err) {
+      if (epoch === this.generation) {
+        this.pendingSky = undefined;
+        this.previewClouds = false;
+      }
+      throw err;
+    }
+  }
   resetSkyPreview() {
     this.generation++;
+    this.rain.reset();
+    this.previewWeather();
+    this.pendingSky = undefined;
     this.previewClouds = false;
+    this.skyPreview?.reset();
+    this.updateClouds();
+  }
+  async setSkyEffect(key: SkyEffect, on: boolean) {
+    if (!this.clouds) {
+      if (!on) { this.pendingSky?.delete(key); return; }
+      const pending = this.pendingSky ??= new Set<SkyEffect>();
+      if (key === "billows") pending.delete("towers");
+      if (key === "towers") pending.delete("billows");
+      pending.add(key);
+      return this.prepareSky();
+    }
+    this.clouds.air.set(key, on);
     this.updateClouds();
   }
   async setCloudShadows(on: boolean) {
     this.previewClouds = on;
-    if (on && !this.clouds) {
-      const epoch = this.generation;
-      try {
-        const { CloudShadows } = await import("./sky-shadows.js");
-        if (epoch !== this.generation || !this.previewClouds) return;
-        this.clouds ??= new CloudShadows(this.model, this.dome.material, this.uniforms.skyNoise.value);
-      } catch (err) {
-        if (epoch === this.generation) this.previewClouds = false;
-        throw err;
-      }
-    }
+    if (on && !this.clouds) return this.prepareSky();
     this.updateClouds();
   }
+  /** Compare the visitor's selection against the unmodified sky. Leave
+   * ordinary sun shadows alone. A world change cancels pending loads. */
   holdSkyTest() {
+    this.previewWeather();
     const epoch=this.generation, objects=this.shadowsHere;
     const weather=this.weatherAir;
-    const demo=!this.previewClouds && !weather;
-    const ready=demo || this.previewClouds ? this.setCloudShadows(true) : Promise.resolve();
-    const shade=this.previewClouds;
+    const demo=!(weather || this.previewClouds || this.skyPreview?.active || this.pendingSky?.size);
+    const ready=demo
+      ? Promise.all([this.setCloudShadows(true),this.setSkyEffect("billows",true)])
+      : this.pendingSky?.size ? this.prepareSky() : Promise.resolve();
+    const shade=this.previewClouds, banks=this.skyEffectOn("billows"), towers=this.skyEffectOn("towers");
+    const mist=this.skyEffectOn("valley"), storm=this.skyEffectOn("front");
+    const show=(on:boolean)=>{
+      if(this.skyPreview)this.skyPreview.testRain=storm && on;
+      this.holdAir=!on;
+      this.holdClouds=!on;
+      this.updateClouds();
+    };
     return {
-      ready, shade, weather,
-      show:(on:boolean)=>{
-        this.holdAir=!on;
-        this.holdClouds=!on;
-        this.updateClouds();
-      },
-      same:()=>weather===this.weatherAir && epoch===this.generation && objects===this.shadowsHere && shade===this.previewClouds,
+      ready, shade, banks, towers, mist, storm, weather, show,
+      same:()=>weather===this.weatherAir && epoch===this.generation && objects===this.shadowsHere && shade===this.previewClouds &&
+        banks===this.skyEffectOn("billows") && towers===this.skyEffectOn("towers") &&
+        mist===this.skyEffectOn("valley") && storm===this.skyEffectOn("front"),
       release:()=>{
-        if(demo && epoch===this.generation)void this.setCloudShadows(false);
+        if(demo && epoch===this.generation){
+          void this.setCloudShadows(false);
+          void this.setSkyEffect("billows",false);
+        }
         this.holdAir=false;
         this.holdClouds=false;
+        if(this.skyPreview)this.skyPreview.testRain=false;
         this.updateClouds();
       },
     };
@@ -272,10 +344,20 @@ export class Atmosphere {
     const u = this.uniforms;
     this.reflectedDrift.value.copy(u.drift.value);
     if (!this.clouds) return;
-    const cover = this.previewClouds && !this.holdClouds && this.fullSun > 0 ? u.coverage.value : 0;
-    const gain = this.clouds.update(this.eye, u.sunDir.value, u.skyLight.value.z, u.formation.value, u.drift.value, cover);
+    const air = this.clouds.air;
+    air.suspend(this.holdClouds || !this.state?.atmosphere || !!this.state.atmosphere.space || this.underwater);
+    const cover = (this.previewClouds || air.form) && !this.holdClouds && this.fullSun > 0 ? u.coverage.value : 0;
+    const gain = this.clouds.update(this.eye, u.sunDir.value, u.skyLight.value.z, u.formation.value, u.drift.value, cover, this.previewClouds);
     this.clouds.reflect(this.reflectedDrift.value);
     this.sun.intensity = this.fullSun * gain;
+    // Near sunrise the sun grazes horizontal surfaces. Let the hemisphere
+    // light the land in proportion to the bright sky, even under cloud.
+    const y = u.sunDir.value.y;
+    const daylight = (this.previewClouds || air.active) && !this.holdClouds && !this.underwater &&
+      this.state?.atmosphere && !this.state.atmosphere.space;
+    const low = daylight ? T.MathUtils.smoothstep(y, -.055, .13) * (1 - T.MathUtils.smoothstep(y, .24, .62)) : 0;
+    const dark = air.darkness(this.eye);
+    this.fill.intensity = this.fullFill * (1 + 1.38 * low * (1 - dark) - .35 * dark) + air.uniforms.stormFlash.value * .85;
     this.sunlight.w = this.state?.atmosphere ? Math.min(1, this.fullSun * .65) * gain : -1;
   }
   private place() {
@@ -310,6 +392,7 @@ export class Atmosphere {
       this.light.copy(this.clearLight);
     }
     if (overview) this.eye.set(0, 0, 0);
+    this.underwater=submerged;
     this.dome.visible = !!d && !submerged;
     // The editor turns the world beneath a fixed camera. Apply only that
     // rotation to the eye-centred dome, never its pan or tabletop scale.
@@ -333,21 +416,27 @@ export class Atmosphere {
       this.uniforms.drift.value.y += wind.y * amount;
     }
     this.updateClouds();
-    const climate=active ? this.state?.climate : undefined;
+    const layer=this.skyPreview?.uniforms;
+    const climate=this.climate;
     const rainy=climate?.kind==="Rain" && !!climate.amount;
-    const wetFog=climate && !rainy && climate.kind!=="Fog" && !climate.fog ? 0 : fog;
-    if(this.holdAir || !d || d.space || submerged || !(wetFog || rainy)){
+    const wetFog=climate && !rainy && climate.kind!=="Fog" && !climate.fog && !layer?.stormLine.value.w ? 0 : fog;
+    const u=this.uniforms;
+    const airOn=!this.holdAir && !!d && !d.space && !submerged && !!(wetFog || rainy || layer?.valley.value.x || layer?.stormLine.value.w);
+    if(this.rain.enabled){
+      this.rain.uniforms.rainSky.value.copy(u.horizon.value);
+      this.rain.uniforms.rainSun.value.copy(u.sunDir.value);
+    }
+    if(!this.air && (airOn || this.rain.enabled)){
+      this.air=new OneAir(this.model,this.dome.material,this.rain);
+      this.air.precipitation(this.scene);
+    }
+    if(!airOn || !this.air){
       this.air?.clear();
       return;
     }
-    const u=this.uniforms;
-    if(!this.air){
-      this.air=new OneAir(this.model,this.dome.material);
-      this.air.precipitation(this.scene);
-    }
     const air=this.air;
     air.update({horizon:u.horizon.value,sun:u.sunDir.value,light:u.skyLight.value,clouds:u.coverage.value,
-      glare:u.glare.value},this.eye,overview?0:this.halfWidth,Math.max(wetFog,rainy ? .003 : 0));
+      glare:u.glare.value},this.eye,overview?0:this.halfWidth,Math.max(wetFog,rainy ? .003 : 0),layer);
     if(air.enabled){
       const weight=air.uniforms.airLayer.value.x;
       this.haze.color.lerp(air.mean,weight);
@@ -403,6 +492,7 @@ export class Atmosphere {
    * `show` is for the test of the shadows themselves.
    */
   holdStart() {
+    if (this.previewClimate) this.previewWeather();
     const kept = this.shadowsHere, preview = this.previewClouds;
     this.holdClouds = true;
     if (this.clouds) this.updateClouds();

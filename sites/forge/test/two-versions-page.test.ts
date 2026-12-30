@@ -19,7 +19,7 @@ const list = async () => { const c = await other(), rows = await c.index(); retu
 const counts = async (of: string) => (await list()).rows.filter((r) => r.world === of).map((r) => r.count);
 type Page = Awaited<ReturnType<typeof open>>;
 const said = (page: Page) => page.f.keeping.said();
-const two = "Harbor was changed on two devices. Both are kept.", going = "Going on with this one. The other is in My Worlds, Harbor, Version history.";
+const two = "Harbor was changed on two devices. Both are kept.", going = "Going on with this one. The other is in My Worlds, Harbor, Earlier versions.";
 const idle = (page: Page) => page.until(() => !/…$/.test(page.line()));
 
 beforeEach(async () => { await open(empty, true); signer.guest = false; small.raw.clear(); large.raw.clear(); account.reset(); date = Date.now() - 900_000; vi.spyOn(console, "warn").mockImplementation(() => {}); });
@@ -53,18 +53,18 @@ test("both stand side by side, it is said once, and a press goes there and back 
   const { page, of, mine, theirs } = await both();
   expect(said(page)).toMatchObject({ name: "Harbor", more: two, warn: false, presses: ["see-other", "go-on-this", "keep-both"] });
   expect(said(page).two.map((s: any) => s.label)).toEqual(["On screen now", "The other one"]);
-  expect(said(page).two[0].small).toMatch(/^saved on this device, /);
-  expect(said(page).two[1].small).toMatch(/^saved on another device, /);
+  expect(said(page).two[0].small).toMatch(/^This device, today /);
+  expect(said(page).two[1].small).toMatch(/^Your other device, /);
   expect(await page.until(() => page.said.includes("Harbor was also changed on another device. Both are kept."))).toBe(true);
   await sees(page, 3);
   expect(page.root()).toBe(theirs);
   // Looked at: from now on the choice is the first press, and the places are the other way round.
   expect(said(page)).toMatchObject({ line: "Changed on two devices", presses: ["go-on-this", "see-other", "keep-both"] });
-  expect(said(page).two[0].small).toMatch(/^saved on another device, /);
-  expect(said(page).two[1].small).toMatch(/^saved on this device, /);
+  expect(said(page).two[0].small).toMatch(/^Your other device, /);
+  expect(said(page).two[1].small).toMatch(/^This device, today /);
   await sees(page, 2);
   expect(page.root()).toBe(mine);
-  expect(said(page).two[0].small).toMatch(/^saved on this device, /);
+  expect(said(page).two[0].small).toMatch(/^This device, today /);
   await page.press("fg-refresh");
   await idle(page);
   expect(page.said.filter((s) => /also changed/.test(s))).toHaveLength(1);
@@ -109,7 +109,7 @@ test("the other one chosen after a look: nothing is sent, and this device's stay
   await sees(page, 3);
   await choose(page, "go-on-this");
   // The account never had this device's: it says so, there and at its picture.
-  const here = "Going on with this one. Yours from this device is in My Worlds, Harbor, Version history, on this device only.";
+  const here = "Going on with this one. Yours from this device is in My Worlds, Harbor, Earlier versions, on this device only.";
   expect(await page.until(() => page.said.includes(here)), JSON.stringify(page.said)).toBe(true);
   expect(said(page).more).toBe(here);
   expect(page.said).not.toContain(going);
@@ -169,7 +169,7 @@ test("chosen, and the other device saves once more: it is two again", async () =
 test("a save the account refuses for it says that this device's is safe, and the next visit knows of both", async () => {
   const { page, of } = await both();
   await page.press("fg-save");
-  expect(await page.until(() => page.warned.includes("Harbor also has changes from another device. Yours are safe here.")), JSON.stringify([page.said, page.warned])).toBe(true);
+  expect(await page.until(() => page.warned.includes("Harbor also has changes from another device. Yours are kept here.")), JSON.stringify([page.said, page.warned])).toBe(true);
   expect(await counts(of)).toEqual([3, 1]);
   const next = await open(empty);
   expect(await next.until(() => / · changed on two devices$/.test(next.label("fg-tile-0"))), next.label("fg-tile-0")).toBe(true);

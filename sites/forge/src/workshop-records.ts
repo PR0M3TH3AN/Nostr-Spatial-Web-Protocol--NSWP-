@@ -3,6 +3,8 @@
  * names, never by their place in a list, and `was` tells how a piece stood before, so that a job can be taken back or
  * shown without opening an older version. How a whole world is read and written by names: stream-state.ts.
  */
+import { joinCast } from "./character-join.js";
+import { laterPaint, Numbers } from "./effect-join.js";
 import { numberOf } from "./lasting-table.js";
 import type { Asset } from "./studio-assets.js";
 import type { Studio } from "./voxel/studio.js";
@@ -31,14 +33,29 @@ export type EditRecord = { v: 1; n: string; by: string; who?: Author; prev?: num
 
 export type Lists = Record<What, Map<string, Content>>;
 type Hold = { effect: number; as: "studioBody" | "studioFace"; thing: string };
+const settings = ["ranger", "rules", "dive", "atmosphere", "climate", "light", "sounds", "paint", "sky", "sun", "fill", "azimuth", "surface"] as const;
 /** A layout by names. `done`: the last record of each author in it. */
-export type State = { rest: Studio; lists: Lists; holds: Hold[]; done: Record<string, number> };
+export type State = { scene?: boolean; rest: Studio; lists: Lists; holds: Hold[]; done: Record<string, number> };
 
 export function read(s: Studio, names: Names, done: State["done"] = {}): State {
   const lists = Object.fromEntries(whats.map((w) => [w, new Map()])) as Lists, name = (piece: object) => names.of(piece)!;
-  for (const i of items(s)) lists[i.sort].set(name(i.piece), i.content);
+  for (const i of items(s, names.active)) lists[i.sort].set(name(i.piece), i.content);
   for (const a of s.models ?? []) lists.model.set(a.hash, a.model as unknown as Content);
   for (const pair of s.joints ?? []) { const both = pair.map((i) => name(s.blocks[i])).sort(); lists.joint.set(both.join("+"), both as unknown as Content); }
+  if (names.active.includes("effect")) {
+    for (const k of settings) if (s[k] !== undefined) lists.rest.set(k, { is: s[k] });
+    // A removal must never move an attachment to the next fixture or copy.
+    for (const e of s.effects ?? []) {
+      const value: Content = { ...e };
+      for (const k of ["support", "pinA", "pinB"] as const) if (e[k]) value[k] = name(s.effects![e[k]! - 1]);
+      for (const k of ["studioBody", "studioFace"] as const) {
+        const ref = e[k];
+        if (ref) value[k] = { ...ref, copy: name(s.models!.find(a => a.hash === ref.hash)!.poses[ref.copy]) };
+      }
+      lists.effect.set(name(e), value);
+    }
+    return { scene: true, rest: s, lists, holds: [], done };
+  }
   // Effects point at a copy by its place in the list.
   const holds = (s.effects ?? []).flatMap((e, effect) => (["studioBody", "studioFace"] as const).flatMap((as): Hold[] => {
     const pose = e[as] && s.models?.find((a) => a.hash === e[as]!.hash)?.poses[e[as]!.copy];
@@ -47,18 +64,42 @@ export function read(s: Studio, names: Names, done: State["done"] = {}): State {
   return { rest: s, lists, holds, done };
 }
 /** The layout again, unchecked, in the order of the names. */
-export function write({ rest, lists, holds }: State): Studio {
-  const { blocks: _b, lights: _l, plants: _p, signs: _s, decals: _d, models: _m, joints: _j, ...settings } = rest;
+export function write({ rest, lists, holds, scene }: State): Studio {
+  const { blocks: _b, lights: _l, plants: _p, signs: _s, decals: _d, models: _m, joints: _j, ...other } = rest;
   const all = <T>(w: What) => [...lists[w].values()] as unknown as T[], some = (key: string, list: unknown[]) => (list.length ? { [key]: list } : {});
   const at = new Map([...lists.block.keys()].map((n, i) => [n, i])), copies = new Map<string, number>(), models = new Map(all<Asset["model"]>("model").map((model, i) => { const hash = [...lists.model.keys()][i]; return [hash, { hash, model, poses: [] } as Asset]; }));
   for (const [name, { hash, ...pose }] of lists.thing) copies.set(name, models.get(hash as string)!.poses.push(pose as unknown as Asset["poses"][number]) - 1);
   const joints = all<[string, string]>("joint").map((pair) => pair.map((n) => at.get(n)!)).filter((pair) => !pair.includes(undefined!));
-  const effects = rest.effects && [...rest.effects];
+  let effects = rest.effects && [...rest.effects];
+  if (scene) {
+    for (const k of settings) {
+      delete other[k];
+      if (lists.rest.has(k)) Object.assign(other, { [k]: lists.rest.get(k)!.is });
+    }
+    delete other.marks;
+    delete other.effects;
+    if (lists.mark.size) other.marks = all("mark");
+    const positions = new Map([...lists.effect.keys()].map((n, i) => [n, i + 1]));
+    effects = lists.effect.size ? [...lists.effect.values()].map(site => {
+      const v = { ...site };
+      for (const k of ["support", "pinA", "pinB"]) if (v[k]) {
+        const index = positions.get(v[k] as string);
+        if (!index) throw Error("Something is attached to that effect. Detach it first.");
+        v[k] = index;
+      }
+      for (const k of ["studioBody", "studioFace"]) if (v[k]) {
+        const ref = v[k] as Content, copy = copies.get(ref.copy as string);
+        if (copy === undefined) throw Error("That thing has physics or paint of its own. It can only be removed by hand.");
+        v[k] = { ...ref, copy };
+      }
+      return v as unknown as NonNullable<Studio["effects"]>[number];
+    }) : undefined;
+  }
   for (const { effect, as, thing } of holds) {
     if (!copies.has(thing)) throw Error("That thing has physics or paint of its own. It can only be removed by hand.");
     effects![effect] = { ...effects![effect], [as]: { ...effects![effect][as], copy: copies.get(thing)! } };
   }
-  return { ...settings, blocks: all("block"), lights: all("light"), ...some("plants", all("plant")), ...some("signs", all("sign")), ...some("decals", all("decal")), ...some("models", [...models.values()].filter((a) => a.poses.length)), ...some("joints", joints), ...(effects ? { effects } : {}) } as Studio;
+  return { ...other, blocks: all("block"), lights: all("light"), ...some("plants", all("plant")), ...some("signs", all("sign")), ...some("decals", all("decal")), ...some("models", [...models.values()].filter((a) => a.poses.length)), ...some("joints", joints), ...(effects ? { effects } : {}) } as Studio;
 }
 
 /**
@@ -107,8 +148,24 @@ function movedIn(a: Map<string, Content>, b: Map<string, Content>): Set<string> 
   return moved;
 }
 
+type Painted = Studio["paint"];
+const isPaint = ([, what, name]: RecordStep) => what === "rest" && name === "paint", paintIn = (lists: Lists) => lists.rest.get("paint")?.is as Painted;
+/** The paint before a step and after it. */
+const paints = (step: RecordStep) => { const is = step[3].is as Painted; return step[0] === "cut" ? { was: is, is: undefined } : { is, was: step[0] === "set" ? ((step[4] as Content).is as Painted) : undefined }; };
+const paintNow = (lists: Lists, is: Painted) => { if (is) lists.rest.set("paint", { is }); else lists.rest.delete("paint"); };
+/** Whom a step placed, changed or took away among the characters. */
+const isCast = ([, what, name]: RecordStep) => what === "rest" && name === "cast";
+function putCast(lists: Lists, [op, , , value, from]: RecordStep) {
+  const told = value.is as Studio["cast"], cast = op === "cut" ? joinCast(told, undefined, castIn(lists)) : joinCast(op === "set" ? ((from as Content).is as Studio["cast"]) : undefined, told, castIn(lists));
+  if (cast) lists.rest.set("cast", { is: cast }); else lists.rest.delete("cast");
+}
+const castIn = (lists: Lists) => lists.rest.get("cast")?.is as Studio["cast"];
 /** One step, on lists of one's own. Something that has gone isn't brought back by changing it. */
-export function put(lists: Lists, [op, what, name, value, after]: RecordStep) {
+export function put(lists: Lists, step: RecordStep) {
+  const [op, what, name, value, after] = step;
+  // What others did to the paint, in a layout of before that had another.
+  if (isPaint(step)) return paintNow(lists, laterPaint(paints(step), paintIn(lists), lists.effect));
+  if (isCast(step)) return putCast(lists, step);
   if (op === "cut") lists[what].delete(name);
   else if (op === "set") { if (lists[what].has(name)) lists[what].set(name, value); }
   else if (after === undefined || lists[what].has(name)) lists[what].set(name, value);
@@ -125,18 +182,35 @@ function insert(list: Map<string, Content>, by: Map<string, [string, Content][]>
 /**
  * The state after these records, in one go. An author's records come in the order of their numbers, so one that is in
  * already changes nothing. `without`: this author's are left out, and those of the others stay. A piece of theirs that
- * somebody else took away and put back is still theirs.
+ * somebody else took away and put back is still theirs. `on`: the stamp of the version that `state` is.
+ * `told`: is given what each did here, with the numbers that their effects have here.
  */
-export function replay<S extends { lists: Lists; done: State["done"] }>(state: S, records: readonly EditRecord[], without?: string): S {
-  const lists = copied(state.lists), done = { ...state.done };
+export function replay<S extends { lists: Lists; done: State["done"] }>(state: S, records: readonly EditRecord[], without?: string, on?: string, told?: (r: EditRecord, steps: RecordStep[]) => void): S {
+  const lists = copied(state.lists), done = { ...state.done }, numbers = new Numbers(paintIn(lists), on);
   let waiting: { list: Map<string, Content>; by: Map<string, [string, Content][]> } | undefined;
   const settle = () => { if (waiting) insert(waiting.list, waiting.by); waiting = undefined; };
   for (const r of records) {
     const { tag, n } = numberOf(r.n);
     if (n <= (done[tag] ?? 0)) continue;
     done[tag] = n;
-    if (tag === without) continue;
-    for (const step of r.steps) {
+    numbers.next(r);
+    if (tag === without) {
+      // Its effects aren't there, and the others' have the numbers that they got beside them.
+      for (const step of r.steps) if (isPaint(step)) numbers.paint(r, paints(step), paintIn(lists));
+      continue;
+    }
+    const here: RecordStep[] = [];
+    for (const made of r.steps) {
+      if (isPaint(made)) {
+        settle();
+        const was = paintIn(lists), is = numbers.paint(r, paints(made), was);
+        paintNow(lists, is);
+        if (is !== was) here.push(is ? (was ? ["set", "rest", "paint", { is }, { is: was }] : ["add", "rest", "paint", { is }]) : ["cut", "rest", "paint", { is: was }]);
+        continue;
+      }
+      // What it was and what it is, each with the number its effect has here.
+      const step = (made[1] === "effect" ? made.map((v, i) => (i === 3 || (i === 4 && made[0] === "set") ? numbers.placed(r, v as Content) : v)) : made) as RecordStep;
+      here.push(step);
       const [op, what, name, value, after] = step, list = lists[what];
       if (without && op === "add" && numberOf(name).tag === without && !state.lists[what].has(name)) continue;
       // Many put back between others, as by Undo: one pass over the list for all of them.
@@ -147,6 +221,7 @@ export function replay<S extends { lists: Lists; done: State["done"] }>(state: S
       } else put(lists, step);
     }
     settle();
+    told?.(r, here);
   }
   return { ...state, lists, done };
 }

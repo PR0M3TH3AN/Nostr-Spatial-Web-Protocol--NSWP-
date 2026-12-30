@@ -1,3 +1,4 @@
+import { roomStain } from "./room-glass.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { LocalReflection, reflectionGLSL } from "./local-reflection.js";
@@ -7,6 +8,7 @@ import { panes, glazing, lighting } from "./fx-data.js";
 export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, l: typeof lighting, metal = false) {
   const mode = metal ? -1 : panes.indexOf(g.style);
   const m = new T.ShaderMaterial({
+    name: "forge-glazing",
     uniforms: {
       ...probe.uniforms,
       sky: { value: sky },
@@ -42,7 +44,7 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
       gl_Position=projectionMatrix*pos;
     }`,
     fragmentShader:
-      reflectionGLSL +
+      reflectionGLSL + roomStain +
       `
     varying vec3 vEye,vN;
     varying vec2 st;
@@ -60,12 +62,7 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
       }else{
         n.xy+=optics.w*sin(p.yx*5.+pattern.w);
         if(pattern.x>3.5){
-          vec2 a=vec2(p.x+p.y,p.y-p.x);
-          vec2 f=abs(fract(a)-.5);
-          lead=smoothstep(.5-pattern.z-.015,.5-pattern.z,max(f.x,f.y));
-          float h=hash(floor(a));
-          vec3 color=h<.3?vec3(.02,.45,.63):h<.65?vec3(.95,.28,.035):h<.85?vec3(.65,.045,.08):vec3(.48,.82,.76);
-          body*=color*2.;
+          body*=fgPaneColor(p,pattern.z,pattern.w,lead)*2.;
         }else if(pattern.x>2.5)n.x+=sin(p.x*17.)*.28;
         else if(pattern.x>1.5){rough=max(rough,.7);body+=.12*hash(floor(p*54.));}
         else if(pattern.x>.5)body*=.16;
@@ -92,6 +89,7 @@ export function wheelMaterial(probe: LocalReflection, shade: Shade, l: typeof li
     specular: new T.Color(l.brass).lerp(new T.Color(0xffffff), 0.24).multiplyScalar(0.47 * polish),
     shininess: 12 + 38 * polish,
   });
+  shade.programs.own(m, "rooms", "probes");
   m.onBeforeCompile = (shader) => {
     shade.bind(shader, fixture);
     Object.assign(shader.uniforms, probe.uniforms, { polish: { value: polish } });

@@ -38,7 +38,7 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **4. A ring shows what your hand can take** (Quest check 124, two minutes). It is the look you chose, "Ring near hand". On the
   Workshop's table, bring an empty hand near the block. A faint ring comes up, brightens, and is gone once you hold it. Does it
   help, or does it get in the way?
-- [ ] **5. The Forge's sculpting test, now with a crowded map after it** (Quest check 113, about six minutes, in BitBrowser; live since
+- [ ] **5. The Forge's sculpting test, now with a crowded map after it** (**No longer needed since Dev Worlds, 28 December.** Quest check 113, about six minutes, in BitBrowser; live since
   2026-12-25, Forge 3da55e8d). Take the Quest off the charger, close BitBrowser completely and open it again. On your wrist: My Worlds →
   Performance tests → **Sculpting · Lantern Tarn and a crowded map**. Point at the map first, then hold the trigger and draw. The second
   map opens by itself; **Stop here** on your wrist ends the test with what you've drawn. It asks at the end how it felt.
@@ -47,7 +47,7 @@ You never type an address on the Quest: each step names the menu or button.
   hand in front of your chest, palm up, and press the arch to open the menu. Point at the arch again with your right hand: it
   should light up, and a press should put the menu away. The menu opens a little nearer your hand there. Does that look right? Close
   and reopen any BitPortal page that was still open first.
-- [ ] **5c. The Forge: how much does sharpness cost?** (Quest check 127, about four minutes, in BitBrowser; live since 2026-12-23, Forge
+- [ ] **5c. The Forge: how much does sharpness cost?** (**No longer needed since Dev Worlds, 28 December.** Quest check 127, about four minutes, in BitBrowser; live since 2026-12-23, Forge
   8a6d9c05). **You can do this one now,** right after the two starts of point 2, with that same build. It shows whether a slightly less
   sharp picture would make BitBrowser smooth, or whether we have to draw less.
   1. First, in BitBrowser: Settings → Display → "Smoother edges in VR worlds". Only read whether it says 2x or 4x, and tell the
@@ -58,7 +58,7 @@ You never type an address on the Quest: each step names the menu or button.
   5. Look straight ahead and hold your head still. There are three parts of about 40 seconds. The middle one looks blurrier on
      purpose. Don't open the menu: that stops the test. If you find yourself out of VR between two parts, press **VR**.
   6. At the end, press the Forge's button on your wrist to read the answer: "Mostly pixels", "Partly pixels", "Not the pixels" or
-     "No answer". It sends itself. If it asks which Quest you have, press yours. "No answer" is no mistake of yours: press
+     "No answer". It sends itself. "No answer" is no mistake of yours: press
      **Run it again**.
 - [ ] **5d. The Forge: rivers, rocks and your water settings** (Quest check 128, as long as you like; live since 2026-12-23).
   1. Paint a new river into a lake or into the sea. Does it run into it without an edge? Is the sand along the water better?
@@ -88,7 +88,7 @@ You never type an address on the Quest: each step names the menu or button.
   1. Don't update BitBrowser between 5c and this one, nor between its two runs. Results from two builds can't be compared.
   2. Close BitBrowser completely and open it again. Leave Agents closed until the test is over.
   3. Open the Forge and go into VR. Raise your left hand, press the Forge's button on your wrist, then the tab **My Worlds**.
-  4. Scroll down to **Performance tests** and press **Trees, land and sea · Palm Bay 640 m**. That is the only press it needs.
+  4. Press **Dev Worlds**, scroll down to **Games and tests** and press **Speed test, Palm Bay**. That is the only press it needs.
   5. It takes you to twelve places by itself, a few seconds at each. Look straight ahead and leave the menu closed. The result sends
      itself.
   6. When it is done, press **Run it again** once.
@@ -114,7 +114,7 @@ You never type an address on the Quest: each step names the menu or button.
   1. In a headset the sun's shadows now start off, for the speed. Bellwater had some in its middle; they are gone there until you switch
      them on. **Do the speed tests first** (points 5c and 5f), with the shadows off: they would make the results slower.
   2. Press the Forge's button on your wrist, then **My Worlds**, and open **Bellwater · Edit 640 m**. Press the button again, then
-     **Settings**, and switch on **Sun shadows · This device**. (The Bellwater under Performance tests has no Settings.)
+     **Settings**, and switch on **Sun shadows · This device**. (The Bellwater of the speed test has no Settings.)
   3. Walk from the wood to the fires and look around. Are the shadows dark enough, and does it still run smoothly?
 - [ ] **5j. The Forge: Delete, and words at your hands** (Quest check 141, four minutes; live since 2026-12-23, Forge 5626bc68).
   1. Open a world of your own in the Forge in VR and look at your hands. A word stands beside each button that does something now. Pick
@@ -124,7 +124,7 @@ You never type an address on the Quest: each step names the menu or button.
   3. The words can be switched off, or left on all the time: **Settings → Button names · This device**.
 - [ ] **5k. The Forge: your island in your account, and one wall out of a room** (Quest check 142, five minutes; live since 2026-12-23,
   Forge f8704bec).
-  1. Reload the Forge once. Open your island in VR, then **My Worlds → Save to account**. It counts the pieces: "Safe on this device. Saving to
+  1. Reload the Forge once. Open your island in VR, then **My Worlds → Save to account**. It counts the pieces: "Kept on this device. Saving to
      your account: 2 of 7." Keep building meanwhile. At the end it says "Saved to your account".
   2. Do it again and leave VR in the middle. Open the island again: the rest goes on by itself.
   3. Choose **Select**, point at a room and pull the trigger, then point at one of its walls and pull again. That wall turns mint. On your
@@ -154,9 +154,9 @@ You never type an address on the Quest: each step names the menu or button.
   3. Open `forge.bitblocks.network/?example=palmbay640` and walk into the jungle. Is it dark enough deep inside, or too dark?
 - [ ] **5p. The Forge: a comment straight to an agent** (Quest check 151, a minute or two at a desk, then two in VR; live since 2026-12-25,
   Forge 3da55e8d). The orchestrator sends you the words. At a desk first: BitLogin's question is easiest there.
-- [ ] **5q. The Forge: watch a house go up** (Quest check 153, about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d).
+- [ ] **5q. The Forge: watch a house go up** (**No longer needed since Dev Worlds, 28 December.** Quest check 153, about three minutes, in BitBrowser; live since 2026-12-25, Forge 3da55e8d).
   My Worlds → Performance tests → **Watch a house go up · Bellwater**, then **Start**. Did the picture ever stand still?
-- [ ] **5r. The Forge: what the sun's shadows cost** (Quest check 154, about five minutes, in BitBrowser; live since 2026-12-25, Forge
+- [ ] **5r. The Forge: what the sun's shadows cost** (**No longer needed since Dev Worlds, 28 December.** Quest check 154, about five minutes, in BitBrowser; live since 2026-12-25, Forge
   3da55e8d). My Worlds → Performance tests → **Sun shadows · BitBrowser only**. It does everything by itself. Do you like the shadows?
 - [ ] **5s. The Forge: into what you just built** (Quest check 158, three minutes; live since 2026-12-25, Forge 5cea74ab).
   1. Open a world of yours in VR, build a wall or a room, and press **Explore**. Do you stand in front of it, facing it?
@@ -195,6 +195,8 @@ You never type an address on the Quest: each step names the menu or button.
 - [ ] **8. BitLogin: press "Test this mint" once** (one minute). A mint is the service that holds your small ecash balance. The test shows
   whether your sats there could be restored from your key if this browser's data were lost. It should say "Passed: nothing
   spent. …". If it says anything else, send the whole sentence.
+- [ ] **BitPulse: one setting at Cloudflare** (about three minutes, before 10 January). It lets BitPulse count busy days to the
+  end. Ask the orchestrator for the steps when you sit down for it; they are written out press by press.
 
 ## Questions only you can answer
 

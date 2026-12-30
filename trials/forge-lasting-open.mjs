@@ -193,7 +193,7 @@ try {
   const before = headOf(away);
   await t.press("fg-save");
   said = await until(t.said, (s) => /can't be read just now/.test(s), 60000);
-  check("away: Save keeps it on this device, and says why the account hasn't got it", /Safe on this device.*can't be read just now.*Save As/.test(said) && !!(await rowOf(away)) && headOf(away) === before, said);
+  check("away: Save keeps it on this device, and says why the account hasn't got it", /Kept on this device.*can't be read just now.*Save As/.test(said) && !!(await rowOf(away)) && headOf(away) === before, said);
   offline = false;
   await t.press("fg-save");
   said = await until(t.said, (s) => /Saved to your account/.test(s), 60000);
@@ -210,7 +210,7 @@ try {
   check("torn: it opens, and says that a part is missing", /part of this world's last version is missing.*Save As/.test(said) && (await t.root()) === torn.info.root, said);
   await t.press("fg-save");
   said = await until(t.said, (s) => /Torn isn't in your account yet/.test(s), 60000);
-  check("torn: Save keeps it on this device, and names Save As", /Safe on this device.*Torn isn't in your account yet.*Save As sends yours/.test(said) && !!(await rowOf(torn)), said);
+  check("torn: Save keeps it on this device, and names Save As", /Kept on this device.*Torn isn't in your account yet.*Save As sends yours/.test(said) && !!(await rowOf(torn)), said);
   const notesOf = () => t.page.evaluate(() => { const k = Object.keys(localStorage).find((k) => /^forge:user:.*:sending$/.test(k)); return (k && localStorage.getItem(k)) ?? ""; });
   check("torn: and it goes on waiting for the account", (await notesOf()).includes(torn.info.world), await notesOf());
   await t.press("fg-as", "Torn away");

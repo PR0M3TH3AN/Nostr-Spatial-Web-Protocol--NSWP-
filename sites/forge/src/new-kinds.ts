@@ -17,12 +17,21 @@ export const waveSettings: { open: boolean } = { open: true };
  * them: that is build 8a6d9c05 of 2026-12-23, which reads worlds up to format 17.
  */
 export const waterJoins: { open: boolean } = { open: true };
-/**
- * The rows that give one wall, floor or ceiling a material of its own (format 22). Closed until a Forge that reads that
- * format has been live for one release.
- */
-export const wallMaterials: { open: boolean } = { open: false };
-/** Tools that give a room's entrance a size of its own (format 22). There is no row for it yet; one waits for this, too. */
-export const entranceSizes: { open: boolean } = { open: false };
+/** Format 22 has been read by the live Forge since 24 December 2026. */
+export const wallMaterials: { open: boolean } = { open: true };
+export const entranceSizes: { open: boolean } = { open: true };
 export const tooNew = (studio?: Studio) => !newKinds.open && formatNeeded(studio) > 12;
 export const comingNext = "The new plants and the rolling sea are only in Palm Bay for now. They come to your own worlds with the next update.";
+
+/** Drawing on a wall and pulling the shape out or in. Format 32 has been read by the live Forge since 28 December 2026. */
+export const faceCuts: { open: boolean } = { open: true };
+/** Formats 33 and 34 are read everywhere. Only --fittings enables new pieces. */
+declare const __roomFittings:boolean;
+export const roomFittings={open:typeof __roomFittings!=="undefined"&&__roomFittings};
+/**
+ * Water at the height of the ground on tall maps, above 24 m or below -8 m (format 49). It stayed closed for one release, so
+ * that the Forge we would go back to reads it.
+ */
+export const highWater: { open: boolean } = { open: true };
+/** Ponds that open into the water they touch, and whose bank slopes up into a hillside. Format 49, closed for one release as well. */
+export const openBanks: { open: boolean } = { open: true };
