@@ -187,21 +187,23 @@ async function run(name) {
       check(!!early, `${name}: the light is ready before the rifle is taken${early ? `, ${(early / 1000).toFixed(1)} s after the room` : ""}`);
     }
     let presses = 0;
+    // Its place is the middle of its base, the magazine's end. It lies on its right side, so its own middle is half its height from there.
+    const middle = -.1375;
     /** Taken off the desk as a person does it: with the dot of the view on it and a click, or by hand. The first press may only ask. */
     const take = async () => {
       presses = 0;
       if (headset) {
-        await ev(([x, , z]) => { window.__nswpTest.teleport(x, z + .55); window.__nswpTest.face(0, 0); }, at);
+        await ev(([x, , z]) => { window.__nswpTest.teleport(x, z + .55); window.__nswpTest.face(0, 0); }, [at[0] + middle, at[1], at[2]]);
         await wait(1200);
         for (; presses < 4 && (await lies()); presses++) {
-          await ev((p) => { const c = window.__xr.controllers; c.right.position.set(p[0], p[1] + .03, p[2]); c.right.quaternion.set(-.38, 0, 0, .925); c.left.position.set(-.3, .9, .05); }, (await lies()).local);
+          await ev((p) => { const c = window.__xr.controllers; c.right.position.set(p[0], p[1] + .03, p[2]); c.right.quaternion.set(-.38, 0, 0, .925); c.left.position.set(-.3, .9, .05); }, (([x, y, z]) => [x + middle, y, z])((await lies()).local));
           await wait(500); await button("right", "squeeze", 250); await wait(1200);
         }
       } else if (name === "touch") {
         await ev(([x, , z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(8, -38); }, at); await wait(1500);
         for (; presses < 4 && (await lies()); presses++) { const [x, y] = await ev(() => window.__nswpTest.screenOf("nswp-laid-rifle")); await page.touchscreen.tap(x + 80, y); await wait(1200); }
       } else {
-        await ev(([x, , z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(2, 0); }, at);
+        await ev(([x, , z]) => { window.__nswpTest.teleport(x + .15, z + .95); window.__nswpTest.face(2, 0); }, [at[0] + middle, at[1], at[2]]);
         await page.mouse.move(550, 350 + 38 * Math.PI / 180 / .0022, { steps: 4 }); await wait(900);
         for (; presses < 4 && (await lies()); presses++) { await page.mouse.down(); await page.mouse.up(); await wait(1200); }
       }
