@@ -212,7 +212,7 @@ export const behindWords = (n: number) => n === 1 ? "1 world isn't in your accou
 /** So many days a world deleted from the account can be brought back. */
 export const BACK_DAYS = 30;
 /** Asked once more, because versions came in that the first question didn't name. */
-export const deleteAgain = (name: string) => name + " was changed on another device since you asked. Delete it anyway?";
+export const deleteAgain = (name: string, local = false) => name + (local ? " changed in another tab." : " was changed on another device since you asked.") + " Delete it anyway?";
 /** A deletion that didn't hold. `saving`: it was another device's, and this one saved. */
 export const undoneWords = (name: string, how: "during" | "after" | "saving") =>
   how === "during" ? name + " was changed on another device while it was being deleted, so it's still here."
@@ -298,6 +298,22 @@ export class Library {
   async letGo(world: string, roots: ReadonlySet<string>) {
     const goes = (r: Entry) => r.world === world && !r.event && roots.has(r.root);
     if (this.list().some(goes)) await this.relist((now) => writeList(now.rows.filter((r) => !goes(r)), now.marks));
+  }
+  // Compare inside the same device write that records the decision. A
+  // second tab can save between the question and this transaction.
+  async decideHere(mark: Mark, previous: number, confirmed?: Entry[]) {
+    let changed = false;
+    const known = new Map(confirmed?.map(r => [r.root, r]));
+    await this.relist(now => {
+      const prior = now.marks.find(m => m.world === mark.world);
+      changed = !!prior && prior.at > previous || !!confirmed && now.rows.some(r => {
+        if (r.world !== mark.world) return false;
+        const old = known.get(r.root);
+        return !old || r.date > old.date || !!r.event && r.event !== old.event;
+      });
+      return writeList(now.rows, changed ? now.marks : mergeMarks(now.marks, [mark]));
+    });
+    return !changed;
   }
   async mark(...marks: Mark[]) {
     const shelf = this.shelf(), text = writeList(shelf.rows, mergeMarks(shelf.marks, marks));

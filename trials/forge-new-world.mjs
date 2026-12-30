@@ -1,4 +1,5 @@
 // After building Forge, node --import tsx trials/forge-new-world.mjs [desk|phone|headset]
+// For Rename, Delete and Undo too: node --import tsx trials/forge-new-world.mjs <dist> <out> desk|phone|headset
 // SHOTS selects the picture folder. VIEW=1280x800 overrides desktop size.
 // TIMES=1 measures draft and full frames for each map size. Every request stays in the local fixture.
 import assert from "node:assert/strict";
@@ -9,11 +10,14 @@ import { chromium } from "playwright-core";
 import { ROOT, SEALED, GRAPHICS, siteRules, fulfill } from "./lib.mjs";
 import { newLandscape } from "../sites/forge/src/new-landscape.ts";
 import { recipeText } from "../sites/forge/src/voxel/recipe.ts";
-const origin="https://forge.bitblocks.network",dist=process.env.DIST??join(ROOT,"sites/forge/dist");
+const devices=["desk","phone","headset"];
+const restore=process.argv.length===5&&!devices.includes(process.argv[2])&&devices.includes(process.argv[4]);
+if(restore)setTimeout(()=>{console.error("Rename, Delete and Undo timed out");process.exit(1);},190000).unref();
+const origin="https://forge.bitblocks.network",dist=restore?process.argv[2]:process.env.DIST??join(ROOT,"sites/forge/dist");
 const app=readFileSync(join(dist,"app.js"),"utf8"),opened=app.replace(/groundHere:\(\)=>([\w$]+)\?\./,"theForge:()=>$1,$&");
 assert.ok(opened!==app,"This build's page has no way in for the trial.");
 const view=process.env.VIEW?.split("x").map(Number),times=!!process.env.TIMES;
-const shots=process.env.SHOTS??mkdtempSync(join(tmpdir(),"forge-new-world-"));
+const shots=restore?process.argv[3]:process.env.SHOTS??mkdtempSync(join(tmpdir(),"forge-new-world-"));
 mkdirSync(shots,{recursive:true});
 console.log("Pictures",shots);
 const types={".html":"text/html",".js":"text/javascript",".json":"application/json",".wasm":"application/wasm",".png":"image/png",".webp":"image/webp",".ogg":"audio/ogg",".glb":"model/gltf-binary",".svg":"image/svg+xml"};
@@ -40,6 +44,7 @@ async function walk(device,desktop=view){
   });
   const page=await ctx.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
+  if(restore)page.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
   const panel=page.getByLabel("Forge worlds",{exact:true});
   const el=id=>panel.locator('[data-id="'+id+'"]');
   const wait=id=>page.waitForFunction(id=>window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds")?.items.some(i=>i.id===id),id,{timeout:30000});
@@ -271,6 +276,24 @@ async function walk(device,desktop=view){
       .items.some(i=>i.id==="fg-tile-0"&&i.label.startsWith("The lookout · ")));
     assert.equal(recipeText(await page.evaluate(()=>window.__forge.recipe())),recipeText(r));
     await picture("8-renamed");
+    if(restore){
+      const label=async id=>{
+        await wait(id);
+        return page.evaluate(id=>window.__nswpTest.controls.view().sections.find(s=>s.id==="my-worlds").items.find(i=>i.id===id).label,id);
+      };
+      await press("fg-tile-0");
+      await press("fg-delete");
+      assert.equal(await label("fg-delete-yes"),"Delete The lookout");
+      assert.match(await label("fg-delete-ask"),/The lookout.*High country/);
+      await picture("9-confirm");
+      await press("fg-delete-yes");
+      assert.match(await label("fg-undelete"),/The lookout/);
+      await picture("10-undo");
+      await press("fg-undelete");
+      assert.ok((await label("fg-tile-0")).startsWith("The lookout · "));
+      assert.equal(recipeText(await page.evaluate(()=>window.__forge.recipe())),recipeText(r));
+      await picture("11-restored");
+    }
     if(!xr){
       const more=panel.locator("details");
       assert.equal(await more.evaluate(d=>d.open),false);
@@ -285,9 +308,9 @@ async function walk(device,desktop=view){
   }finally{await ctx.close();}
 }
 try{
-  for(const d of process.argv.length>2?process.argv.slice(2):times?["desk"]:["desk","phone","headset"]){
+  for(const d of restore?[process.argv[4]]:process.argv.length>2?process.argv.slice(2):times?["desk"]:devices){
     await walk(d);
-    if(d==="desk"&&!view&&!times)await walk("desk-1280x800",[1280,800]);
+    if(!restore&&d==="desk"&&!view&&!times)await walk("desk-1280x800",[1280,800]);
   }
 }
 finally{await browser.close();}

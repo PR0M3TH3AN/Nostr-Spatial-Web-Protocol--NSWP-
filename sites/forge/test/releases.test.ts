@@ -353,3 +353,26 @@ it("refuses private files, altered bytes and stale revisions before requesting a
   await expect(publish(()=>false)).rejects.toThrow(/Review/);
   expect(signer.sign).not.toHaveBeenCalled();
 });
+
+it("a friend's first link follows a second publication and the exact post still opens the first world", async () => {
+  const { game, signer } = await fixture();
+  const posts: ReturnType<typeof sign>[] = [];
+  signer.sign.mockImplementation(async note => sign(note, 1700000000 + posts.length));
+  vi.spyOn(relays, "sendWell").mockImplementation(async event => {
+    posts.push(event);
+    return { took: 1, relays: [], own: 0 };
+  });
+  vi.spyOn(relays, "askOwn").mockImplementation(async filter => ({
+    state: "found" as const, own: [], relays: {},
+    events: filter.kinds?.includes(5) ? [] : posts.filter(p => !filter.ids || filter.ids.includes(p.id)),
+  }));
+  const first = await share(game, signer);
+  const next = structuredClone(game);
+  next.recipe.studio!.game!.pieces.find(p => p.label === "Field journal")!.label = "Dive log";
+  next.info.root = await stateRoot(next.recipe);
+  next.info.date += 1000;
+  expect(await share(next, signer)).not.toBe(first);
+  const friend = { ...signer, guest: true };
+  expect(await resolveWorld(first, friend, true)).toEqual(next);
+  expect(await resolveWorld(first, friend)).toEqual(game);
+});
