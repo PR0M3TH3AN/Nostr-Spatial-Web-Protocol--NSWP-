@@ -25,7 +25,7 @@ it("has a door for every tour stop and every world of ours, each with a name, a 
   expect(halls).toHaveLength(HALLS);
   expect(new Set(halls.map((h: { color: string }) => h.color)).size).toBe(HALLS);
   const count = (id: string) => doors.filter((d) => d.hall === id).length;
-  expect(["worlds", "rooms", "lands", "tests"].map(count)).toEqual([14, 17, 14, 12]);
+  expect(["worlds", "rooms", "lands", "tests"].map(count)).toEqual([14, 18, 14, 12]);
   // A hall may hold more doors than a headset stands at once (16): the nearest are lit, and the rest light up as one walks.
   expect(count("works")).toBe(24);
   for (const stop of tour) {
@@ -123,7 +123,7 @@ it("finds a door by any words of its sign or hall", () => {
 });
 
 it("never stands more doors than one hall may, and fills the one somebody is in", () => {
-  const counts = [14, 17, 14, 12, 22];
+  const counts = [14, 18, 14, 12, 22];
   for (const most of Object.values(HALL_DOORS_MOST)) for (let active = -1; active < HALLS; active++) {
     const got = shares(counts, most, active);
     expect(got.reduce((a, b) => a + b)).toBeLessThanOrEqual(most);

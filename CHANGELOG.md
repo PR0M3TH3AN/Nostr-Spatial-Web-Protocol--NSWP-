@@ -13,6 +13,11 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   the release before gets the five smallest at once, and is asked to reload for the others. A level with one opens in the release before, too.
   A level takes 32 different models with it instead of eight, which every Forge with the Library reads; an older one refuses such a level as a whole. **Duplicate**
   (Shift D in the overview) puts a chosen model in hand once more, as large and turned as it stands. The plain fireplace and rock wait until they look like the rest.
+- **Forge, Build: shapes that stand by themselves** (`--free-shapes`, one release after world format 59 is read): Block, Wedge, Cylinder and Arch in one drag, leaning
+  at any angle, with a material on each side. "Lay it on" puts a shape's foot on any face, "Cut" takes a part off along a line, and Ctrl leaves the first where it
+  was while a second goes along. In a headset a shape turns with the wrist. The grid goes down to 5 cm with the keys [ and ]. Agents have the same in `build`, and
+  Dev Worlds has a stone bridge to walk over.
+- **Agents hear how thick a wall really is** (up to 3 m), and it stays so when they move its ends.
 - **The Forge has a Build mode** (`--build-mode`): the tools for rooms, walls, floors and openings have a layout of their own beside World and Studio,
   at a desk, on a phone and in a headset. Changing between them moves and loads nothing. A material, an opening or a cut goes to what was chosen, or
   to nothing, and the line says what to press first.
