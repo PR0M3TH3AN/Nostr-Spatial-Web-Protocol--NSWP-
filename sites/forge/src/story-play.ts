@@ -5,7 +5,7 @@
  * one who decides (world-play.ts) says how far each scene is and how long ago its line began. Never a time of day: devices' clocks differ.
  * Only the first line waits for its voice, a moment (`patience`). After that words come on time, and a voice that is late is left out.
  */
-import { speakerOf, inScene, type Line, type Scene } from "./story-data.js";
+import { personOf, inScene, type Line, type Scene } from "./story-data.js";
 import type { Point, Stage, StageState } from "./world-play.js";
 import type { Studio } from "./voxel/studio.js";
 
@@ -32,7 +32,7 @@ export class StoryPlay implements Stage {
   private readonly lasts: number[][];
   constructor(
     readonly scenes: readonly Scene[],
-    speakers: Studio["speakers"],
+    people: Studio["people"],
     private readonly at: (character: number) => Point | undefined,
     /** Where the others' eyes are. */
     private readonly others: () => Iterable<readonly [string, Point]> = () => [],
@@ -41,7 +41,7 @@ export class StoryPlay implements Stage {
     /** Whether the first line of a scene can be heard now, or never will be. */
     private readonly ready: (i: number) => boolean = () => true,
   ) {
-    const pace = new Map((speakers ?? []).flatMap((v) => { const p = speakerOf(v); return p ? [[p.id, p.voice.pace] as const] : []; }));
+    const pace = new Map((people ?? []).flatMap((v) => { const p = personOf(v); return p?.voice ? [[p.id, p.voice.pace] as const] : []; }));
     this.who = scenes.map(inScene);
     this.lasts = scenes.map((s) => s.lines.map((l) => lineLasts(l.text, pace.get(l.by))));
   }

@@ -3,7 +3,7 @@ import type { WorldKit } from "../../shared/world.js";
 import { chrHeight, chrLevelCards, chrRadius, type ChrAnchor } from "./character-level-data.js";
 import type { Forge } from "./forge.js";
 import { radioFor } from "./ranger-radio.js";
-import { playable, speakerOf, type Scene } from "./story-data.js";
+import { playable, personOf, type Scene } from "./story-data.js";
 import { earshot, StoryPlay } from "./story-play.js";
 import type { SpeechVoice } from "nswp-sdk/three";
 import type { Studio } from "./voxel/studio.js";
@@ -19,7 +19,7 @@ export class StoryShow {
   private play?: WorldPlay;
   private cast: ChrAnchor[] = [];
   private names = new Map<number, string>();
-  private speakers = new Map<number, ReturnType<typeof speakerOf>>();
+  private people = new Map<number, ReturnType<typeof personOf>>();
   private eyes: [string, Point][] = [];
   private look = 0;
   private bodies: T.Mesh[] = [];
@@ -52,10 +52,10 @@ export class StoryShow {
   }
   private stage(studio: Studio, scenes: Scene[]) {
     this.cast = studio.cast ?? [];
-    this.speakers = new Map((studio.speakers ?? []).flatMap((v) => { const s = speakerOf(v); return s ? [[s.id, s] as const] : []; }));
-    this.names = new Map(this.cast.map((a) => [a.id, this.speakers.get(a.id)?.name ?? chrLevelCards.find((c) => c.who === a.who)!.title]));
+    this.people = new Map((studio.people ?? []).flatMap((v) => { const s = personOf(v); return s ? [[s.id, s] as const] : []; }));
+    this.names = new Map(this.cast.map((a) => [a.id, this.people.get(a.id)?.name ?? chrLevelCards.find((c) => c.who === a.who)!.title]));
     const at = (id: number) => (this.f.cast?.followed(id) ? "with" as const : this.where(id)), others = () => this.eyes;
-    this.story = new StoryPlay(scenes, studio.speakers, (id) => this.where(id), others, (id) => this.cast.some((a) => a.id === id && a.mode === "follow"), (i) => this.voiced(i));
+    this.story = new StoryPlay(scenes, studio.people, (id) => this.where(id), others, (id) => this.cast.some((a) => a.id === id && a.mode === "follow"), (i) => this.voiced(i));
     return { at, others };
   }
   /** The recipe a scene is tried in while the world is built. */
@@ -134,7 +134,7 @@ export class StoryShow {
       Object.assign(here, { panningModel: "equalpower", refDistance: 1.8 });
       here.connect(voices);
       this.shown = { words: new StoryWords(this.f.group), here,
-        voice: new StoryVoice(radioFor(this.kit, this.f).lent, { here, nowhere }, (id) => this.speakers.get(id)?.voice) };
+        voice: new StoryVoice(radioFor(this.kit, this.f).lent, { here, nowhere }, (id) => this.people.get(id)?.voice) };
     } catch { this.pause = 10; } finally { this.coming = false; }
   }
   /** After the mechanics of a picture, before the characters are drawn. */

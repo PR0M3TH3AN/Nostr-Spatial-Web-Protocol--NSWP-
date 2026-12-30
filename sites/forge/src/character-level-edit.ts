@@ -4,7 +4,7 @@ import { studio, type Studio } from "./voxel/studio.js";
 import { entrance } from "./entities.js";
 import { chrBehavior, chrLevelCards, chrPeople, chrLimit, chrRadius, chrRead, chrWrites,
   type ChrAnchor, type ChrBehavior, type ChrPerson } from "./character-level-data.js";
-import { namedHere, speakerOf, withoutSpeaker } from "./story-data.js";
+import { namedHere, personOf, withoutPerson } from "./story-data.js";
 
 export type ChrEdit = {
   do: "place" | "change" | "remove";
@@ -67,10 +67,13 @@ export function chrSession(page:Page){
   return visit;
 }
 
-/** By chance, so that two who each add one on a device of their own seldom give the same number (character-join.ts). */
-export const chrPick={free(taken:(id:number)=>boolean){
+/**
+ * By chance, so that two who each add one on a device of their own seldom give the same number (character-join.ts), and a new one
+ * hardly ever gets that of one long gone. `most`: the highest that every reader takes.
+ */
+export const chrPick={free(taken:(id:number)=>boolean,most=2147483647){
   let id=0;
-  do id=1+Math.floor(Math.random()*999999);while(taken(id));
+  do id=1+Math.floor(Math.random()*most);while(taken(id));
   return id;
 }};
 
@@ -115,8 +118,8 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
       if(Object.keys(step).length!==2) throw Error("Give just the character number to remove.");
       following.delete(old.id);
       list.splice(index,1);
-      const name=told.speakers?.map(speakerOf).find(p=>p?.id===old.id)?.name??chrLevelCards.find(c=>c.who===old.who)!.title;
-      const {studio:rest,lines}=withoutSpeaker(told,old.id);
+      const name=told.people?.map(personOf).find(p=>p?.id===old.id)?.name??chrLevelCards.find(c=>c.who===old.who)!.title;
+      const {studio:rest,lines}=withoutPerson(told,old.id);
       told=rest;
       if(lines)also.push(name+" and "+(lines===1?"1 line":lines+" lines")+" deleted.");
       continue;

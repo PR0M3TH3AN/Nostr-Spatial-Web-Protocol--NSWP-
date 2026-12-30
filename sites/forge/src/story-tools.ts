@@ -2,7 +2,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import { chrLevelCards, type ChrAnchor } from "./character-level-data.js";
 import type { Forge } from "./forge.js";
-import { lettersLeft, lineLimit, sceneFull, sceneLimit, sceneOf, speakerOf, starts, type Line, type Scene, type Start } from "./story-data.js";
+import { lettersLeft, lineLimit, sceneFull, sceneLimit, sceneOf, personOf, starts, type Line, type Scene, type Start } from "./story-data.js";
 import { storyApply, triggers, voiceName, voices, type StoryEdit, type VoiceName } from "./story-edit.js";
 
 const whens: Record<Start, string> = { near: "Somebody comes near", press: "They are pressed", start: "Right away", signal: "Something happened" };
@@ -27,10 +27,10 @@ export class StoryTools {
     for (const v of this.studio?.scenes ?? []) { const s = sceneOf(v); if (s && s.at === id) return s; }
     return;
   }
-  private speaker(id?: number) { return this.studio?.speakers?.map(speakerOf).find((s) => s?.id === id); }
+  private person(id?: number) { return this.studio?.people?.map(personOf).find((s) => s?.id === id); }
   name(id: number) {
     const who = this.cast.find((a) => a.id === id)?.who;
-    return this.speaker(id)?.name ?? chrLevelCards.find((c) => c.who === who)?.title ?? "Somebody";
+    return this.person(id)?.name ?? chrLevelCards.find((c) => c.who === who)?.title ?? "Somebody";
   }
   private handle(id: number) { return this.f.cast!.visit.handle(id); }
   /** One of these pages is open, in place of the character's own rows. */
@@ -115,7 +115,7 @@ export class StoryTools {
     row("name", () => writes() && !!scene(), { kind: "field", label: "Name", holds: here, does: "Rename", about: () => "name " + c()?.id,
       act: async (v) => { await this.apply({ do: "name", character: this.handle(c()!.id), name: v?.trim() === chrLevelCards.find((x) => x.who === c()!.who)!.title ? "" : (v ?? "") }); } });
     row("voice", () => writes() && !!scene(), { kind: "line", label: "Voice", act() {} });
-    for (const v of Object.keys(voices) as VoiceName[]) row("voice-" + v, () => writes() && !!scene(), { label: voices[v].title, on: () => voiceName(this.speaker(c()?.id)?.voice) === v,
+    for (const v of Object.keys(voices) as VoiceName[]) row("voice-" + v, () => writes() && !!scene(), { label: voices[v].title, on: () => voiceName(this.person(c()?.id)?.voice) === v,
       act: async () => {
         const by = c()!.id, said = scene()?.lines.find((l) => l.by === by)?.text;
         if (await this.apply({ do: "voice", character: this.handle(by), voice: v })) this.f.story.hear(said ?? "This is how I sound.", voices[v].voice);

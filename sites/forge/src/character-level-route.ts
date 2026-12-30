@@ -283,7 +283,7 @@ export function chrRoam(route:ChrRoute,a:ChrAnchor,seconds:number,speed:number,o
 }
 
 // What nobody walks on or into.
-const chrLooks=new Set(["cast","scenes","speakers","lights","decals","paint","backdrop","sounds","wind","atmosphere","sky"]);
+const chrLooks=new Set(["cast","scenes","people","lights","decals","paint","backdrop","sounds","wind","atmosphere","sky"]);
 const chrAlike=(p:unknown,q:unknown)=>p===q||p!==undefined&&q!==undefined&&
   !(Array.isArray(p)&&(p.length>400||p.length!==(q as unknown[]).length))&&JSON.stringify(p)===JSON.stringify(q);
 /** Where the ground, or what stands on it, isn't what it was: asked with a place and how far around it (m). Nothing: nowhere. */

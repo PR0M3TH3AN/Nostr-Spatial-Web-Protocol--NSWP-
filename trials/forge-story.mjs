@@ -11,7 +11,7 @@ import { ROOT, GRAPHICS, SEALED } from "./lib.mjs";
 import { origin, serveForge } from "./forge-seat-page.mjs";
 import { normalize, recipeText } from "../sites/forge/src/voxel/recipe.ts";
 import { studio } from "../sites/forge/src/voxel/studio.ts";
-import { lab, cast, speakers, SEVEN, MARLOW } from "../sites/forge/test/lab-scene.ts";
+import { lab, cast, people, SEVEN, MARLOW } from "../sites/forge/test/lab-scene.ts";
 import { lineLasts } from "../sites/forge/src/story-play.ts";
 
 const dist = resolve(process.argv[2] ?? "sites/forge/dist"), out = resolve(process.argv[3] ?? ".shots/story"), only = process.argv[4];
@@ -21,7 +21,7 @@ let bad = 0;
 const report = {}, check = (name, ok, got) => { if (!ok) bad++; console.log((ok ? "ok    " : "FAIL  ") + name + (ok || got === undefined ? "" : "  " + JSON.stringify(got).slice(0, 600))); };
 // Somebody of a person's height on the floor between them, so a picture shows how large everything is.
 const person = { id: 9, who: "villager", x: 0, y: 0, z: -400, turn: 0, size: 100, mode: "stay", ring: 3000 };
-const world = recipeText(normalize({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast: [...cast.map((a) => ({ ...a, z: 1000 })), person], scenes: [lab], speakers } }));
+const world = recipeText(normalize({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast: [...cast.map((a) => ({ ...a, z: 1000 })), person], scenes: [lab], people } }));
 check("the world asks for format 54", JSON.parse(world).format === 54, JSON.parse(world).format);
 const ways = { desk: { viewport: { width: 1280, height: 800 } }, phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, headset: { viewport: { width: 1280, height: 860 } } };
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
@@ -79,7 +79,7 @@ try {
     report[way] = { rows };
     const names = { [SEVEN]: "Seven", [MARLOW]: "Marlow" };
     check(way + ": every line is shown once, as it was written", lines.every((r, i) => r.length === 1 && r[0].text === names[lab.lines[i].by] + ": " + lab.lines[i].text), rows);
-    const starts = [0, 1, 2, 3].map((i) => rows.find((r) => r.index === i)?.from), pace = (id) => speakers.find((s) => s.id === id).voice.pace;
+    const starts = [0, 1, 2, 3].map((i) => rows.find((r) => r.index === i)?.from), pace = (id) => people.find((s) => s.id === id).voice.pace;
     const off = [1, 2, 3].map((i) => Math.round(starts[i] - starts[i - 1] - 1000 * lineLasts(lab.lines[i - 1].text, pace(lab.lines[i - 1].by))));
     report[way].offMs = off;
     check(way + ": each line comes when it should, within 0.15 s", off.every((n) => Math.abs(n) < 150), off);

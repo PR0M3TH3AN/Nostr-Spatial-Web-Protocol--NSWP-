@@ -6,12 +6,12 @@ import { PhysicsRoom, validPacket } from "../src/mechanics.js";
 import type { Scene } from "../src/story-data.js";
 import { lineLasts, OwnClock, StoryPlay } from "../src/story-play.js";
 import { sceneCues, WorldPlay, type Point } from "../src/world-play.js";
-import { cast, lab, MARLOW, SEVEN, speakers } from "./lab-scene.js";
+import { cast, lab, MARLOW, SEVEN, people } from "./lab-scene.js";
 
 const at = (id: number): Point | undefined => { const a = cast.find((v) => v.id === id); return a && { x: a.x / 1000, y: 0, z: a.z / 1000 }; };
 const close = new Vector3(0, 1.6, 2), edge = new Vector3(0, 1.6, -5), far = new Vector3(0, 1.6, -20), pressed: Scene = { ...lab, when: "press" };
-const alone = (scenes = [pressed]) => new StoryPlay(scenes, speakers, at);
-const whole = (s: Scene = lab) => s.lines.reduce((t, l) => t + lineLasts(l.text, speakers.find((p) => p.id === l.by)!.voice.pace), 0);
+const alone = (scenes = [pressed]) => new StoryPlay(scenes, people, at);
+const whole = (s: Scene = lab) => s.lines.reduce((t, l) => t + lineLasts(l.text, people.find((p) => p.id === l.by)!.voice.pace), 0);
 const run = (p: StoryPlay, seconds: number, eye: Vector3) => { const said: number[] = []; for (let i = 0; i < Math.round(seconds * 50); i++) { p.step(0.02, eye); const n = p.speaking[0]?.index; if (n !== undefined && n !== said.at(-1)) said.push(n); } return said; };
 
 it("gives every line the time that the kit's voice needs for it, and not much more", () => {
@@ -42,7 +42,7 @@ it("stops at the next line when everybody has gone, goes on when somebody is bac
   run(p, 40, far); expect(p.busy(SEVEN)).toBe(false);
 });
 it("who speaks looks at whom they speak to, or at the nearest person, and the others look at who speaks", () => {
-  const friend = new Vector3(1, 1.6, 3.5), p = new StoryPlay([pressed], speakers, at, () => [["b", friend]]); p.begin(0);
+  const friend = new Vector3(1, 1.6, 3.5), p = new StoryPlay([pressed], people, at, () => [["b", friend]]); p.begin(0);
   const looks = () => [SEVEN, MARLOW].map((id) => p.looks(id, close));
   expect([looks(), p.looks(9, close)]).toEqual([[MARLOW, SEVEN], undefined]);
   while (p.speaking[0]?.index !== 1) p.step(0.02, close);
@@ -52,7 +52,7 @@ it("who speaks looks at whom they speak to, or at the nearest person, and the ot
 });
 it("one hears only the nearest of two scenes", () => {
   const other: Scene = { id: 2, at: 9, when: "press", lines: [{ id: 1, by: 9, text: "Over here." }] }, places = new Map([[9, { x: 8, y: 0, z: 4 }]]);
-  const p = new StoryPlay([pressed, other], speakers, (id) => places.get(id) ?? at(id)); p.begin(0); p.begin(1);
+  const p = new StoryPlay([pressed, other], people, (id) => places.get(id) ?? at(id)); p.begin(0); p.begin(1);
   expect([close, new Vector3(7, 1.6, 4), far].map((e) => p.heard(e)?.scene)).toEqual([0, 1, undefined]);
 });
 
@@ -63,7 +63,7 @@ function pages(names: string[], late = 0.12) {
   const all = names.map((me, k) => {
     const room = { me: () => me, since: () => 1, members: () => [...here].filter((n) => n !== me).map((pubkey) => ({ pubkey })) };
     const others = () => [...eyes].filter(([n]) => n !== me && here.has(n)) as [string, Point][];
-    const story = new StoryPlay([pressed], speakers, at, others), play = new WorldPlay(sceneCues({ cast, scenes: [pressed] }, at), story, undefined, others);
+    const story = new StoryPlay([pressed], people, at, others), play = new WorldPlay(sceneCues({ cast, scenes: [pressed] }, at), story, undefined, others);
     const kit = { jukeboxChannel: () => room, say: (_: string, p: unknown) => { for (const to of here) if (to !== me) sent.push({ from: me, to, at: time + late, packet: JSON.parse(JSON.stringify(p)) }); return true; } };
     return { me, story, play, room: new PhysicsRoom(kit as unknown as WorldKit, "test", 0, undefined, undefined, undefined, play), dt: [0.02, 0.013, 0.031][k]!, due: 0 };
   });
@@ -75,7 +75,7 @@ function pages(names: string[], late = 0.12) {
       each?.();
     }
   };
-  const along = (n: string) => { const s = by[n]!.story.speaking[0]; return s && pressed.lines.slice(0, s.index).reduce((t, l) => t + lineLasts(l.text, speakers.find((p) => p.id === l.by)!.voice.pace), 0) + s.at; };
+  const along = (n: string) => { const s = by[n]!.story.speaking[0]; return s && pressed.lines.slice(0, s.index).reduce((t, l) => t + lineLasts(l.text, people.find((p) => p.id === l.by)!.voice.pace), 0) + s.at; };
   return { by, eyes, here, run, along };
 }
 const deciding = (r: ReturnType<typeof pages>) => [...r.here].find((n) => !r.by[n]!.room.following)!;
@@ -106,7 +106,7 @@ it("goes on with the same line when the one who decides leaves in the middle", (
   expect([r.by[g]!.play.count(0), r.by[g]!.story.busy(SEVEN), r.by[g]!.room.following]).toEqual([1, false, false]);
 });
 it("with others there, the first word comes after everybody has heard of it", () => {
-  const p = new StoryPlay([pressed], speakers, at, () => [["b", close]]); p.begin(0);
+  const p = new StoryPlay([pressed], people, at, () => [["b", close]]); p.begin(0);
   expect([run(p, 1.1, close), p.busy(SEVEN), run(p, 0.2, close)]).toEqual([[], true, [0]]);
 });
 it("somebody who walks around stands, and walks on from there, however late the word comes", () => {
@@ -130,7 +130,7 @@ it("somebody who walks around stands, and walks on from there, however late the 
 });
 it("begins once its first voice is there, for others too, and nobody takes back a word", () => {
   let there = false;
-  const friend = new Vector3(1, 1.6, 3.5), make = (ready: () => boolean) => new StoryPlay([pressed], speakers, at, () => [["b", friend]], () => false, ready);
+  const friend = new Vector3(1, 1.6, 3.5), make = (ready: () => boolean) => new StoryPlay([pressed], people, at, () => [["b", friend]], () => false, ready);
   const slow = make(() => there), quick = make(() => true), run = (p: StoryPlay, s: number) => { for (let i = 0; i < Math.round(s * 50); i++) p.step(0.02, friend); };
   slow.begin(0); quick.begin(0); run(slow, 1.5); run(quick, 1.5);
   expect([slow.waits(0), slow.busy(pressed.at), slow.speaking.length, quick.speaking[0]?.index]).toEqual([true, true, 0, 0]);
@@ -138,4 +138,11 @@ it("begins once its first voice is there, for others too, and nobody takes back 
   there = true; run(slow, 0.02); expect(slow.speaking[0]).toMatchObject({ index: 0 }); expect(slow.speaking[0]!.at).toBeLessThan(0.05);
   quick.adopt(slow.state()); expect(quick.speaking[0]?.index).toBe(0);
   there = false; const never = make(() => there); never.begin(0); run(never, 2.4); expect(never.waits(0)).toBe(true); run(never, 0.2); expect(never.speaking[0]?.index).toBe(0);
+});
+it("somebody with just a name says their lines without a voice, at the usual pace", () => {
+  const named = people.map(({ voice, ...p }) => p), p = new StoryPlay([pressed], named, at);
+  p.begin(0);
+  const usual = lab.lines.reduce((t, l) => t + lineLasts(l.text), 0);
+  expect(run(p, usual - 0.1, close)).toEqual([0, 1, 2, 3]);
+  run(p, 0.3, close); expect(p.busy(SEVEN)).toBe(false);
 });

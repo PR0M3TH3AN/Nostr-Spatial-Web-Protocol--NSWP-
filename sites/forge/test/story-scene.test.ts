@@ -10,7 +10,7 @@ import { IN_SCENE } from "nswp-sdk/music";
 import { FIND_ARM_LINE } from "../../../packages/sdk/src/arm-up.js";
 import { checked } from "../src/library.js";
 import { studio } from "../src/voxel/studio.js";
-import { cast, lab, MARLOW, SEVEN, speakers } from "./lab-scene.js";
+import { cast, lab, MARLOW, SEVEN, people } from "./lab-scene.js";
 import { forge } from "./particle-fixture.js";
 import type { Scene } from "../src/story-data.js";
 
@@ -20,7 +20,7 @@ function page(e: any) {
   return Object.defineProperties(e, { append: { value: (...more: any[]) => { rows.push(...more); } }, rows: { get: () => rows.map((r) => r.textContent) }, textContent: { get: () => own + rows.map((r) => r.textContent).join(""), set: (s: string) => { own = s; rows = []; } } });
 }
 async function world(scenes: Scene[] = [lab], more = {}) {
-  const { f } = await forge(checked({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast, scenes, speakers, ...more } })), inside = f as any, kit = inside.kit;
+  const { f } = await forge(checked({ seed: 7, terrain: { baseMm: 0, heightMm: 0 }, studio: { ...studio(), cast, scenes, people, ...more } })), inside = f as any, kit = inside.kit;
   const made: any[] = [], pen: object = new Proxy({}, { get: (_, k) => (k === "measureText" ? (s: string) => ({ width: 20 * s.length }) : () => pen), set: () => true });
   vi.stubGlobal("document", { body: { append() {} }, createElement: (kind: string) => { const e = page({ kind, style: {}, attributes: {} as Record<string, string>, setAttribute(k: string, v: string) { this.attributes[k] = v; }, remove() {}, getContext: () => pen }); made.push(e); return e; } });
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -72,7 +72,7 @@ async function voiced(makes: number) {
   w.enter(); await w.tick(1); await vi.waitFor(() => expect(w.show.shown).toBeTruthy());
   // Time as the scene counts it, for the voice as well.
   vi.spyOn(performance, "now").mockImplementation(() => 1000 * clock);
-  w.show.shown.voice = new StoryVoice(player as never, { here, nowhere } as never, (id) => speakers.find((v) => v.id === id)?.voice);
+  w.show.shown.voice = new StoryVoice(player as never, { here, nowhere } as never, (id) => people.find((v) => v.id === id)?.voice);
   return { ...w, tick, heard };
 }
 it("the first line waits for its voice a moment, and is heard", async () => {

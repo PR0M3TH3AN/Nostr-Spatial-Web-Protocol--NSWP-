@@ -6,7 +6,7 @@
  * maker changes in it afterwards still finds it. Order: a new line stands behind the line it was put behind, the earlier maker's
  * first; whoever moved lines has the order they made.
  */
-import { fitsScene, sceneLimit, sceneOf, speakerLimit, speakerOf, type Kept, type Line, type Scene, type Speaker } from "./story-data.js";
+import { fitsScene, sceneLimit, sceneOf, peopleLimit, personOf, type Kept, type Line, type Scene, type Person } from "./story-data.js";
 import { text } from "./workshop-names.js";
 
 type Named = { id: number };
@@ -105,6 +105,22 @@ export const joinScenes = (was: List = [], is: List = [], now: List = []): Kept[
     const next = set(from, to, v, [["at"], ["when", "channel"]]), lines = joinLines(from.lines, to.lines, v.lines, (l) => fitsScene({ ...next, lines: l }));
     return lines.length ? { ...next, lines } : undefined;
   });
-/** The number is the character's: a second voice under it would be nobody's. */
-export const joinSpeakers = (was: List = [], is: List = [], now: List = []): Kept[] | undefined =>
-  join(was as Speaker[], is as Speaker[], now as Speaker[], speakerLimit, (from, to, v) => ([from, to, v].every(speakerOf) ? set(from, to, v, [["name"], ["voice"]]) : to), false);
+const person = (v?: Kept) => (v ? personOf(v) : undefined);
+/**
+ * The number is the character's, so there is one entry for it. Two that made it at once give what each other's lacks: what was there
+ * first stays. Somebody with just a name is gone from the list with that name, but the voice that another one gave them stays.
+ */
+export function joinPeople(was: List = [], is: List = [], now: List = []): Kept[] | undefined {
+  const named = (was as Person[]).filter((p) => personOf(p) && !p.voice), empty = new Set<Kept>();
+  const whole = (list: List) => [...list as Person[], ...named.filter((p) => !(list as Person[]).some((v) => v.id === p.id)).map(({ id }): Person => { const p = { id }; empty.add(p); return p; })];
+  const fields = (p: Person) => personOf(p) || empty.has(p), old = byId(was as Person[]), mine = byId(is as Person[]);
+  const out = join(was as Person[], whole(is), whole(now), peopleLimit + named.length, (from, to, v) => {
+    if (![from, to, v].every(fields)) return to;
+    const next = set(from, to, v, [["name"], ["voice"]]);
+    return next.name || next.voice ? next : undefined;
+  }, false)?.filter((p) => !empty.has(p)).map((p) => {
+    const other = old.has(p.id) ? undefined : person(mine.get(p.id));
+    return other && person(p) && !alike(other, p) ? { ...other, ...p } : p;
+  }).slice(0, Math.max(peopleLimit, now.length));
+  return out?.length ? out : undefined;
+}

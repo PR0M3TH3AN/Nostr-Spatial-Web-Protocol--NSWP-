@@ -80,7 +80,7 @@ export { SCHEMA } from "./strokes.js";
  *      A world that needs both therefore says 48.
  *  50: characters that stand or walk in a level (`cast`), 2026-12-29. Always read, kept and drawn; only a build with
  *      `--cast` places them yet. Every Forge that reads 50 reads all below it, so a world that needs 48 or 49 too says 50.
- *  54: what characters say, and when (`scenes`, `speakers`), 2026-12-29. Always read, kept and played; nothing writes it yet. 51 to 53
+ *  54: what characters say, and when (`scenes`, `people`), 2026-12-29. Always read, kept and played; nothing writes it yet. 51 to 53
  *      are for others: whoever writes a 54 reads them as well, so they have to be read here before anything does.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
@@ -98,7 +98,7 @@ const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"]
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   const inside=studio?.backdrop?.source.format??0;
   // 54 and 50 are read only by a Forge that reads everything below them, so they come first.
-  if(studio?.scenes?.length || studio?.speakers?.length || inside===54)return 54;
+  if(studio?.scenes?.length || studio?.people?.length || inside===54)return 54;
   if(studio?.cast?.length || inside===50)return 50;
   if(inside===48 || editedEffects(studio?.paint?.effects) || studio?.effects?.some(e=>e.own!==undefined))return 48;
   if(studio?.marks?.some(m=>m.joins===2 || tallWater(m)) || studio?.sea!==undefined && (studio.sea>24000 || studio.sea< -8000))return 49;

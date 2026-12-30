@@ -4,7 +4,7 @@
  * shown without opening an older version. How a whole world is read and written by names: stream-state.ts.
  */
 import { joinCast } from "./character-join.js";
-import { joinScenes, joinSpeakers } from "./story-join.js";
+import { joinScenes, joinPeople } from "./story-join.js";
 import { laterPaint, Numbers } from "./effect-join.js";
 import { numberOf } from "./lasting-table.js";
 import type { Asset } from "./studio-assets.js";
@@ -154,8 +154,8 @@ const isPaint = ([, what, name]: RecordStep) => what === "rest" && name === "pai
 /** The paint before a step and after it. */
 const paints = (step: RecordStep) => { const is = step[3].is as Painted; return step[0] === "cut" ? { was: is, is: undefined } : { is, was: step[0] === "set" ? ((step[4] as Content).is as Painted) : undefined }; };
 const paintNow = (lists: Lists, is: Painted) => { if (is) lists.rest.set("paint", { is }); else lists.rest.delete("paint"); };
-/** Lists in which every step says all of it, though it changed one of them: the characters, what they say, and their voices. */
-const joined = { cast: joinCast, scenes: joinScenes, speakers: joinSpeakers };
+/** Lists in which every step says all of it, though it changed one of them: the characters, what they say, and who they are. */
+const joined = { cast: joinCast, scenes: joinScenes, people: joinPeople };
 type Joined = keyof typeof joined;
 const joins = ([, what, name]: RecordStep) => what === "rest" && Object.hasOwn(joined, name);
 function putJoined(lists: Lists, [op, , name, value, from]: RecordStep) {

@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { lineLasts, type Speaking } from "../src/story-play.js";
 import { fold } from "../src/story-words.js";
 import { StoryVoice, type Player } from "../src/story-voice.js";
-import { lab, MARLOW, SEVEN, speakers } from "./lab-scene.js";
+import { lab, MARLOW, SEVEN, people } from "./lab-scene.js";
 
 const letters = (s: string) => [...s].length;
 it("folds a line into rows without losing a letter", () => {
@@ -36,7 +36,7 @@ function voices(makes: number, lasts: number) {
     },
   };
   const here = { here: true }, nowhere = { nowhere: true };
-  const voice = new StoryVoice(player, { here, nowhere } as never, (id) => speakers.find((s) => s.id === id)?.voice);
+  const voice = new StoryVoice(player, { here, nowhere } as never, (id) => people.find((s) => s.id === id)?.voice);
   return { voice, player, heard, wait: (s: number) => vi.advanceTimersByTimeAsync(1000 * s) };
 }
 const spoken = (index: number, at = 0): Speaking => { const line = lab.lines[index]!; return { scene: 0, index, line, at, lasts: lineLasts(line.text, 98) }; };

@@ -6,7 +6,7 @@ import { canonical } from "./voxel/canonical.js";
 import type { Studio } from "./voxel/studio.js";
 import { checkSpoken } from "./world-director.js";
 
-export const sceneLimit = 8, lineLimit = 12, speakerLimit = 12, nameLimit = 24;
+export const sceneLimit = 8, lineLimit = 12, peopleLimit = 12, nameLimit = 24;
 /** One scene as JSON, bytes: so much that a change to it always fits into one message to those who build along. */
 export const sceneBytes = 3000;
 
@@ -15,13 +15,13 @@ export const starts = ["near", "press", "start", "signal"] as const;
 export type Start = typeof starts[number];
 /**
  * `by` says it, to `to` or, left out, to the player. `clip`: the sha256 of a finished sound of these words, and `clipMs` how long it
- * lasts. Read and kept, and passed over for now: the character's own voice says the line. With other words or another speaker it goes.
+ * lasts. Read and kept, and passed over for now: the character's own voice says the line. With other words, or said by somebody else, it goes.
  */
 export type Line = { id: number; by: number; to?: number; text: string; clip?: string; clipMs?: number };
 /** `at`: the character that one comes near or presses, and at which the maker finds the scene. */
 export type Scene = { id: number; at: number; when: Start; channel?: number; lines: Line[] };
-/** A character's voice, and its name where the maker gave it one. `id` is the character's. */
-export type Speaker = { id: number; name?: string; voice: SpeechVoice };
+/** Who a character is: the name its maker gave it, the voice it has from its first line on, or both. `id` is the character's. */
+export type Person = { id: number; name?: string; voice?: SpeechVoice };
 
 /** As it is saved: one of ours, or something that came from outside. */
 export type Kept = object;
@@ -58,7 +58,7 @@ function kept(value: unknown): Kept[] | undefined {
 }
 /** Where only a sound is what no world can hold, the scene is kept without it. */
 export const readScenes = (value: unknown) => kept(Array.isArray(value) ? value.map((v) => (holds(v) || !v || typeof v !== "object" ? v : sceneOf(v))) : value);
-export const readSpeakers = kept;
+export const readPeople = kept;
 
 const isLine = (l: Line) => only(l, ["id", "by", "to", "text", "clip", "clipMs"]) && number(l.id) && number(l.by) && (l.to === undefined || (number(l.to) && l.to !== l.by)) && !wrongWords(l.text);
 /** The line without a sound that can't be one, and without a length that no sound here can have. */
@@ -84,10 +84,11 @@ function isScene(s: Scene): boolean {
     (s.when === "signal" ? int(s.channel, 1, 16) : s.channel === undefined) && Array.isArray(s.lines) && !!s.lines.length &&
     s.lines.length <= lineLimit && s.lines.every(isLine) && new Set(s.lines.map((l) => l.id)).size === s.lines.length && fitsScene(s);
 }
-export function speakerOf(value: Kept): Speaker | undefined {
-  const p = value as Speaker;
+export function personOf(value: Kept): Person | undefined {
+  const p = value as Person;
   try {
-    return only(p, ["id", "name", "voice"]) && number(p.id) && (p.name === undefined || !wrongWords(p.name, nameLimit)) && !!speechVoice(p.voice) ? p : undefined;
+    return only(p, ["id", "name", "voice"]) && number(p.id) && (p.name !== undefined || p.voice !== undefined) &&
+      (p.name === undefined || !wrongWords(p.name, nameLimit)) && (p.voice === undefined || !!speechVoice(p.voice)) ? p : undefined;
   } catch { return; }
 }
 /** The numbers of the characters in a scene. */
@@ -105,17 +106,17 @@ export function playable({ scenes, cast }: Pick<Studio, "scenes" | "cast">): Sce
 }
 
 /** Every number of a character that anything here speaks of, also in what can't be read. A new character gets none of them. */
-export function namedHere({ scenes = [], speakers = [] }: Pick<Studio, "scenes" | "speakers">): Set<number> {
+export function namedHere({ scenes = [], people = [] }: Pick<Studio, "scenes" | "people">): Set<number> {
   const out = new Set<number>(), add = (v: unknown) => { if (number(v)) out.add(v); };
-  for (const p of speakers as Speaker[]) add(p.id);
+  for (const p of people as Person[]) add(p.id);
   for (const s of scenes as Scene[]) {
     add(s.at);
     if (Array.isArray(s.lines)) for (const l of s.lines) { add(l?.by); add(l?.to); }
   }
   return out;
 }
-/** The world's scenes and voices once this character has gone: without its lines, and what was said to it is said to the player. */
-export function withoutSpeaker<S extends Pick<Studio, "scenes" | "speakers">>(studio: S, id: number): { studio: S; lines: number } {
+/** The world's scenes and people once this character has gone: without its lines, and what was said to it is said to the player. */
+export function withoutPerson<S extends Pick<Studio, "scenes" | "people">>(studio: S, id: number): { studio: S; lines: number } {
   let gone = 0;
   const scenes = studio.scenes?.flatMap((v): Kept[] => {
     const s = sceneOf(v);
@@ -123,8 +124,8 @@ export function withoutSpeaker<S extends Pick<Studio, "scenes" | "speakers">>(st
     const lines = s.lines.filter((l) => l.by !== id).map(({ to, ...l }) => (to === undefined || to === id ? l : { ...l, to }));
     gone += s.lines.length - lines.length;
     return lines.length ? [{ ...s, at: s.at === id ? lines[0]!.by : s.at, lines }] : [];
-  }), speakers = studio.speakers?.filter((p) => (p as Speaker).id !== id), next = { ...studio };
+  }), people = studio.people?.filter((p) => (p as Person).id !== id), next = { ...studio };
   if (scenes?.length) next.scenes = scenes; else delete next.scenes;
-  if (speakers?.length) next.speakers = speakers; else delete next.speakers;
+  if (people?.length) next.people = people; else delete next.people;
   return { studio: next, lines: gone };
 }

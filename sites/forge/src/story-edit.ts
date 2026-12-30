@@ -4,7 +4,7 @@ import { chrPick, chrSession } from "./character-level-edit.js";
 import { chrLevelCards, chrWrites } from "./character-level-data.js";
 import { rangerPresets } from "./ranger.js";
 import { button } from "./signs.js";
-import { fitsScene, lineLimit, nameLimit, playable, sceneFull, sceneLimit, sceneOf, speakerLimit, speakerOf, starts, wrongWords, type Kept, type Line, type Scene, type Speaker, type Start } from "./story-data.js";
+import { fitsScene, lineLimit, nameLimit, playable, sceneFull, sceneLimit, sceneOf, peopleLimit, personOf, starts, wrongWords, type Kept, type Line, type Scene, type Person, type Start } from "./story-data.js";
 import { studio, type Studio } from "./voxel/studio.js";
 import type { Answer, Page, Schema } from "./workshop.js";
 import type { Author } from "./workshop-names.js";
@@ -44,7 +44,7 @@ function plan(page: Page, steps: readonly StoryEdit[]) {
   if (!storyWrites) oops("This Forge doesn’t write lines.");
   if (!steps.length || steps.length > 24) oops("Give 1 to 24 changes.");
   const source = page.recipe().studio ?? studio(), cast = source.cast ?? [], visit = chrSession(page);
-  const scenes: Kept[] = [...(source.scenes ?? [])], speakers: Kept[] = [...(source.speakers ?? [])], made: { scene: number; line: number }[] = [];
+  const scenes: Kept[] = [...(source.scenes ?? [])], people: Kept[] = [...(source.people ?? [])], made: { scene: number; line: number }[] = [];
   const who = (n: number) => cast.find((a) => visit.handle(a.id) === n) ?? oops("Choose a character that stands in this world.");
   const at = (id: number) => { const i = scenes.findIndex((v) => (v as Scene).id === id); return i >= 0 && sceneOf(scenes[i]!) ? i : oops("Choose a scene of this world."); };
   const line = (s: Scene, id: number) => s.lines.find((l) => l.id === id) ?? oops("Choose a line of this scene.");
@@ -69,39 +69,42 @@ function plan(page: Page, steps: readonly StoryEdit[]) {
     if (when === "signal" && !(Number.isInteger(channel) && channel! >= 1 && channel! <= 16)) oops("Add a push button or an area first.");
     return when === "signal" ? { when, channel: channel! } : { when };
   };
-  /** Whoever speaks has a voice from their first line on. */
-  const speaker = (id: number): Speaker => {
-    const i = speakers.findIndex((p) => (p as Speaker).id === id), old = i < 0 ? undefined : speakerOf(speakers[i]!);
-    if (old) return old;
-    if (i >= 0) speakers.splice(i, 1);
-    if (speakers.length >= speakerLimit) oops("This world has " + speakerLimit + " voices.");
-    const card = chrLevelCards.find((c) => c.who === cast.find((a) => a.id === id)!.who)!, fresh: Speaker = { id, voice: { ...voices[card.who === "robot" ? "machine" : "warm"].voice } };
-    speakers.push(fresh);
-    return fresh;
+  const person = (id: number): Person => people.map(personOf).find((p) => p?.id === id) ?? { id };
+  /** In place of what stood under this number. Without a name and a voice there is nothing to keep. */
+  const keep = (next: Person) => {
+    const i = people.findIndex((p) => (p as Person).id === next.id), one = next.name || next.voice ? [next] : [];
+    if (i < 0 && one.length && people.length >= peopleLimit) oops("This world has names and voices for " + peopleLimit + " characters.");
+    people.splice(i < 0 ? people.length : i, 1, ...one);
   };
-  const voiced = (next: Speaker) => { speakers[speakers.findIndex((p) => (p as Speaker).id === next.id)] = next; };
+  /** Whoever speaks has a voice from their first line on. A name alone gives them none. */
+  const speaks = (id: number) => {
+    const p = person(id);
+    if (!p.voice) keep({ ...p, voice: { ...voices[cast.find((a) => a.id === id)!.who === "robot" ? "machine" : "warm"].voice } });
+  };
+  /** A line's number only has to differ from those in its scene. Short ones leave more room for words. */
+  const lineId = (taken: (n: number) => boolean) => chrPick.free(taken, 999999);
   for (const s of steps) {
     if (s.do === "write") {
       const by = who(s.character).id, text = words(s.text);
-      speaker(by);
+      speaks(by);
       if (s.scene === undefined) {
         if (scenes.length >= sceneLimit) oops("This world is full: " + sceneLimit + " scenes.");
-        const id = chrPick.free((n) => scenes.some((v) => (v as Scene).id === n)), l = said({ id: chrPick.free(() => false), by, text }, s.to);
+        const id = chrPick.free((n) => scenes.some((v) => (v as Scene).id === n)), l = said({ id: lineId(() => false), by, text }, s.to);
         scenes.push({});
         set(scenes.length - 1, { id, at: by, ...start(s.when ?? "near", s.channel), lines: [l] });
         made.push({ scene: id, line: l.id });
       } else {
-        const i = at(s.scene), old = sceneOf(scenes[i]!)!, l = said({ id: chrPick.free((n) => old.lines.some((v) => v.id === n)), by, text }, s.to);
+        const i = at(s.scene), old = sceneOf(scenes[i]!)!, l = said({ id: lineId((n) => old.lines.some((v) => v.id === n)), by, text }, s.to);
         set(i, { ...old, lines: put(old.lines, l, s.after) });
         made.push({ scene: old.id, line: l.id });
       }
     } else if (s.do === "name" || s.do === "voice") {
-      const p = speaker(who(s.character).id);
-      if (s.do === "voice") voiced({ ...p, voice: { ...(Object.hasOwn(voices, s.voice) ? voices[s.voice] : oops("Choose warm, deep, bright or machine.")).voice } });
+      const p = person(who(s.character).id);
+      if (s.do === "voice") keep({ ...p, voice: { ...(Object.hasOwn(voices, s.voice) ? voices[s.voice] : oops("Choose warm, deep, bright or machine.")).voice } });
       else {
         const name = String(s.name ?? "").trim(), { name: _, ...rest } = p, why = name && wrongWords(name, nameLimit);
         if (why) oops(why);
-        voiced(name ? { ...rest, id: p.id, name } : rest);
+        keep(name ? { ...rest, id: p.id, name } : rest);
       }
     } else {
       const i = at(s.scene), old = sceneOf(scenes[i]!)!;
@@ -115,7 +118,7 @@ function plan(page: Page, steps: readonly StoryEdit[]) {
         if (s.after !== l.id) set(i, { ...old, lines: put(old.lines.filter((v) => v !== l), l, s.after ?? oops("Say which line it comes behind, or 0 for the first place.")) });
       } else if (s.do === "change") {
         const l = line(old, s.line), by = s.character === undefined ? l.by : who(s.character).id;
-        speaker(by);
+        speaks(by);
         const text = s.text === undefined ? l.text : words(s.text), { clip, clipMs, ...rest } = l;
         // A finished sound is of these words, said by this one.
         const next: Line = text === l.text && by === l.by ? l : { ...rest, by, text };
@@ -127,7 +130,7 @@ function plan(page: Page, steps: readonly StoryEdit[]) {
   }
   const value: Studio = { ...source };
   if (scenes.length) value.scenes = scenes; else delete value.scenes;
-  if (speakers.length) value.speakers = speakers; else delete value.speakers;
+  if (people.length) value.people = people; else delete value.people;
   return { value, made };
 }
 
@@ -146,10 +149,10 @@ export function triggers(from?: Studio): { channel: number; title: string }[] {
 /** The scenes as somebody else reads them, with the characters' numbers of this visit. */
 export function storyList(page: Page, from: Studio | undefined = page.recipe().studio): Answer {
   const visit = chrSession(page), cast = from?.cast ?? [], plays = new Set(playable(from ?? {}).map((s) => s.id));
-  const speaker = (id: number) => (from?.speakers ?? []).map(speakerOf).find((p) => p?.id === id);
+  const person = (id: number) => (from?.people ?? []).map(personOf).find((p) => p?.id === id);
   return {
     ok: true, available: sceneLimit - (from?.scenes?.length ?? 0), signals: triggers(from).map(({ channel, title }) => ({ channel, textFromWorld: title })),
-    characters: cast.map((a) => { const p = speaker(a.id); return { character: visit.handle(a.id), who: a.who, ...(p ? { nameFromWorld: p.name, voice: voiceName(p.voice) ?? "own" } : {}) }; }),
+    characters: cast.map((a) => { const p = person(a.id); return { character: visit.handle(a.id), who: a.who, ...(p?.name ? { nameFromWorld: p.name } : {}), ...(p?.voice ? { voice: voiceName(p.voice) ?? "own" } : {}) }; }),
     scenes: (from?.scenes ?? []).flatMap((v) => { const s = sceneOf(v); return s ? [{ scene: s.id, at: visit.handle(s.at), when: s.when, ...(s.channel ? { channel: s.channel } : {}), ...(plays.has(s.id) ? {} : { silent: true }),
       lines: s.lines.map((l) => ({ line: l.id, character: visit.handle(l.by), to: l.to === undefined ? 0 : visit.handle(l.to), textFromWorld: l.text })) }] : []; }),
   };
@@ -160,7 +163,7 @@ export async function storyApply(page: Page, steps: readonly StoryEdit[], previe
     const busy = page.busy();
     if (busy && !preview) return { ok: false, busy: true, error: busy };
     const recipe = page.recipe(), { value, made } = plan(page, steps), was = recipe.studio;
-    const alike = JSON.stringify([was?.scenes, was?.speakers]) === JSON.stringify([value.scenes, value.speakers]);
+    const alike = JSON.stringify([was?.scenes, was?.people]) === JSON.stringify([value.scenes, value.people]);
     if (!preview && !alike) {
       const reason = await page.take(value, by, () => (recipe === page.recipe() ? undefined : changed));
       if (reason) return { ok: false, error: reason };

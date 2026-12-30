@@ -6,7 +6,7 @@ import { normalize, recipeText, type Recipe } from "../src/voxel/recipe.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
 import { defaults } from "../src/signs.js";
 import type { Scene } from "../src/story-data.js";
-import { cast, lab, MARLOW, SEVEN, speakers } from "./lab-scene.js";
+import { cast, lab, MARLOW, SEVEN, people } from "./lab-scene.js";
 import { made } from "./workshop-page.js";
 
 vi.hoisted(() => { vi.stubGlobal("__forgeCast", true); vi.stubGlobal("__forgeStory", true); });
@@ -53,7 +53,7 @@ async function toRow(m: ReturnType<typeof maker>, name: string) {
   const r = all.filter((a) => a.id.startsWith("fg-cast-say-to-") && !a.hidden()).find((a) => typeof a.label === "function" && a.label() === name); expect(r, "to " + name).toBeTruthy(); await r.act();
 }
 it("moves, takes out, and leads back to where one was", async () => {
-  const m = maker({ scenes: [lab], speakers }); m.choose(SEVEN);
+  const m = maker({ scenes: [lab], people }); m.choose(SEVEN);
   await m.press("All 4 lines"); await m.press(/Finally/); expect(m.labels()).toEqual(expect.arrayContaining(["Move up", "Move down"]));
   await m.press("Move up"); expect(m.scene()!.lines.map((l) => l.id)).toEqual([1, 3, 2, 4]);
   await m.press("Move up"); expect(m.labels()).not.toContain("Move up"); await m.press("Move down");
@@ -65,7 +65,7 @@ it("moves, takes out, and leads back to where one was", async () => {
   m.choose(MARLOW); expect(m.labels()).toContain("Say something");
 });
 it("says that the scene is full while one types, before the line is at its end", async () => {
-  const wide = (id: number) => ({ id, by: SEVEN, text: "é".repeat(id < 11 ? 120 : 80) }), m = maker({ scenes: [{ id: 1, at: SEVEN, when: "press", lines: Array.from({ length: 11 }, (_, i) => wide(i + 1)) }] as Scene[], speakers });
+  const wide = (id: number) => ({ id, by: SEVEN, text: "é".repeat(id < 11 ? 120 : 80) }), m = maker({ scenes: [{ id: 1, at: SEVEN, when: "press", lines: Array.from({ length: 11 }, (_, i) => wide(i + 1)) }] as Scene[], people });
   m.choose(SEVEN); await m.press("All 11 lines"); await m.press("Add a line");
   const w = m.c.says!, room = w.typing("").most; expect(room).toBeGreaterThan(10); expect(m.labels()).toContain("Up to " + room + " letters");
   let text = ""; const notes: string[] = [];
@@ -77,7 +77,7 @@ it("says that the scene is full while one types, before the line is at its end",
   await m.press("Add a line"); expect(m.said).toEqual(["This scene is full. Start a new one."]);
 });
 it("counts the finished sounds of the other lines while one types, and not the one that goes with these words", async () => {
-  const lines = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, by: SEVEN, to: MARLOW, text: "é".repeat(i ? 64 : 5), clip: "ab".repeat(32), clipMs: 1500 })), m = maker({ scenes: [{ id: 1, at: SEVEN, when: "press", lines }] as Scene[], speakers });
+  const lines = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, by: SEVEN, to: MARLOW, text: "é".repeat(i ? 64 : 5), clip: "ab".repeat(32), clipMs: 1500 })), m = maker({ scenes: [{ id: 1, at: SEVEN, when: "press", lines }] as Scene[], people });
   m.choose(SEVEN); await m.press("All 12 lines"); await m.press(/ “é{5}”$/); await m.press(/^“|é{5}/);
   const { clip: _, clipMs: __, ...first } = lines[0]!, bytes = (n: number) => new TextEncoder().encode(JSON.stringify({ ...m.scene()!, lines: [{ ...first, text: "é".repeat(n) }, ...lines.slice(1)] })).length, most = m.c.says!.typing("é").most;
   expect(most).toBeLessThan(120); expect([bytes(most) <= 3000, bytes(most + 1) <= 3000]).toEqual([true, false]);
@@ -89,18 +89,18 @@ it("keeps what was typed where it can't be saved, and says why", async () => {
   await m.press("Cancel"); await m.press("Say something"); expect(m.holds("Save")).toBe("");
 });
 it("something that happens is chosen by the words on it", async () => {
-  const bare = maker({ scenes: [lab], speakers }); bare.choose(SEVEN); await bare.press("Something happened"); expect(bare.labels()).toEqual(["‹ When", "Add a push button or an area first."]);
+  const bare = maker({ scenes: [lab], people }); bare.choose(SEVEN); await bare.press("Something happened"); expect(bare.labels()).toEqual(["‹ When", "Add a push button or an area first."]);
   const sign = { ...defaults, id: "abcdef123456", y: 1000, text: "Ring", action: "toggle", channel: 5 };
-  const m = maker({ scenes: [lab], speakers, signs: [sign] as never }); m.choose(SEVEN); await m.press("Something happened"); await m.press("Ring");
+  const m = maker({ scenes: [lab], people, signs: [sign] as never }); m.choose(SEVEN); await m.press("Something happened"); await m.press("Ring");
   expect(m.scene()).toMatchObject({ when: "signal", channel: 5 }); expect(m.labels()).toContain("Something happened · Ring");
 });
 it("where people build together a sentence says why nothing can be written, and no button is dead", () => {
-  const m = maker({ scenes: [lab], speakers }, { active: true }); m.choose(SEVEN);
+  const m = maker({ scenes: [lab], people }, { active: true }); m.choose(SEVEN);
   expect(m.labels()).toContain("Lines can’t be written yet while you build together. They play for everybody, and nothing of them is lost.");
   for (const l of ["Say something", "All 4 lines", "Name", "Somebody comes near"]) expect(m.labels()).not.toContain(l);
   expect(m.labels()).toContain("Try it");
 });
 it("a voice is heard as it is chosen", async () => {
-  const m = maker({ scenes: [lab], speakers }); m.choose(SEVEN); await m.press("Bright");
+  const m = maker({ scenes: [lab], people }); m.choose(SEVEN); await m.press("Bright");
   expect(m.tried).toEqual([["The reading is too high.", 212]]); expect(m.row("Bright").on()).toBe(true);
 });
