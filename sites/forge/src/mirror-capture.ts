@@ -1,6 +1,7 @@
 import * as T from "three";
 import type {Blockout} from "./blockout.js";
 import {cardPars,cardVertex} from "./plant-card-draw.js";
+import {MirrorRoom,roomShader,type Receiver} from "./mirror-room.js";
 import {MirrorGround} from "./mirror-ground.js";
 import {mirrorAirGLSL,mirrorAirVertex} from "./sky-horizon.js";
 import {woodVertex} from "./wood-shade.js";
@@ -32,7 +33,7 @@ export function bankTarget(side:number){
 }
 
 // The same instance matrices, tree pictures and triangles as the scene.
-// No material hooks, shadows, fog, sky, water or visitors. Keep linear
+// No scene material hooks, sky, water or visitors. Keep linear
 // colour premultiplied by coverage. Clear sky to transparent black so
 // bilinear and mip filtering soften the silhouette and colour together.
 /** "tree": a design of the plant library, with bark and twigs in one picture (leaf-size.ts). */
@@ -84,16 +85,17 @@ const landInk=`
         }
         return ink*(1.-landKind.y*worn.y);
       }`;
-function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
+function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,room?:ReturnType<typeof roomShader>){
   const card=kind==="card",tree=kind==="tree",map=card||tree||kind==="leaf",land=kind==="land";
   return new T.ShaderMaterial({
     uniforms:{...light,dye:{value:new T.Color()},picture:{value:null}},
     side:T.DoubleSide,
     vertexShader:`
-      ${stereo?"uniform mat4 pairVP[2]; uniform vec3 pairEye[2]; varying float insideEye;":""}
+      ${stereo?"uniform mat4 otherProjection,otherView; uniform vec3 pairEye[2]; varying float insideEye;":""}
       uniform vec3 toward,skyward,day,over,under,dye;
       uniform float woodPower,crownPower;
       uniform vec3 rainDamp; // where the rain has made things wet, and how much
+      ${room?.vertexPars??""}
       ${mirrorAirVertex}
       ${woodVertex}
       varying float height;
@@ -136,7 +138,9 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
         float facing=dot(n,skyward),open=(1.-.72*dark)*(1.-.959*crown)*(1.-.15*crown);
         radiance=ink*(mix(under,over,.5+.5*facing)*open+
           day*((1.-.82*dark)*(1.-crown)*max(0.,dot(n,toward))));
-        vec3 place=(modelMatrix*q).xyz;
+        vec4 world=modelMatrix*q;
+        vec3 place=world.xyz;
+        ${room?.vertex??""}
         height=place.y;
         float damp=1.-.4*rainDamp.z*(1.-smoothstep(12.,15.5,distance(place.xz,rainDamp.xy)));
         radiance*=damp;
@@ -148,10 +152,11 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
         ${stereo?`
         // Each adjacent pair of instances is one object, seen from
         // the two current eyes. Clip the inner edge of each viewport.
-        vec4 clip=pairVP[eyeIndex]*(modelMatrix*q);
+        vec4 clip=projectionMatrix*(viewMatrix*world);
+        if(eyeIndex==1)clip=otherProjection*(otherView*world);
         float side=eyeIndex==0?-1.:1.;
         insideEye=clip.w+side*clip.x;
-        gl_Position=vec4(.5*(clip.x+side*clip.w),clip.yzw);`:"gl_Position=projectionMatrix*modelViewMatrix*q;"}
+        gl_Position=vec4(.5*(clip.x+side*clip.w),clip.yzw);`:"gl_Position=projectionMatrix*(viewMatrix*world);"}
       }`,
     fragmentShader:`
       varying float height;
@@ -162,6 +167,7 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
       varying vec2 vMapUv;
       uniform sampler2D picture;
       uniform float clipLevel;
+      ${room?.fragmentPars??""}
       ${mirrorAirGLSL}
       ${stereo?"varying float insideEye;":""}
       ${land?landInk:""}
@@ -175,6 +181,7 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
         #endif
         ${map?"c*=tex.rgb;":""}
         ${land?"c*=groundInk();":""}
+        ${room?.fragment??""}
         c=forgeMirrorAir(c);
         // A nearly horizontal strip of soil on the far side of a wave
         // can project over the entire horizon. Fade only the bottom of
@@ -195,7 +202,7 @@ const airKeys=["airBase","airSun","airBreak","airShower","airLayer","airAxes","a
 const airless=()=>({airBase:{value:new T.Color()},airSun:{value:new T.Color()},airBreak:{value:new T.Color()},airShower:{value:new T.Vector2()},
   airLayer:{value:new T.Vector4(0,0,0,1)},airAxes:{value:new T.Vector4()},airBed:{value:new T.Vector4()},airCentre:{value:new T.Vector2()},
   airHeights:{value:new T.Matrix4()},airEye:{value:new T.Vector3()}});
-type Source=T.Material & {color?:T.Color;map?:T.Texture;bankCard?:Record<string,T.IUniform>};
+type Source=T.Material & {color?:T.Color;emissive?:T.Color;emissiveIntensity?:number;map?:T.Texture;bankCard?:Record<string,T.IUniform>};
 
 export class BankCamera {
   private scene=new T.Scene();
@@ -213,8 +220,11 @@ export class BankCamera {
   private used=new Set<T.Mesh>();
   private frusta=[new T.Frustum(),new T.Frustum()];
   private bounds=new T.Sphere();
+  private room=new MirrorRoom();
+  private indoor?:"live"|"finished";
+  private vp=new T.Matrix4();
   private light={
-    pairVP:{value:[new T.Matrix4(),new T.Matrix4()]},
+    otherProjection:{value:new T.Matrix4()},otherView:{value:new T.Matrix4()},
     pairEye:{value:[new T.Vector3(),new T.Vector3()]},
     clipLevel:{value:-1e6},
     toward:{value:new T.Vector3()},skyward:{value:new T.Vector3(0,1,0)},day:{value:new T.Color()},over:{value:new T.Color()},under:{value:new T.Color()},
@@ -237,31 +247,41 @@ export class BankCamera {
     for(const m of this.pairs.values())this.drop(m);
     this.pairs.clear();this.used.clear();
   }
-  // Two eyes read a plant's own numbers at half the pace as well. Everything else in its shape stays the scene's.
-  private twin(of:T.BufferGeometry){
-    const g=new T.BufferGeometry(),fade=of.getAttribute("forgeFade") as T.InstancedBufferAttribute;
+  // Both eyes need the same face finish and paint, just as for a plant's fade.
+  private twin(of:T.BufferGeometry,lanes:string[]){
+    const g=new T.BufferGeometry();
     g.index=of.index;g.morphAttributes=of.morphAttributes;g.morphTargetsRelative=of.morphTargetsRelative;
-    g.attributes={...of.attributes,forgeFade:new T.InstancedBufferAttribute(fade.array,fade.itemSize,fade.normalized,2)};
+    g.attributes={...of.attributes};
+    for(const key of lanes){
+      const a=of.attributes[key] as T.InstancedBufferAttribute;
+      g.setAttribute(key,new T.InstancedBufferAttribute(a.array,a.itemSize,a.normalized,2));
+    }
+    g.userData.lanes=lanes;
     g.userData.of=of;
     return g;
   }
   private drop(pair:T.InstancedMesh){
     const g=pair.geometry;
     // Never the buffers it shares with the scene.
-    if(g.userData.of){g.index=null;g.attributes={forgeFade:g.attributes.forgeFade};g.dispose();}
+    if(g.userData.of){g.index=null;g.attributes=Object.fromEntries(g.userData.lanes.map((k:string)=>[k,g.attributes[k]]));g.dispose();}
     pair.dispose();
   }
-  private include(o:T.Mesh,kind:Surface,model:T.Group){
+  private include(o:T.Mesh,kind:Surface,model:T.Group,b?:Blockout,receiver?:Receiver){
     const source=(Array.isArray(o.material)?o.material[0]:o.material) as Source;
     if(!source?.visible||!o.visible||!o.geometry.drawRange.count)return;
     const instances=o instanceof T.InstancedMesh;
     if(instances&&!o.count)return;
     const colors=!!o.geometry.attributes.color;
-    const plant=planted(o),fade=plant?o.geometry.getAttribute("forgeFade") as T.InstancedBufferAttribute:undefined;
-    const id=kind+(colors?"+":"")+(plant?" plant":"")+(this.stereo?" pair":"");
+    const plant=planted(o),way=receiver&&this.indoor;
+    const finish=!!way&&o.geometry.hasAttribute("finishKind");
+    const skins=finish&&!!b?.skins.on&&o.geometry.hasAttribute(receiver==="wall"?"skinUp":"skinRow");
+    const lanes=plant?["forgeFade"]:finish&&instances?skins?["finishKind","skinUp","skinDown"]:["finishKind"]:[];
+    const id=kind+(colors?"+":"")+(plant?" plant":"")+(this.stereo?" pair":"")+
+      (way?way+receiver+(finish?" finish":"")+(skins?" paint":""):"");
     let material=this.materials.get(id);
     if(!material){
-      material=paint(kind,this.light,this.stereo);
+      material=paint(kind,this.light,this.stereo,way&&roomShader(way,receiver!,finish,skins));
+      if(way)Object.assign(material.uniforms,this.room.bind(b!,model));
       material.vertexColors=colors;
       if(plant)material.defines.PLANT=1;
       this.materials.set(id,material);
@@ -269,12 +289,14 @@ export class BankCamera {
     let copy=this.stereo?this.pairs.get(o):this.copies.get(o);
     if(this.stereo&&instances&&copy instanceof T.InstancedMesh&&
         (copy.instanceMatrix.array!==o.instanceMatrix.array||copy.instanceColor?.array!==o.instanceColor?.array||
-          (copy.geometry.userData.of??copy.geometry)!==o.geometry||fade&&copy.geometry.attributes.forgeFade?.array!==fade.array)){
+          (copy.geometry.userData.of??copy.geometry)!==o.geometry||
+          (copy.geometry.userData.lanes?.length??0)!==lanes.length||
+          lanes.some(k=>copy!.geometry.attributes[k]?.array!==o.geometry.attributes[k].array))){
       this.drop(copy);this.pairs.delete(o);copy=undefined;
     }
     if(!copy){
       if(this.stereo){
-        const pair=new T.InstancedMesh(fade?this.twin(o.geometry):o.geometry,material,1);
+        const pair=new T.InstancedMesh(lanes.length?this.twin(o.geometry,lanes):o.geometry,material,1);
         // A private divisor of two leaves the original batch untouched.
         // Share its CPU arrays, including any reordering by visibility.
         const twice=(a:T.InstancedBufferAttribute)=>new T.InstancedBufferAttribute(a.array,a.itemSize,a.normalized,2);
@@ -291,16 +313,22 @@ export class BankCamera {
         const shader=m as T.ShaderMaterial,u=shader.uniforms;
         if(source.color)u.dye.value.copy(source.color);
         else u.dye.value.setScalar(1);
+        if(u.mirrorGlow){
+          const glow=u.mirrorGlow.value as T.Color;
+          if(source.emissive)glow.copy(source.emissive).multiplyScalar(source.emissiveIntensity??1);
+          else glow.setScalar(0);
+        }
         u.picture.value=source.map??null;
         if(source.bankCard)Object.assign(u,source.bankCard);
         shader.uniformsNeedUpdate=true;
       };
       if(!this.stereo)this.copies.set(o,copy);
     }
-    if(this.stereo&&fade){
+    if(this.stereo&&lanes.length){
       copy.geometry.drawRange=o.geometry.drawRange;
       copy.geometry.boundingSphere=o.geometry.boundingSphere;
-      (copy.geometry.attributes.forgeFade as T.InstancedBufferAttribute).version=fade.version;
+      for(const k of lanes)(copy.geometry.attributes[k] as T.InstancedBufferAttribute).version=
+        (o.geometry.attributes[k] as T.InstancedBufferAttribute).version;
     }else copy.geometry=o.geometry;
     copy.material=material;
     const morph=o.geometry.morphAttributes.position;
@@ -389,9 +417,10 @@ export class BankCamera {
       if(box&&box.distanceToPoint(this.camera.position)>range)continue;
       this.include(m,"land",model);
     }
-    for(const m of b.captureObjects())this.include(m,"solid",model);
+    for(const m of b.captureObjects())this.include(m,"solid",model,b,m instanceof T.InstancedMesh?"wall":"slab");
     for(const m of model.children)
-      if(m instanceof T.Mesh&&(m.name==="forge-crags"||m.name==="forge-chosen-rocks"||m.name.startsWith("forge-object-")))this.include(m,"solid",model);
+      if(m instanceof T.Mesh&&(m.name==="forge-crags"||m.name==="forge-chosen-rocks"||m.name.startsWith("forge-object-")))
+        this.include(m,"solid",model,b,m.name.startsWith("forge-object-")?"piece":undefined);
     for(const m of b.planting.batches.values()){
       if(m.userData.low)continue;
       const surface=m.material as Source;
@@ -439,8 +468,14 @@ export class BankCamera {
     let calls=0,triangles=0;
     this.stereo=eyes.length===2;
     try{
+      const roof=b.water.lamps.uniforms.waterRoof.value;
+      if(bank.surface?.id===-2&&roof.y>roof.x&&Math.abs(bank.y-.09-roof.x)<.001)this.indoor=this.room.prepare(b,model);
+      if(this.stereo){
+        this.light.otherProjection.value.copy(eyes[1].projectionMatrix);
+        this.light.otherView.value.copy(eyes[1].matrixWorldInverse);
+      }
       for(let i=0;i<eyes.length;i++){
-        const eye=eyes[i],vp=this.light.pairVP.value[i];
+        const eye=eyes[i],vp=this.vp;
         vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
         this.light.pairEye.value[i].setFromMatrixPosition(eye.matrixWorld);
         this.frusta[i].setFromProjectionMatrix(vp);
@@ -453,7 +488,7 @@ export class BankCamera {
         calls=now.calls-before[0];triangles=now.triangles-before[1];
       });
     }finally{
-      this.stereo=this.aired=false;this.aperture=undefined;
+      this.stereo=this.aired=false;this.aperture=undefined;this.indoor=undefined;
       for(const [source,pair] of this.pairs)if(!this.used.has(source)){
         this.drop(pair);this.pairs.delete(source);
       }
