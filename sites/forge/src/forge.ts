@@ -415,6 +415,7 @@ export class Forge {
   readonly roomView = new RoomView();
   readonly terrainStats={reduced:0,triangles:0,full:0};
   readonly frameBudget=new FrameBudget();
+  private readonly budgetEye=new THREE.Vector3();
   private terrainLoad=0;
   private readonly terrainSample=new ViewSample();
   private readonly terrainBatches=new TerrainBatches();
@@ -557,6 +558,10 @@ export class Forge {
     this.surveyVans?.update(this.blockout.state.vans,eye,this.view.active);
     const budget=this.frameBudget;
     if(!this.inXR || !this.playing)budget.reset();
+    // Nobody walks or falls so far from one picture to the next.
+    const {fine,shade}=this.blockout.coatings,travelled=this.budgetEye.distanceTo(this.localEye)>4;
+    this.budgetEye.copy(this.localEye);
+    if(!this.inXR || !this.playing || !this.ready || travelled || fine?.preparing || shade.programs.preparing)budget.arrive();
     if(budget.level!==this.terrainLoad){
       this.terrainLoad=budget.level;
       this.terrainSample.invalidate();
@@ -2031,7 +2036,7 @@ export class Forge {
     this.displays=new Displays(this.group,kit,this.blockout,this.mechanics);
     this.displays.lampInHand=()=>!!kit.lamps?.has("").lamp;
     this.story=new StoryShow(kit,this);
-    this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling,()=>this.playing ? this.frameBudget.pressure : undefined);
+    this.blockout.coatings.fine?.automatic(()=>this.ready && !this.settling,()=>this.playing ? this.frameBudget.pressure : 0);
     if(typeof window!=="undefined")window.addEventListener("keydown",e=>{
       if(!this.playing||this.switching||this.inXR||kit.editorCovered?.()||e.defaultPrevented||e.isComposing||this.heldAway(e)||
         e.composedPath().some(el=>el instanceof HTMLElement&&(el.isContentEditable||el.matches("input,textarea,select,[role=textbox]"))))return;
@@ -6295,7 +6300,7 @@ export class Forge {
       const xr=args[0].xr;
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.after(this);
       if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
-        this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate);
+        this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate,this.ready && !this.settling);
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
         const {calls,triangles}=this.drawnIn(args[0]), now=performance.now();
         this.testClock.gpu.end();

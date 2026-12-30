@@ -12,6 +12,7 @@
 import * as T from "three";
 import type { FineWalls } from "./surface-detail.js";
 import { carries } from "./light-programs.js";
+import { nearFade } from "./near-reach.js";
 import { closeSlice, closeSpan } from "./close-tiles.js";
 import { gradient, sampler } from "./material-bake.js";
 import type { FinishLayer } from "./environment.js";
@@ -218,7 +219,7 @@ const start = () => `
   vec3 thingSx=dFdx(-vViewPosition),thingSy=dFdy(-vViewPosition);
   float thingFar=length(vViewPosition),thingPixel=max(length(thingDx),length(thingDy));
   /*edge*/
-  thingNear=(1.-smoothstep(.65,min(fineRange.x,${reach.toFixed(1)}),thingFar))*fineRange.y*fineStrength*step(1e-9,thingPixel);
+  thingNear=${nearFade("fineRange","thingFar",`min(fineRange.x,${reach.toFixed(1)})`)}*fineStrength*step(1e-9,thingPixel);
   if(thingNear>0.){
     // Only the edge is drawn from further off than two steps, without a read, and the finest grain only within one. What is read is read
     // in one go: the chip fetches it side by side then.

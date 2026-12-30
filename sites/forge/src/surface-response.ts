@@ -1,5 +1,6 @@
 import type * as T from "three";
 import { fabricGLSL, figureMaterials } from "./surface-fabric.js";
+import { nearFade } from "./near-reach.js";
 
 // The existing Lambert light loop already handles shadowing, attenuation,
 // indoor sunlight and which lamps are worth sampling. Extend its direct-light
@@ -63,14 +64,14 @@ export function dressShader(shader:T.WebGLProgramParametersWithUniforms,mode:Res
       tooth*=tooth+33.33;
       tooth=fract(tooth*(tooth+tooth));
       float line=1.-smoothstep(.06,.28,abs(fract(across)-.5));
-      float gain=(1.-smoothstep(.65,fineRange.x,length(vViewPosition)))*fineRange.y*fineStrength;
+      float gain=${nearFade("fineRange","length(vViewPosition)")}*fineStrength;
       brushStretch=gain*(.55+coverage*(line-.34)*(.4+1.2*tooth));
     }
   ` : "";
   const fabric=cloth && fine ? `
     float pixel=length(fwidth(dressPosition.xy));
     if(targetWall && dressMix>0.){
-      float gain=(1.-smoothstep(.65,fineRange.x,length(vViewPosition)))*fineRange.y*fineStrength;
+      float gain=${nearFade("fineRange","length(vViewPosition)")}*fineStrength;
       ${cloth===6 ? "gain*=threadFade(length(vViewPosition));" : ""}
       if(gain>0.){
         dressFibre=fabric(${cloth},vec3(dressPosition.xy,0.),pixel)*gain;
