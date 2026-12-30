@@ -292,14 +292,16 @@ const at = new THREE.Vector3();
 const ahead = new THREE.Vector3();
 /**
  * Whether what fills this doorway from where they look is a window drawn in this drawing, so that its veil isn't: one of
- * the doorway's own (its opening's own shape, where `showThrough` puts it), seen from its front. From behind, the veil
- * is the nearer of the two and is what they see, as it always was.
+ * the doorway's own (its opening's own shape, where `showThrough` puts it). From either side: a window shows the place in
+ * the way they look, so from behind it is the other half of the same picture, the right way round. A flat picture has one
+ * side only and would stand mirrored: from behind such a door the veil, the nearer of the two there, is what they see.
  */
 function covered(veil: THREE.Mesh, scene: THREE.Scene, camera: THREE.Camera): boolean {
   for (const w of veil.children as THREE.Mesh[]) {
     if (w.geometry !== veil.geometry || !windowDrawnNow(w, scene)) continue;
     const { position: p, quaternion: q, scale: s } = w;
     if (p.x || p.y || p.z <= 0 || p.z > COVERS_WITHIN || Math.abs(q.w) < 1 || s.x !== 1 || s.y !== 1) continue;
+    if (!((w.material as THREE.ShaderMaterial).uniforms.flatPicture!.value > 0.5)) return true;
     ahead.setFromMatrixColumn(w.matrixWorld, 2);
     if (eye.setFromMatrixPosition(camera.matrixWorld).sub(at.setFromMatrixPosition(w.matrixWorld)).dot(ahead) > 0) return true;
   }
