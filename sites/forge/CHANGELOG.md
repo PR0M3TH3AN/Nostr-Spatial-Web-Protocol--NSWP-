@@ -2,6 +2,10 @@
 
 ## Next
 
+- **You see into the water when you look down, and the far bank when you look along it.** The mirror now grows with the angle, as on a real pond. Your Reflect setting goes from none at 0 to as strong as real water at 100.
+- **Water answers when you touch it.** Wading pushes up a wave ahead of you and sends rings to the sides. Tap it, slap it, draw a hand along it or lift a hand out: each looks and sounds different, and the controller gives a short buzz. Things that fall in or float make rings by their size and speed.
+- **Softer light on the bed.** It wanders, sharp in one place and blurred in the next, with no pattern to find. Rings gather it under them.
+- **Lamps light the water,** glint on every ring and throw their light on the bed.
 - **Worlds with a survey van open here.** The van itself comes to the Library in the next update.
 - **The same light in every world.** Lamps stop at walls and furniture and throw soft shadows, the light comes back from walls and floors, and the sun throws shadows: in every world and every new one, on a computer, a phone and in a headset. Models, furniture, people and what they hold are lit by the room they are in, as its walls are. If a device is too slow for it, **Light that fills rooms · This visit**, **Bounced light · This device** and **Sun shadows · This device** in the settings leave it out. A world whose maker chose the bare light keeps it, and nothing in your worlds is changed.
 - **The Library now has 42 pieces of furniture.** Chairs, tables, beds, lamps, barrels, a stove, a well, a market stall and more, each as large as the real thing. Press one, put it down, then move it, turn it, make it larger or duplicate it, on a computer, a phone or in a headset.

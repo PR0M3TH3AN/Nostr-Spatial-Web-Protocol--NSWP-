@@ -1,3 +1,4 @@
+import {WaterLamps,waterLampsGLSL} from "./water-lamps.js";
 import {BedLight,bedLightBuild,bedLightPars,bedLightApply} from "./bed-light.js";
 import {Ripples} from "./ripples.js";
 import {rippleBuild,ripplePars} from "./ripple-shader.js";
@@ -23,10 +24,11 @@ import { SeaGrid } from "./sea-grid.js";
 import { bedGLSL, seaFragment, seaVertex } from "./sea-shader.js";
 export { waterGeometry };
 import type { Wind } from "./wind.js";
-import { waterMirrorLight, waterMirrorPars } from "./mirror-light.js";
+import { mirrorStrength, shineGLSL, waterMirrorLight, waterMirrorPars } from "./mirror-light.js";
 import { weatherTile } from "./weathering.js";
 
 export class Water {
+  readonly lamps=new WaterLamps();
   readonly bedLight=bedLightBuild?new BedLight():undefined;
   readonly ripples=rippleBuild?new Ripples(this):undefined;
   readonly coast:Coast;
@@ -147,6 +149,7 @@ export class Water {
         grain: { value: weatherTile() },
         ...this.ripples?.uniforms,
         ...this.bedLight?.uniforms,
+        ...this.lamps.uniforms,
       },
       vertexShader: `
       attribute vec4 current;
@@ -219,7 +222,7 @@ export class Water {
         vec4 world=modelMatrix*vec4(p,1.);
         lift=p.y-position.y;
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
-        gl_Position=projectionMatrix*viewMatrix*world;
+        gl_Position=projectionMatrix*(viewMatrix*world);
       }`,
       fragmentShader: `
       varying vec3 p,eye; varying vec4 flow;
@@ -247,7 +250,7 @@ export class Water {
       uniform vec3 waterColor,depthColor,optics;
       #endif
       uniform vec4 basin,stream,surface,sunlight;
-      uniform vec2 froth;${waterMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}${bedLightPars}
+      uniform vec2 froth;${shineGLSL}${waterLampsGLSL}${waterMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}${bedLightPars}
       #ifdef SEA
       ${reachGLSL}
       #endif
@@ -306,13 +309,10 @@ export class Water {
         float outside=max(abs(p.x),abs(p.z))-waterSpan*.5;
         if(ocean&&outside>0.)coast=vec2(mix(max(coast.x,.09),1.,smoothstep(0.,30.,outside)),min(1.,coast.y+outside/7.97));
         vec3 v=normalize(eye);
-        ${rippleBuild?`vec3 rings=rippleNormal(p,length(fwidth(p.xz)))*(1.-cascade);
+        ${rippleBuild?`vec4 rings=rippleNormal(p,length(fwidth(p.xz)))*(1.-cascade);
         vec3 facet=normalize(vec3((a.r-b.g)*surface.x+rings.x,1.,(b.r-a.g)*surface.x+rings.y));`:
         "vec3 facet=normalize(vec3((a.r-b.g)*surface.x,1.,(b.r-a.g)*surface.x));"}
         vec3 r=reflect(-v,facet);
-        float rim=1.-clamp(abs(dot(v,facet)),0.,1.);
-        rim*=rim;
-        rim*=rim;
         float depth=max(0.,coast.x*8.-.25+lift);
         float path=depth/max(.28,abs(v.y));
         float absorb=1.-exp(-path*mix(3.8,.105,sqrt(optics.x)));
@@ -338,17 +338,26 @@ export class Water {
           float sun=max(0.,dot(r,sunlight.xyz));
           spec=pow(sun,mix(220.,12.,surface.y))*surface.z*sunlight.w;
         }
-        float mirror=submerged?0.:(1.-cascade)*min(1.,surface.w*(.27+1.86*rim)*(1.-.42*surface.y));
+        float mirror=submerged?0.:(1.-cascade)*surface.w*waterShine(abs(dot(v,facet)))*(1.-.46*surface.y*surface.y);
+        vec3 lampLit,lampGlint;vec2 toward;
+        lampsOnWater(p,r,mix(220.,24.,surface.y),lampLit,lampGlint,toward);
         vec3 light=ambientTint;
+        light+=lampLit;
         vec3 c=mix(waterColor,depthColor,absorb)*light*(.83+.22*a.r+.12*b.g);
-        ${waterMirrorLight}c=mix(c,sky,mirror)+skyTint*spec;${rippleBuild?`
+        ${waterMirrorLight}c=mix(c,sky,mirror)+skyTint*spec;
+        if(!submerged && cascade<1.){
+          lampGlint*=surface.z*(1.-cascade);
+          c+=lampGlint;
+          spec=max(spec,max(lampGlint.r,max(lampGlint.g,lampGlint.b)));
+        }${rippleBuild?`
         // Open sky has nothing to bend. A ring's far side catches the light
         // sky low down, and one looks into the water through its near side.
+        // Looking down there is hardly a mirror: there a crest gathers the light
+        // and a hollow scatters it. Under a roof it is the room's light, not the sky's.
         if(!submerged){
-          vec2 sunward=sunlight.w<0.?vec2(0.):sunlight.xz;
-          float lit=(dot(rings.xy,sunward*.5-v.xz/max(.2,length(v.xz)))-.3*length(rings.xy))*(1.-smoothstep(.04,.16,length(fwidth(p.xz))));
-          lit*=(.62-.4*smoothstep(.55,.95,v.y))*smoothstep(.001,.007,abs(lit))/(.045+abs(lit));
-          c=mix(c,lit>0.?skyTint:depthColor*light*.25,lit>0.?lit*.85:-lit);
+          float lit=ringShade(rings,v,(sunlight.w<0.?vec2(0.):sunlight.xz)+toward,length(fwidth(p.xz)));
+          vec3 glow=(waterRoom.x>-1e8?light*.5:skyTint)+lampLit*.6;
+          c=mix(c,lit>0.?glow:depthColor*light*.25,lit>0.?lit*.85:-lit);
           mirror=max(mirror,abs(lit));
         }`:""}
         float crest=smoothstep(.72,.94,1.-abs(a.r+b.g-1.)*4.);
@@ -397,7 +406,7 @@ export class Water {
           foam=max(foam,smoothstep(.12,.91,landing+.56*(bubbles-.5))*(.52+.48*streak));
         }
         ${rippleBuild?"foam=max(foam,rings.z);":""}foam=clamp(foam,0.,1.);
-        ${bedLightApply(rippleBuild)}c=mix(c,vec3(.91,.99,1.)*light,foam);
+        ${bedLightApply}c=mix(c,vec3(.91,.99,1.)*light,foam);
         if(submerged)c=mix(c,depthColor*light,1.-exp(-.11*length(eye)));
         // Blend over the actual opaque scene once, in each eye.
         float alpha=1.-(1.-absorb)*(1.-mirror)*(1.-foam)*(1.-min(.9,spec))*(.65+.3*optics.x);
@@ -526,7 +535,7 @@ export class Water {
     }
     this.ribbons.dress(); this.spray.dress();
     const f = p.finishes?.water;
-    this.surface.set((f?.bump ?? 25) / 100, (f?.rough ?? 46) / 100, (f?.shine ?? 50) / 50, (f?.reflect ?? 36) / 100);
+    this.surface.set((f?.bump ?? 25) / 100, (f?.rough ?? 46) / 100, (f?.shine ?? 50) / 50, mirrorStrength(f?.reflect ?? 36));
     this.sky.setRGB(0.51, 0.83, 0.91);
     this.sunlight.w = -1;
     this.haze.color.copy(this.world.deep);

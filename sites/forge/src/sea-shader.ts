@@ -1,4 +1,5 @@
-import { mirrored, seaMirrorLight, seaMirrorPars, seaSkyLight } from "./mirror-light.js";
+import { mirrored, shineGLSL, seaMirrorLight, seaMirrorPars, seaSkyLight } from "./mirror-light.js";
+import {waterLampsGLSL} from "./water-lamps.js";
 import { gridGLSL } from "./sea-grid.js";
 import { seaGLSL } from "./sea.js";
 import { fadeGLSL, reachGLSL } from "./sea-reach.js";
@@ -80,7 +81,7 @@ export const seaVertex = (levels: number) => `
         p=vec3(at.x,still+lift,at.y);
         vec4 world=modelMatrix*vec4(p,1.);
         eye=(cameraPosition-world.xyz)*mat3(modelMatrix);
-        gl_Position=projectionMatrix*viewMatrix*world;
+        gl_Position=projectionMatrix*(viewMatrix*world);
       }`;
 export const seaFragment = `
       varying vec3 p,eye;
@@ -97,7 +98,7 @@ export const seaFragment = `
       uniform vec2 froth;
       ${seaGLSL}
       ${reachGLSL}
-      ${seaMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}void main(){
+      ${shineGLSL}${waterLampsGLSL}${seaMirrorPars}${rippleBuild?rainRingsGLSL+ripplePars:""}void main(){
         vec2 at=p.xz,mine=reachAt(at);
         if(mine.y<.004)discard;
         float swing=mine.x*mine.y;
@@ -113,7 +114,7 @@ export const seaFragment = `
         ripple*=.25+.75*near;
         ${rippleBuild?`// A closed-in lake at the sea's level lies still under this sheet too.
         float pixels=length(fwidth(at));
-        vec3 rings=mine.x<.5?rippleNormal(p,pixels):vec3(0.);
+        vec4 rings=mine.x<.5?rippleNormal(p,pixels):vec4(0.);
         vec3 n=normalize(vec3(-slope.x+ripple.x*surface.x*1.5+rings.x,1.,-slope.y+ripple.y*surface.x*1.5+rings.y));`:
         "vec3 n=normalize(vec3(-slope.x+ripple.x*surface.x*1.5,1.,-slope.y+ripple.y*surface.x*1.5));"}
         if(submerged)n.y=-n.y;
@@ -146,11 +147,23 @@ export const seaFragment = `
           glint=pow(max(0.,1.-.5*dot(delta,delta)),mix(540.,68.,surface.y))*surface.z*sunlight.w*2.4;
           `,"glint=pow(max(0.,dot(reflect(-v,g),sunlight.xyz)),mix(420.,40.,surface.y))*surface.z*sunlight.w*2.4;\n          ")}glow=pow(max(0.,dot(-v,normalize(sunlight.xyz*vec3(1.,.25,1.)))),3.)*smoothstep(.02,.7,lift)*sunlight.w;
         }
-        float mirror=submerged?0.:min(.85,surface.w*(.05+1.7*pow(1.-face,3.)));
+        float mirror=submerged?0.:surface.w*waterShine(face)*(1.-.46*surface.y*surface.y);
+        vec3 lampLit,lampGlint;vec2 toward;
+        lampsOnWater(p,r,mix(420.,40.,surface.y),lampLit,lampGlint,toward);
         vec3 light=ambientTint;
+        light+=lampLit;
         vec3 color=mix(waterColor,depthColor,absorb)*light*(.9+.35*clamp(lift,-.4,.6));
         color+=waterColor*light*glow*.9;
-        ${seaSkyLight}// Foam is a web of bubbles: thick where the wave falls over, torn into threads as it gets old.
+        ${seaSkyLight}if(!submerged){
+          lampGlint*=surface.z;
+          color+=lampGlint;
+          glint=max(glint,max(lampGlint.r,max(lampGlint.g,lampGlint.b)));${rippleBuild?`
+          float lit=ringShade(rings,v,(sunlight.w<0.?vec2(0.):sunlight.xz)+toward,pixels);
+          vec3 glowing=(waterRoom.x>-1e8?light*.5:skyTint)+lampLit*.6;
+          color=mix(color,lit>0.?glowing:depthColor*light*.25,lit>0.?lit*.85:-lit);
+          mirror=max(mirror,abs(lit));`:""}
+        }
+        // Foam is a web of bubbles: thick where the wave falls over, torn into threads as it gets old.
         vec4 d0=texture2D(grain,at*.29+slope*.05+vec2(.011,-.017)*clockS);
         float web=1.-abs(d0.r*2.-1.)*1.6,fine=1.-abs(c0.r*2.-1.)*1.5;
         web=clamp(.58*web+.42*fine,0.,1.);

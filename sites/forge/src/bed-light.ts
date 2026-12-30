@@ -1,6 +1,7 @@
 import * as T from "three";
 import type {Blockout} from "./blockout.js";
 import {weatherTile} from "./weathering.js";
+import {rippleBuild} from "./ripple-shader.js";
 
 declare const __bedLight:boolean;
 export const bedLightBuild=typeof __bedLight!=="undefined"&&__bedLight;
@@ -79,6 +80,7 @@ export class BedLight {
     const {bedEye,bedSun,bedShade}=this.uniforms;
     const sun=bedSun.value,sky=b.atmosphere;
     sun.w=0;
+    bedEye.value.copy(eye);
     if(!b.water.visible||sky.sunBeforeClouds<=0)return;
     if(!b.state.atmosphere){
       const a=b.state.azimuth*Math.PI/180,h=b.state.elevation*Math.PI/180;
@@ -101,7 +103,6 @@ export class BedLight {
       shade.setComponent(i,sky.sunPowerAt(this.work)/sky.sunBeforeClouds);
     }
     if(Math.max(shade.x,shade.y,shade.z,shade.w)<=.87){sun.w=0;return;}
-    bedEye.value.copy(eye);
     this.roofs(b,eye);
   }
 }
@@ -115,28 +116,37 @@ float roofGap(vec2 at,vec4 box){
   return max(gap.x,gap.y);
 }
 // Light gathers where the surface above is curved like a lens. Take the
-// curvature of four short waves, 20 to 39 cm long, and see how much a small
-// square of light shrinks on its way down: soft bands, bright where they meet.
-float bedNet(vec2 site,float time,float down,float pixels){
-  vec2 q=site+.16*(textureLod(grain,site*.33,2.6).rb-.5);
-  const vec4 k=vec4(16.1,20.3,25.1,31.4);
-  vec4 turn=k*(vec4(.955,-.049,-.924,.582)*q.x+vec4(.296,.999,.382,.813)*q.y);
-  // Too shallow to gather yet; deeper, the short ones blur first.
-  vec4 wave=sin(turn+time*vec4(6.28,7.05,7.84,8.77)+vec4(0.,1.7,3.4,5.1))*vec4(.6,.55,.47,.4)*
-    smoothstep(0.,.45,down+.12)*exp(-.032*k*max(0.,down-.45))*(1.-smoothstep(.12,.42,pixels*k*.159));
-  vec3 bend=vec3(dot(wave,vec4(.912,.002,.854,.339)),dot(wave,vec4(.088,.998,.146,.661)),dot(wave,vec4(.283,-.049,-.353,.473)));
-  float area=abs((1.+bend.x)*(1.+bend.y)-bend.z*bend.z);
-  return clamp((1./(area+.25)-.7)*.3,0.,1.);
+// curvature of four waves, 19 to 61 cm long, and see how much a small square
+// of light shrinks on its way down. The grain bends the waves out of line and
+// lets each come and go by itself, so that no cells are left. In deep water
+// the long ones remain: wider and softer. The lens is what one's own rings add.
+float bedNet(vec2 site,float time,float down,float pixels,float lens){
+  vec4 wide=textureLod(grain,site*.049+time*vec2(.0031,-.0023),1.6);
+  vec4 near=textureLod(grain,mat2(.8,-.6,.6,.8)*site*.23+time*vec2(-.004,.005),2.5);
+  vec4 fine=textureLod(grain,mat2(.28,.96,-.96,.28)*site*.61+time*vec2(.011,-.009),3.);
+  vec2 q=site+1.2*(near.rb-vec2(.4,.45))+.36*(fine.rb-vec2(.4,.45));
+  const vec4 k=vec4(10.3,14.1,21.7,32.7);
+  vec4 turn=k*(vec4(.952,-.398,.372,-.908)*q.x+vec4(.305,.917,.928,.418)*q.y);
+  vec4 wave=sin(turn+time*vec4(3.9,5.1,6.7,8.3)+vec4(0.,1.7,3.4,5.1))*vec4(.9,.75,.75,.6)*
+    (.45+1.4*smoothstep(.25,.6,vec4(near.r,fine.b,near.b,fine.r)))*
+    smoothstep(0.,1.,down*k*k*.0059)*exp(-.0012*k*k*down)*(1.-smoothstep(.12,.42,pixels*k*.159));
+  vec3 bend=vec3(dot(wave,vec4(.907,.158,.138,.825)),dot(wave,vec4(.093,.842,.862,.175)),dot(wave,vec4(.291,-.365,.345,-.38)));
+  float area=(1.+bend.x+lens)*(1.+bend.y+lens)-bend.z*bend.z;
+  area=.5*(area+sqrt(area*area+.05));
+  // Sharp in some places and blurred away in others. Patches with little
+  // of it wander over the bed, and only one's own rings show in them.
+  float blur=mix(1.05,.27,smoothstep(.3,.55,wide.b*.6+fine.r*.4))+.2*down;
+  float much=.22+.78*smoothstep(.17,.47,wide.r*.7+near.r*.3);
+  return clamp(max(0.,1./(area+blur)-.62)*.42*much+.5*max(0.,-lens),0.,1.);
 }
 // The last one is the share of the bed that the water lets through and the mirror leaves.
-float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,vec2 rings,float foam,float clearWater,float pixels,float through){
+float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,float foam,float clearWater,float pixels,float through){
   vec3 delta=point-bedEye;
   float range2=dot(delta,delta);
-  if(bedSun.w<=0. || range2>=225. || view.y<=.19 || depth<=.07 || depth>=6. ||
+  if(bedSun.w+waterLamps[0].w<=0. || range2>=225. || view.y<=.19 || depth<=.07 || depth>=6. ||
      foam>=.42 || clearWater<=.2 || pixels>.16 || through*exp(-.55*depth)<=.015)return 0.;
   vec2 patchUV=delta.xz/30.+.5;
   float direct=mix(mix(bedShade.x,bedShade.y,patchUV.x),mix(bedShade.z,bedShade.w,patchUV.x),patchUV.y);
-  if(direct<=.87)return 0.;
   // Project along the eye ray through the transparent sheet. Check
   // the depth at the predicted bed before correcting the intercept.
   vec2 ray=view.xz/view.y;
@@ -149,32 +159,44 @@ float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,vec2 rings,float foam
   vec3 toBed=delta-view*(down/view.y);
   range2=max(range2,dot(toBed,toBed));
   if(max(abs(hit.x),abs(hit.y))>=waterSpan*.5 || range2>=225.)return 0.;
-  float openSky=1.;
-  if(bedCover[0].x<=bedCover[0].z){
+  float openSky=bedSun.w*smoothstep(.87,.987,direct);
+  if(openSky>0. && bedCover[0].x<=bedCover[0].z){
     float gap=1.;
     for(int i=0;i<4;i++)
       gap=min(gap,min(roofGap(point.xz,bedCover[i]),roofGap(hit,bedCover[i])));
-    openSky=smoothstep(0.,.22,gap);
+    openSky*=smoothstep(0.,.22,gap);
   }
-  float gain=bedSun.w*openSky*smoothstep(.87,.987,direct)*
+  // In the shade, at night and under a roof the nearest lamp does it, softer.
+  vec3 from=bedSun.xyz;
+  if(openSky<=0. && waterLamps[0].w>0. && lampRoom(point.xz)){
+    vec3 to=waterLamps[0].xyz-point;
+    float d2=dot(to,to);
+    from=to*inversesqrt(d2);
+    openSky=from.y<=.1?0.:min(1.,3.*waterLamps[0].w*lampFalls(d2,waterLamps[1].w)*from.y);
+  }
+  float gain=openSky*
     smoothstep(.07,.22,down)*exp(-.55*down)*(1.-smoothstep(4.,6.,down))*
     smoothstep(.2,.78,clearWater)*(1.-smoothstep(.05,.42,foam))*
     smoothstep(.19,.5,view.y)*(1.-smoothstep(.16,.52,mismatch))*
     smoothstep(.012,.075,there.y)*(1.-smoothstep(121.,225.,range2))*through-.015;
   if(gain<=0.)return 0.;
-  vec2 site=hit+bedSun.xz*(down*.63)+rings*min(1.2,down);
+  vec2 site=hit+from.xz*(down*.63);
+  float lens=0.;${rippleBuild?`
+  // A ring gathers the light under its crest, and leaves its hollow dark.
+  vec3 bent=rippleBend(site);
+  site+=bent.xy*min(1.2,down);
+  lens=clamp(bent.z*.9*min(1.2,down),-.8,1.2);`:""}
   // Never mix the two clocks, only the light of both.
-  float net=clocks.z<1.?bedNet(site,clocks.x,down,pixels):0.;
-  if(clocks.z>0.)net=mix(net,bedNet(site,clocks.y,down,pixels),clocks.z);
-  return gain*net*(1.+min(1.,length(rings)*6.));
+  float net=clocks.z<1.?bedNet(site,clocks.x,down,pixels,lens):0.;
+  if(clocks.z>0.)net=mix(net,bedNet(site,clocks.y,down,pixels,lens),clocks.z);
+  return gain*net;
 }
 `:"";
 
-export const bedLightApply=(ripples:boolean)=>bedLightBuild?`
+export const bedLightApply=bedLightBuild?`
         float through=(1.-mirror)*(1.-absorb);
-        if(!submerged && bedSun.w>0. && bank<.72 && cascade<.2){
-          float beam=bedBeam(p,v,depth,vec3(seconds,riverTime,channelMix),${ripples?"rings.xy":"vec2(0.)"},
-            foam,optics.x,length(abs(chopDx)+abs(chopDy))*.727,through);
+        if(!submerged && bedSun.w+waterLamps[0].w>0. && bank<.72 && cascade<.2){
+          float beam=bedBeam(p,v,depth,vec3(seconds,riverTime,channelMix),foam,optics.x,length(abs(chopDx)+abs(chopDy))*.727,through);
           // The water is a transparent layer. Scale the contribution by
           // transmission and the local dye to keep it below the reflection.
           // It brightens what is there, so the bed keeps its color.

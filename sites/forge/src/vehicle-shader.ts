@@ -10,7 +10,7 @@ out vec2 st;
 void main(){
   vec4 world=modelMatrix*vec4(position,1.);
   P=world.xyz; N=mat3(modelMatrix)*normal; st=uv;
-  gl_Position=projectionMatrix*viewMatrix*world;
+  gl_Position=projectionMatrix*(viewMatrix*world);
 }`;
 export const fragment=`
 precision highp float;

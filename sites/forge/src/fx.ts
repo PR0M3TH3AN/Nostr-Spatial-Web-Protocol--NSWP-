@@ -25,6 +25,7 @@ import { defaults, glazing, lighting, site, type Site, type Surface, type Effect
 import { styleOf, usualHaze, usualLight, type FullEffect } from "./effect-style.js";
 import { Births, flicker } from "./effect-births.js";
 import { shadeLayer } from "./shadow-edge.js";
+import type { Touch } from "./ripple-contacts.js";
 const pos = (s: Site) => new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
 const up = new T.Vector3(0, 1, 0);
 export class Workshop {
@@ -335,6 +336,20 @@ export class Workshop {
     if (this.time.value - this.lastSound > 0.07) {
       this.lastSound = this.time.value;
       playTone(this.audio, r.tone);
+    }
+  }
+  /** Something touched the water, `force` 0 to 1: from a few low drops to a splash, and as loud. */
+  splash(at: T.Vector3, force: number, how: Touch = "in") {
+    const r = this.kit.responses?.Water ?? defaults.Water;
+    const much = how === "in" ? 0.12 + 0.88 * force : 0.7 * force;
+    const amount = (this.kit.recipes?.[r.burst]?.rate ?? 18) * much * 1.5;
+    this.root.visible = true;
+    // Small drops stay low.
+    const [layer] = styleOf(this.kit, r.burst).layers;
+    this.batch.add({ ...layer, speed: layer.speed * (0.32 + 0.68 * force) }, at, up, amount, ++this.seq, at, 0.5 + 0.6 * force);
+    if (this.time.value - this.lastSound > 0.07) {
+      this.lastSound = this.time.value;
+      playTone(this.audio, r.tone, (how === "in" ? 0.3 : 0.12) + 1.2 * force);
     }
   }
   anchor = false;
