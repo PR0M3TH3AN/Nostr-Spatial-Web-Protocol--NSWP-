@@ -78,7 +78,8 @@ describe("the rifle's file", () => {
       expect(Math.max(a[2]!, a[3]!)).toBeLessThan(1024);
       for (const b of boxes.slice(i + 1)) if (a[0]! < b[2]! && b[0]! < a[2]! && a[1]! < b[3]! && b[1]! < a[3]!) throw new Error(`two pieces share a place: ${a} and ${b}`);
     }
-  });
+    // It works the whole shape out again: a few seconds, longer on a busy machine.
+  }, 30_000);
 
   it("is the same bytes each time, and the ones kept beside the others by their hash", () => {
     expect(hash(rifleGlb())).toBe(hash(file));

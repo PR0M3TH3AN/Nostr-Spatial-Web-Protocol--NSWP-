@@ -30,6 +30,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   past the eye and out of the picture, and its count low at the right (`heldCounter`), clear of the ring. Anything 0.6 m long or more with a sight or a muzzle has it; a blaster stays as it was, and so does a phone held upright.
 - **The laser is fixed to its gun.** Its beam begins at the lens in the very picture that is drawn, also while somebody walks or turns. While a reload turns the
   gun in the hand, the beam lies along the barrel and the dot is where that meets something, and both come back with it. For a shot the dot is where the bullet goes, as before.
+  Run up to a wall that is nearer than the gun is long, there is a dot and no beam. One's own tracer, or anything else one sends, is likewise seen to leave the muzzle as
+  that is drawn, at a run too; where it starts and what it strikes are as they were. The tag over the holding hand in a headset is over the hand in the same picture.
 - **A flashlight on a held thing lights the world, with moving shadows** (`packages/sdk/src/held-light.ts`, `createHeldLight`). Everything solid in its cone throws a
   shadow, also what a world leaves out of its sun's for the cost: walls, furniture, small things on a table, hands, other visitors, items. The nearest two of other people's flashlights light as well, without shadows. It is made ready when
   a thing with a lamp lies near for the taking (`kit.layItem`) or somebody takes one, so turning it on doesn't stop the picture, and off it costs nothing. Pressed before that, the lamp stays on,
