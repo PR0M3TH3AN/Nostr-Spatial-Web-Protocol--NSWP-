@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BLASTER_CLIPS, BLASTER_PARTS, DART_PARTS, MATERIALS as BLASTER_MATERIALS, SIGHT as BLASTER_SIGHT, TINTS as BLASTER_TINTS } from "./blaster-model.mjs";
+import { HELD as RIFLE_HELD, NOTE as RIFLE_NOTE, rifleGlb, RIFLE_SCRIPT, SHOOTS, SIZE as RIFLE_SIZE, TINTS as RIFLE_TINTS, TRACER_SIZE, tracerGlb } from "./rifle-model.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "sites", "items");
@@ -444,8 +445,38 @@ if (ready) {
   described.push(...drafts);
   writeFileSync(join(out, "items.json"), `${JSON.stringify(described, null, 2)}\n`);
 }
-writeFileSync(join(out, "drafts.json"), `${JSON.stringify(ready ? [] : drafts, null, 2)}\n`);
+const waiting = ready ? [] : [...drafts];
 for (const d of drafts) console.log(`${ready ? "ready to sign" : "draft"} ${d.d}: ${d.size.join(" × ")} m, model ${d.model.sha256.slice(0, 12)}…, script ${d.script.sha256.slice(0, 12)}…, sounds: ${Object.keys(d.sounds ?? {}).join(", ") || "none picked yet"}`);
+// ---------------------------------------------------------------- the rifle
+// Its shape, its clips, where it is held and every number of how it shoots are rifle-model.mjs's; its sounds are
+// rifle-sounds.mjs's, kept in sites/items/sounds/rifle. This puts them together into what describes it.
+// It is a draft until its signed note (rifle.event.json) is beside the others; then it is written with them.
+const rifleSounds = Object.fromEntries(["equip", "unequip", "fire", "fire-2", "fire-3", "fire-4", "reload", "dry", "impact", "hit", "tick"].map((name) => [name, keep(readFileSync(join(out, "sounds", "rifle", `${name}.ogg`)), "ogg")]));
+const rifle = {
+  d: "rifle",
+  title: "Rifle",
+  summary: `A game rifle. ${SHOOTS.count} rounds, one shot for each press, then a reload. Every fourth round leaves a streak of light.`,
+  model: keep(rifleGlb(), "glb"),
+  size: RIFLE_SIZE,
+  behaviors: ["holdable"],
+  fits: ["hand-left", "hand-right"],
+  script: keep(new TextEncoder().encode(RIFLE_SCRIPT), "js"),
+  sounds: rifleSounds,
+  sends: [{ name: SHOOTS.sends, model: keep(tracerGlb(), "glb"), size: TRACER_SIZE, lands: "impact", strikes: "hit", tells: "tick", ...RIFLE_NOTE.flight }],
+  rounds: RIFLE_NOTE.rounds,
+  clips: { use: "fire", reload: "reload", rounds: "pose#" },
+  plays: { use: "fire", reload: "reload", held: "equip", away: "unequip", empty: "dry" },
+  effects: RIFLE_NOTE.effects,
+  does: { use: "Fire", second: "Reload" },
+  ...RIFLE_HELD,
+  tints: [{ slot: "tracer", label: "Tracers", color: RIFLE_TINTS.tracer }],
+};
+const rifleSigned = existsSync(join(out, "rifle.event.json"));
+(rifleSigned ? described : waiting).push(rifle);
+writeFileSync(join(out, "items.json"), `${JSON.stringify(described, null, 2)}\n`);
+writeFileSync(join(out, "drafts.json"), `${JSON.stringify(waiting, null, 2)}\n`);
+console.log(`${rifleSigned ? "signed" : "draft"} rifle: ${rifle.size.join(" × ")} m, model ${rifle.model.sha256.slice(0, 12)}…, script ${rifle.script.sha256.slice(0, 12)}…, tracer ${rifle.sends[0].model.sha256.slice(0, 12)}…`);
+
 // ---------------------------------------------------------------- the hats
 // The twelve hats (docs/backlog/hats.md), worn on the Docent's head (protocol/17-items.md, "Worn things"). Unlike
 // everything above, each is the 3D artist's own file, not made here: bitportal-art 552b432,

@@ -71,6 +71,9 @@ export const ICONS = {
   receipt: "M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21V3ZM9 8h6M9 12h6M9 16h3",
   keep: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3ZM9 12l2 2 4-4",
   switch: "M4 8h13l-3-3M20 16H7l3 3",
+  /** On a held thing: its flashlight, shining to the right, and its laser, a line to a dot. */
+  lamp: "M3 9.500h8l3-2.500v10l-3-2.500H3ZM17 12h4M16.500 8l3-2M16.500 16l3 2",
+  laser: "M3 10h5v4H3ZM8 12h8M18.500 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
 } as const;
 
 export type IconName = keyof typeof ICONS;

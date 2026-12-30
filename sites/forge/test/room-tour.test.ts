@@ -15,8 +15,8 @@ async function tour(){
   vi.stubGlobal("__questTour",true);
   vi.resetModules();
   const {RoomLight,roomLightPars,roomLightChunk}=await import("../src/room-light.js");
-  expect(roomLightPars).toContain("#define FG_TOUR_LIGHT");
-  const shader=roomLightChunk(forgeLighting);
+  expect(roomLightPars("live")).toContain("#define FG_TOUR_LIGHT");
+  const shader=roomLightChunk(forgeLighting,"live");
   const guard=shader.indexOf("dot(deltaLight,geometryNormal)>0.");
   expect(guard).toBeGreaterThan(0);
   const beforeLamp=shader.slice(guard,shader.indexOf("visibility=fgRoomLamp"));
@@ -82,9 +82,46 @@ it("coalesces moving lamp poses and installs the final position",async()=>{
   expect(r.preview(b)).toBe(false);
   for(let i=0;i<40;i++)frame();
   expect(r.preview(b)).toBe(true);
-  expect(jobs.length).toBeLessThanOrEqual(8);
   expect(jobs.at(-1)?.lamps[0][0]).toBeCloseTo(1.44);
-  for(let i=1;i<ticks.length;i++)expect(ticks[i]-ticks[i-1]).toBeGreaterThanOrEqual(350);
+  expect(jobs.at(-1)?.bounce).toBeDefined();
+  // Its shadows go along, a few centimetres at a time, and without the light that comes back.
+  const shadows=jobs.slice(1).filter(j=>!j.bounce);
+  expect(shadows.length).toBeGreaterThan(15);
+  let last=0;
+  for(const j of shadows){expect(j.lamps[0][0]-last).toBeLessThan(.08);last=j.lamps[0][0];}
+  for(let i=1;i<ticks.length;i++)expect(ticks[i]-ticks[i-1]).toBeGreaterThanOrEqual(40);
+  // The whole light is worked out now and then, and at rest.
+  expect(jobs.length-shadows.length).toBeLessThanOrEqual(3);
+  r.preview(b,false);
+});
+
+it("knows whether it can follow a lamp while somebody edits, and not where walls have changed",async()=>{
+  const {b,frame,r,eye}=await tour();
+  expect(r.stands(b)).toBe(true);
+  b.roomLamps[0].position.x=.04;
+  expect(r.stands(b)).toBe(true);
+  const next=structuredClone(b.state);next.blocks[0].x+=100;
+  b.apply(next);
+  expect(r.stands(b)).toBe(false);
+  eye.x=.01;for(let i=0;i<20;i++)frame();
+  expect(r.stands(b)).toBe(true);
+  r.preview(b,false);
+});
+
+it("shows every shadow of a lamp that moves, however late its worker answers",async()=>{
+  const {b,frame,r,replies}=await tour();
+  replies.defer=true;
+  let shown=0,held=r.uniforms.fgRoomHeld.value[0].x;
+  for(let i=1;i<=144;i++){
+    b.roomLamps[0].position.x=i*.01;
+    frame();
+    // A quarter of a second behind, while the lamp takes a step with every picture.
+    if(i%18===0){replies.queue.shift()?.();frame();}
+    const now=r.uniforms.fgRoomHeld.value[0].x;
+    if(now!==held){shown++;held=now;}
+    expect(r.uniforms.fgRoomBulbs.value[0].w).toBeGreaterThan(0);
+  }
+  expect(shown).toBeGreaterThanOrEqual(6);
   r.preview(b,false);
 });
 
@@ -161,7 +198,7 @@ it("keeps a single delayed solve and requests only the last owner when it finish
   const lamp=b.roomLamps[0], owners=b.roomOwners as Int16Array;
   lamp.position.x=.125;
   frame();
-  expect(jobs.at(-1)?.bounce).toBeDefined();
+  expect(jobs.at(-1)?.holdField).toBe(true);
   for(let i=0;i<60;i++){
     if(i%20===0){
       ++owners[0];
@@ -199,6 +236,8 @@ it("blends a fixed grid on the CPU without interpolating the divider words",asyn
   frame();frame();
   expect(r.preview(b)).toBe(false);
   const page=flux.image.data as Uint8Array;
+  // Its shadow first. What comes back is worked out once it hangs still.
+  for(let i=0;i<72 && page[divider]!==71;i++){expect(page[0]).toBe(0);frame();}
   expect(page[0]).toBe(0);
   let previous=0;
   for(let i=0;i<30;i++){

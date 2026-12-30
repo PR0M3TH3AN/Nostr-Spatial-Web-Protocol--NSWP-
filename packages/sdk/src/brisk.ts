@@ -10,7 +10,7 @@
  * falling, landing), the pace, a step made in parts, and the closer look. `createBrisk` puts them to keys and a camera.
  */
 import { heldMeaning, type Controls } from "./ui/model.js";
-import { crouchOnCtrl, plainPress, walkOnAlt, type Means } from "./means.js";
+import { crouchOnCtrl, plainPress, useOnE, walkOnAlt, type Means } from "./means.js";
 
 /** What a world may ask for. */
 export type Feel = "brisk";
@@ -568,6 +568,7 @@ export function createBrisk(o: BriskOptions): Brisk {
   const setOn = (now: boolean) => {
     if (now === on) return;
     on = now;
+    useOnE(pace, on);
     pace.stop();
     letGo();
     stoop = 0;

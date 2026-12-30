@@ -44,6 +44,7 @@ import { pourInto, settleWater } from "./water-lay.js";
 import { waysKey } from "./own-bodies.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
+import {castsWhole} from "./shadow-edge.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
@@ -262,6 +263,9 @@ class PlantGrid {
 const spot = (v: THREE.Vector3): Spot => [v.x, v.y, v.z];
 /** How far before a wall a lamp stands that is pressed onto it, m. From 5 cm on the blocks go, at 10 none are left. */
 const offWall = .1;
+/** A lamp put more than this many metres away in one go glides there, in so many ms. A shorter step is taken at once.
+ * However slow the pictures come, each one takes it only so many ms further: it takes longer then, and never jumps. */
+const lampStep=.1, lampGlide=950, glideStep=20;
 export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
@@ -1140,7 +1144,7 @@ export class Blockout {
     this.near.mesh.renderOrder=BEFORE_GROUND;
     model.add(this.boxes,this.near.mesh, this.lightGuides.group, this.outline, this.fill, this.sun, this.sun.target);
     for(const m of [this.boxes,...this.roofs.meshes,this.sketches.mesh]){
-      m.castShadow=m.receiveShadow=true;
+      castsWhole(m); m.receiveShadow=true;
       m.renderOrder=BEFORE_GROUND;
     }
     // Its direction is where it stands in the page's world, and the model it hangs in moves: down by the ground's height on foot, onto the
@@ -1148,7 +1152,7 @@ export class Blockout {
     this.fill.matrixWorldAutoUpdate=false;
     this.fill.matrixWorld.makeTranslation(0,1,0);
     this.roofs.cap.material.onBeforeCompile = shader => this.cladding.shade.ceiling(shader);
-    this.cladding.shade.programs.own(this.roofs.cap.material,"rooms");
+    this.cladding.shade.programs.own(this.roofs.cap.material,"rooms","probes");
     this.atmosphere=new Atmosphere(scene,model,this.sun,this.fill,this.water.ambient);
     this.atmosphere.wood=this.cladding.shade.wood;
     this.water.reflectSky(this.atmosphere.reflection);
@@ -1295,6 +1299,8 @@ export class Blockout {
       this.fixedShapes(contacts.add,forShade);
       if(prepared?.contacts)contacts.install(prepared.contacts);
       else contacts.bake(wheels);
+      // Now it is known whether anything stands here: the first programs are the right ones.
+      this.cladding.shade.programs.touch();
       this.wheelKey = wheelKey;
     }
     this.updateLights(s,changed,region);
@@ -1629,6 +1635,19 @@ export class Blockout {
   private arriving=0;
   /** Somebody lands somewhere else: the lamps there are lit at once, not faded in one by one. */
   arrive(){this.arriving=3;}
+  /** Lamps on their way to where they were put, by an undo or a jump of the hand: their light goes there, and its shadow keeps up with it. */
+  private readonly glides=new Map<number,{from:THREE.Vector3;gone:number;seen:number}>();
+  private readonly hung=new THREE.Vector3();
+  private readonly glide=new THREE.Vector3();
+  private glided(index:number,to:THREE.Vector3){
+    const g=this.glides.get(index);
+    if(!g)return to;
+    const now=performance.now();
+    g.gone+=Math.min(glideStep,now-g.seen);g.seen=now;
+    const t=g.gone/lampGlide;
+    if(t>=1){this.glides.delete(index);return to;}
+    return this.glide.lerpVectors(g.from,to,THREE.MathUtils.smoothstep(t,0,1));
+  }
   private assignLights(eye?:THREE.Vector3,overview=false,initial=false){
     const wanted=this.nearest, scores=this.lightScores, scale=this.model.scale.x;
     const count=this.lights.length;
@@ -1656,7 +1675,7 @@ export class Blockout {
       let owner=this.ownersLight[i];
       if(!multiple)owner=i<this.bulbs.length?i:-1;
       else if(!wanted.includes(owner)){
-        if(owner>=0 && !overview && this.gains[i]>.1){
+        if(owner>=0 && !overview && !initial && this.gains[i]>.1){
           this.gains[i]-=.1;
           light.intensity=this.gains[i]*this.renderLamps[owner].power*scale*scale;
           continue;
@@ -1669,7 +1688,7 @@ export class Blockout {
       if(owner<0){light.intensity=0;continue;}
       const b=this.bulbs[owner], l=this.renderLamps[owner];
       light.visible=this.halfExtent===320000 || b.visible;
-      light.position.copy(b.position);
+      light.position.copy(this.glided(owner,b.position));
       light.color.setHex(l.color);
       light.distance=l.range*.001*scale;
       const gain=!b.visible?0:!eye||overview?1:lightGain(eye.distanceTo(b.position),l.range*.001);
@@ -1677,6 +1696,8 @@ export class Blockout {
       light.intensity=this.gains[i]*l.power*scale*scale;
     }
   }
+  /** Every lamp that is there, whether one of the few that light the walls just now or not. */
+  *lampsHere(){for(let i=0;i<this.bulbs.length;i++){const lamp=this.renderLamps[i],{position,visible}=this.bulbs[i];if(visible&&lamp?.power)yield {lamp,position};}}
   /** How many lamps the shaders count for this layout, beyond those they count now. */
   moreLights(s:Studio){return Math.max(0,this.lightCount(s,true)-this.lights.length);}
   // A new count changes the lighting shaders. On large maps keep the
@@ -1697,17 +1718,31 @@ export class Blockout {
       this.lights.push(light);
       this.model.add(light);
     }
+    const before=this.renderLamps.length;
     this.renderLamps=[...s.lights,...this.details.lamps];
+    // The same lamps in the same building: somebody moves or turns one.
+    const edited=!changed && !region && before===this.renderLamps.length;
     this.bulbs.length=this.renderLamps.length;
     this.renderLamps.forEach((l, index) => {
       const light = this.bulbs[index]??={position:new THREE.Vector3(),visible:false};
+      const was=this.hung.copy(light.position), hanging=edited && light.visible;
       const h=l.aboveSoil===undefined?l.y:(this.soil?.(l.x,l.z)??NaN)+l.aboveSoil;
       light.visible=Number.isFinite(h);
       light.position.set(l.x, light.visible?h:0, l.z).multiplyScalar(0.001);
+      if(!hanging || !light.visible)this.glides.delete(index);
+      else if(!was.equals(light.position)){
+        // From where its light is now, so a second push on the way doesn't throw it back.
+        const from=this.glided(index,was).clone();
+        if(from.distanceTo(light.position)>lampStep)this.glides.set(index,{from,gone:0,seen:performance.now()});
+        else this.glides.delete(index);
+      }
     });
+    for(const index of this.glides.keys())if(index>=this.bulbs.length)this.glides.delete(index);
     this.lightGuides.update(s.lights,this.bulbs.slice(0,s.lights.length));
     this.selectLightGuide();
-    this.ownersLight.fill(-1);
+    // Each keeps the slot it has. Handed out anew, two lamps that were as near as each other changed places when one was
+    // moved, and both were dark until their shadows had been drawn again.
+    if(!edited)this.ownersLight.fill(-1);
     this.assignLights(region||count<this.renderLamps.length?this.lightEye:undefined,this.lastOverview,true);
     if(changed){
       const m=this.boxes;
@@ -1856,6 +1891,10 @@ export class Blockout {
     }
   }
   // Test the segment to the face of the switch, without the walking capsule's margin.
+  /** Whether a place lies among what is built: within the bounds of a room, a house, a wall. */
+  amongBlocks(at: THREE.Vector3) {
+    return this.ranges.some(group => group.bounds.containsPoint(at));
+  }
   obstructed(origin: THREE.Vector3, target: THREE.Vector3) {
     const limit = origin.distanceTo(target)-.04;
     this.ray.origin.copy(origin);
@@ -2810,6 +2849,17 @@ export class Blockout {
    */
   private went?:{pick:Blockout["pick"];wall:Blockout["wallTarget"]};
   get nothingLeft(){return !!this.went&&!!this.pick&&this.went.pick===this.pick&&this.went.wall===this.wallTarget;}
+  /** Taken as something is pointed at. What it gives back says whether that same thing is pointed at now, unchanged. */
+  holdAim(){
+    const {hover,hoverCopy:copy,shapeHit:shape,state:was}=this,poses=(s:Studio,hash:string)=>s.models?.find(a=>a.hash===hash)?.poses;
+    return ()=>{
+      const {hover:on,hoverCopy:onCopy,shapeHit:onShape,state:now}=this;
+      if(!hover!==!on||!copy!==!onCopy||!shape!==!onShape)return false;
+      if(hover&&on&&(hover.light!==on.light||(hover.light?sameAgain(was.lights,now.lights,hover.index):sameAgain(was.blocks,now.blocks,hover.index))!==on.index))return false;
+      if(copy&&onCopy&&(copy.hash!==onCopy.hash||sameAgain(poses(was,copy.hash),poses(now,copy.hash),copy.copy)!==onCopy.copy))return false;
+      return !shape||!onShape||sameAgain(was.blocks,now.blocks,shape.room)===onShape.room&&shape.index===onShape.index;
+    };
+  }
   /**
    * Taken before somebody else's edit stands, or a step of Undo or Redo. What it gives back finds what is chosen again
    * afterwards, or chooses nothing.

@@ -38,8 +38,13 @@ const trialStore = trialFittings && process.argv.includes("--store");
 const trialCuts = trialFittings || process.argv.includes("--face-cuts");
 const paintedTrial = process.argv.includes("--painted-models");
 const tour = !preview && (process.argv.includes("--with-runner") || process.argv.includes("--quest-tour"));
+// A build to try the rifle in before its item is signed for good: `--rifle-to-try=https://<a preview>/<folder>/`. It stands beside what that
+// address has already, in a folder of its own (rifle-to-try.mjs). Never for the live Forge.
+const rifleAt = process.argv.find((a) => a.startsWith("--rifle-to-try="))?.slice("--rifle-to-try=".length);
+const rifleFolder = /^https:\/\/(?!forge\.bitblocks\.network\/)[a-z0-9.-]+\/([a-z0-9-]+)\/$/.exec(rifleAt ?? "")?.[1];
+if (rifleAt !== undefined && (!tour || !rifleFolder)) throw Error("--rifle-to-try needs --quest-tour, and https://<a preview>/<folder>/");
 const paintedModels = paintedTrial || tour;
-const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : join(dir, "dist");
+const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : rifleAt ? join(root, ".shots", "forge-rifle-to-try", rifleFolder) : join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 if (paintedModels) {
@@ -53,6 +58,7 @@ if (tour) {
   // The guard bunker's light, finished ahead of time (bake-place.ts).
   cpSync(join(dir,"places"),join(out,"places"),{recursive:true});
 }
+const rifleToTry = rifleAt ? (await import("./rifle-to-try.mjs")).rifleToTry(root, out, rifleAt) : null;
 const shelfIndex = trialFittings ? (await import("./store-pictures.mjs")).shelfPictures(out) : {};
 // The Library's models: a picture of each. The furniture comes only once every Forge that is out reads format 35 (src/library-models.ts).
 const libraryShelf = process.argv.includes("--library") ? (await import("./store-pictures.mjs")).libraryShelf(out, process.argv.includes("--library-furniture")) : [];
@@ -187,7 +193,7 @@ await build({
   plugins: process.argv.includes("--characters") && readdirSync(join(dir,"src")).includes("figure-index.ts")
     ? [{name:"chrFigures", setup(b){ b.onResolve({filter:/^\.\/character-source\.js$/},()=>({path:join(dir,"src","figure-index.ts")})); }}] : [],
   }),
-  define: { ...common.define, __studioSelect: JSON.stringify(process.argv.includes("--studio-select") && !preview), __buildMode: JSON.stringify(process.argv.includes("--build-mode")), __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __plantStart:JSON.stringify(plantStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+  define: { ...common.define, __studioSelect: JSON.stringify(process.argv.includes("--studio-select") && !preview), __buildMode: JSON.stringify(process.argv.includes("--build-mode")), __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __rifleToTry: JSON.stringify(rifleToTry), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __plantStart:JSON.stringify(plantStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -468,6 +474,7 @@ if (doors) await devPage({ dir, root, out, common, list: doors });
 headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK), ...keepForGood(out, "walls", SHEETS), ...(doors ? keepForGood(out, "dev/chunks", CHUNK) : []));
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
+if (rifleAt) headers.splice(0, headers.length, ...(await import("./rifle-to-try.mjs")).beside(out, rifleFolder, headers));
 for (const page of doors ? [html, join(out, "dev/index.html")] : [html]) writeFileSync(page, stampPage(readFileSync(page, "utf8"), KIT_VERSION, headers));
 stampBuild(readdirSync(out, { recursive: true }), n => readFileSync(join(out, n)), (n, data) => writeFileSync(join(out, n), data));
 console.log(`The Forge: built into ${out}`);

@@ -1,5 +1,5 @@
 {
-  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker. `building`: the tags a signer that writes them itself puts on a description, from what its maker said (`buildItem`; BitLogin's `item` ask): every tag in this order, whatever order the input came in, numbers to three places as written here, and null where `checking` finds an error. Kind 37303, `created_at` the signer's, content empty. A thing for sale (`sale`, from a platform's terms as selling.json's) also gives `maker`, the key that signs it: its share is written under that key, so a signer puts its own there.",
+  "description": "Items (protocol/17-items.md, kinds 37303 and 37308). `reading`: what a reader takes from one event (`parseItem`), or null where it isn't an item. A reader checks the signature besides, and checks every file against the hash it is named with before using it. `held`: where an item is held from, as a reader takes it from one event (`parseItem`'s `grips`, `carry` and `muzzle`): the main hand's grip first, a tag out of the limits dropped alone and never the note, an unknown close read as `wrap` and an unknown carry as none. `holding`: how a thing is held, as a reader takes it to draw (`howHeld`), from what the item says (`item`: its size, colliders, aim, what it sends, and any grips, carry and muzzle it says): its grips (the main hand's first, each with how far it closes), how it is carried, where what it sends leaves it, and whether any of it was worked out rather than said. `numbers`: an item's numbers, rounds and moments as a reader takes them from one event (`parseItem`'s `sends` flight words, `rounds`, `clips` and `plays`), a word or tag out of its limits left out alone. `bag.reading`: the items read from a bag (`bagIn`). `bag.changing`: what `changeBag` gives its owner to sign, from the newest bag found and one change, or null where there is nothing to sign. `play.said`: what each thing said in a room is read as (`parseShot`, `parseHit`, `parseDid`, `parseState`), null where it isn't one. `play.arc`: where a thing is `t` seconds after it was sent out (`shotAt`). `play.asks`: what a script's ask is taken as (`cleanAsk`), or null. `play.lit`: what is on of a held thing's lamp and laser (`parseLit`), or null. `play.health`: what is left after a thing takes `by` (`struck`). `itemLists`: a world's own lists of the items it takes (`items_only`, `items_refused`; at most `most` each): for each world, the lists as a reader takes them (`cleanItemLists`), whether it takes each of `items` (`itemAllowed`: `none` refuses all whatever the lists say, a refusal beats an allowing, a list with nothing usable in it lets nothing in where it is only-these and refuses nothing where it is all-but), and its door's words (`itemsWords`). An item it refuses says `refusedWords` to its holder. `checking`: what a maker is told of a description before it is signed (`itemProblems`): `errors` stop it being signed at all, and `buildItem` is null exactly where there is one (`built`); `warnings` are what a reader leaves out alone, the rest kept. Each is a `code`, a `path` into the description and a `message` for its maker. `building`: the tags a signer that writes them itself puts on a description, from what its maker said (`buildItem`; BitLogin's `item` ask): every tag in this order, whatever order the input came in, numbers to three places as written here, and null where `checking` finds an error. Kind 37303, `created_at` the signer's, content empty. A thing for sale (`sale`, from a platform's terms as selling.json's) also gives `maker`, the key that signs it: its share is written under that key, so a signer puts its own there.",
   "testKeys": {
     "note": "TEST-ONLY keys derived from public strings: sha256(utf8(label)). Anyone can sign as them. Signatures use 32 zero bytes of BIP-340 aux randomness so they are reproducible.",
     "key1": {
@@ -3394,6 +3394,323 @@
       }
     },
     {
+      "name": "a_bullet",
+      "description": "The four numbers of a bullet, beside those an older reader flies it by.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "clip",
+            "use",
+            "fire"
+          ],
+          [
+            "clip",
+            "reload",
+            "reload"
+          ],
+          [
+            "clip",
+            "rounds",
+            "pose#"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sound",
+            "fire",
+            "https://items.example/1111111111111111111111111111111111111111111111111111111111111111.ogg",
+            "1111111111111111111111111111111111111111111111111111111111111111"
+          ],
+          [
+            "sound",
+            "reload",
+            "https://items.example/2222222222222222222222222222222222222222222222222222222222222222.ogg",
+            "2222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          [
+            "sound",
+            "equip",
+            "https://items.example/3333333333333333333333333333333333333333333333333333333333333333.ogg",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          [
+            "sound",
+            "unequip",
+            "https://items.example/4444444444444444444444444444444444444444444444444444444444444444.ogg",
+            "4444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          [
+            "rounds",
+            "dart",
+            "5",
+            "reload=1.4",
+            "every=0.3"
+          ],
+          [
+            "plays",
+            "held",
+            "equip"
+          ],
+          [
+            "plays",
+            "use",
+            "fire"
+          ],
+          [
+            "plays",
+            "reload",
+            "reload"
+          ],
+          [
+            "plays",
+            "away",
+            "unequip"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08",
+            "speed=40",
+            "bullet=920,0.03544,0.0016,0.0003"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "daece2cb93cc64470c2c1719c9c928fc4a95de4d128e8bc8d3b030595f05acdf",
+        "sig": "58b5806bf762c1135df64bcef52a4ce0f0f5ae799865705bb6e53cbd5d2951b0c51e1aeb94e19d920d7d20ea660a2ef8acd13666c9a315df1cbca805f02ba363"
+      },
+      "expect": {
+        "sends": [
+          {
+            "name": "dart",
+            "speed": 40,
+            "stick": null,
+            "spread": null,
+            "lift": null,
+            "bullet": {
+              "speed": 920,
+              "slows": 0.03544,
+              "lift": 0.0016,
+              "spread": 0.0003
+            }
+          }
+        ],
+        "rounds": [
+          {
+            "of": "dart",
+            "count": 5,
+            "reload": 1.4,
+            "every": 0.3
+          }
+        ],
+        "clips": {
+          "use": "fire",
+          "reload": "reload",
+          "rounds": "pose#"
+        },
+        "plays": {
+          "held": "equip",
+          "use": "fire",
+          "reload": "reload",
+          "away": "unequip"
+        }
+      }
+    },
+    {
+      "name": "a_bullet_half_said",
+      "description": "A bullet with a number missing or past its limits is none: the rest is read.",
+      "event": {
+        "kind": 37303,
+        "created_at": 1794430800,
+        "tags": [
+          [
+            "d",
+            "dart-blaster"
+          ],
+          [
+            "title",
+            "Dart blaster"
+          ],
+          [
+            "model",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ],
+          [
+            "size",
+            "0.075 0.24 0.306"
+          ],
+          [
+            "clip",
+            "use",
+            "fire"
+          ],
+          [
+            "clip",
+            "reload",
+            "reload"
+          ],
+          [
+            "clip",
+            "rounds",
+            "pose#"
+          ],
+          [
+            "behavior",
+            "holdable"
+          ],
+          [
+            "fits",
+            "hand-right"
+          ],
+          [
+            "sound",
+            "fire",
+            "https://items.example/1111111111111111111111111111111111111111111111111111111111111111.ogg",
+            "1111111111111111111111111111111111111111111111111111111111111111"
+          ],
+          [
+            "sound",
+            "reload",
+            "https://items.example/2222222222222222222222222222222222222222222222222222222222222222.ogg",
+            "2222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          [
+            "sound",
+            "equip",
+            "https://items.example/3333333333333333333333333333333333333333333333333333333333333333.ogg",
+            "3333333333333333333333333333333333333333333333333333333333333333"
+          ],
+          [
+            "sound",
+            "unequip",
+            "https://items.example/4444444444444444444444444444444444444444444444444444444444444444.ogg",
+            "4444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          [
+            "rounds",
+            "dart",
+            "5",
+            "reload=1.4",
+            "every=0.3"
+          ],
+          [
+            "plays",
+            "held",
+            "equip"
+          ],
+          [
+            "plays",
+            "use",
+            "fire"
+          ],
+          [
+            "plays",
+            "reload",
+            "reload"
+          ],
+          [
+            "plays",
+            "away",
+            "unequip"
+          ],
+          [
+            "aim",
+            "0 0.217 -0.076",
+            "0.6"
+          ],
+          [
+            "alt",
+            "Item: Dart blaster"
+          ],
+          [
+            "sends",
+            "dart",
+            "https://items.example/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.glb",
+            "glb",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "0.02 0.02 0.08",
+            "speed=40",
+            "bullet=1200,0.03544,0.0016,0.0003",
+            "bullet=920,0.03544"
+          ]
+        ],
+        "content": "",
+        "pubkey": "01b5370e39784301c3e347b0130266ebb005c5c6141be582e32cda7c367285c6",
+        "id": "bce24ec1437dbf8d1fb5767f5f58a4da1576a3176c98aa26a25a929168c74e57",
+        "sig": "ceca5c10c1d3dd6ff937a105640f51342ced674ff7aa5684a323549b8fd2cf3a7bdfb75e66b594a5304ea7f9e11524ef1fb7b72d85fb920c4d97f15fba00b9fe"
+      },
+      "expect": {
+        "sends": [
+          {
+            "name": "dart",
+            "speed": 40,
+            "stick": null,
+            "spread": null,
+            "lift": null
+          }
+        ],
+        "rounds": [
+          {
+            "of": "dart",
+            "count": 5,
+            "reload": 1.4,
+            "every": 0.3
+          }
+        ],
+        "clips": {
+          "use": "fire",
+          "reload": "reload",
+          "rounds": "pose#"
+        },
+        "plays": {
+          "held": "equip",
+          "use": "fire",
+          "reload": "reload",
+          "away": "unequip"
+        }
+      }
+    },
+    {
       "name": "a_count_clip_with_no_hash",
       "description": "A count's clip must have one `#` for how many are left; without it, it is left out.",
       "event": {
@@ -4026,6 +4343,116 @@
         ]
       }
     ],
+    "bullets": [
+      {
+        "text": "shot:8,tracer,1,1.5,-2,552,0,-736,0.05",
+        "bullet": {
+          "speed": 920,
+          "slows": 0.03544
+        },
+        "at": [
+          {
+            "t": 0,
+            "expect": [
+              1,
+              1.5,
+              -2
+            ],
+            "speed": 920
+          },
+          {
+            "t": 0.01,
+            "expect": [
+              6.4905,
+              1.4995,
+              -9.3207
+            ],
+            "speed": 910.19
+          },
+          {
+            "t": 0.1,
+            "expect": [
+              53.3845,
+              1.4527,
+              -71.846
+            ],
+            "speed": 828.54
+          },
+          {
+            "t": 0.5,
+            "expect": [
+              218.5392,
+              0.448,
+              -292.0522
+            ],
+            "speed": 571.54
+          },
+          {
+            "t": 1.5,
+            "expect": [
+              459.4181,
+              -6.2443,
+              -613.2242
+            ],
+            "speed": 282
+          }
+        ]
+      },
+      {
+        "text": "shot:8,tracer,1,1.5,-2,180,0,-240,0.05",
+        "bullet": {
+          "speed": 300,
+          "slows": 0.1
+        },
+        "at": [
+          {
+            "t": 0,
+            "expect": [
+              1,
+              1.5,
+              -2
+            ],
+            "speed": 300
+          },
+          {
+            "t": 0.01,
+            "expect": [
+              2.7845,
+              1.4995,
+              -4.3794
+            ],
+            "speed": 294.87
+          },
+          {
+            "t": 0.1,
+            "expect": [
+              17.5654,
+              1.4536,
+              -24.0872
+            ],
+            "speed": 254.09
+          },
+          {
+            "t": 0.5,
+            "expect": [
+              63.8047,
+              0.5218,
+              -85.7397
+            ],
+            "speed": 146.09
+          },
+          {
+            "t": 1.5,
+            "expect": [
+              118.4404,
+              -5.372,
+              -158.5872
+            ],
+            "speed": 56.76
+          }
+        ]
+      }
+    ],
     "asks": [
       {
         "name": "play",
@@ -4095,6 +4522,44 @@
         "args": [
           "../x"
         ],
+        "expect": null
+      }
+    ],
+    "lit": [
+      {
+        "text": "lit:lamp",
+        "expect": {
+          "lamp": true,
+          "laser": false
+        }
+      },
+      {
+        "text": "lit:laser",
+        "expect": {
+          "lamp": false,
+          "laser": true
+        }
+      },
+      {
+        "text": "lit:lamp,laser",
+        "expect": {
+          "lamp": true,
+          "laser": true
+        }
+      },
+      {
+        "text": "lit:",
+        "expect": {
+          "lamp": false,
+          "laser": false
+        }
+      },
+      {
+        "text": "lit:laser,lamp",
+        "expect": null
+      },
+      {
+        "text": "lit:sun",
         "expect": null
       }
     ],

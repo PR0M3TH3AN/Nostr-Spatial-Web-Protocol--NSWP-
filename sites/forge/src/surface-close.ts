@@ -206,8 +206,8 @@ ${CloseUp.solids}`;
   /** The lamps' light on the relief. In the last place, when all the rest of the shader is there. */
   lean(shader: T.WebGLProgramParametersWithUniforms) {
     // With one lamp only, all that a hole does to it is one number, known before the lamps. A broken wall has its own edges to ask.
-    const early = pixelWork.oneFrame ? "#ifdef FG_PLACE\n#ifdef FG_CHEAP_CLOSE\n#ifndef FG_DAMAGE\n#define FG_ONE_LAMP\n#endif\n#endif\n#endif" : "", place = "vec3 fgRoomN=normalize(contactP-roomP);";
-    shader.fragmentShader = shader.fragmentShader.replace(place, `${place}
+    const early = pixelWork.oneFrame ? "#ifdef FG_PLACE\n#ifdef FG_CHEAP_CLOSE\n#ifndef FG_DAMAGE\n#define FG_ONE_LAMP\n#endif\n#endif\n#endif" : "", place = "/*faced*/";
+    shader.fragmentShader = shader.fragmentShader.replace(place, `
 ${early}
     #ifdef FG_ONE_LAMP
     if(closeHole.z>0. && fgPlaceRoom>=0){

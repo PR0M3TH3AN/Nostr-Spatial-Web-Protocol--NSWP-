@@ -3093,6 +3093,8 @@ export function mountMenu(port: WorldPort, opts: MenuMountOptions = {}): Hud {
   };
   addEventListener("focus", onPageFocus);
   const stopAsking = controls.onSignal((name) => {
+    // A line said, put away before its time: what it said is over (item-controls.ts, bagging.ts).
+    if (name.startsWith("hush:")) return saysUp.get(JSON.stringify([name.slice(5), ""]))?.away();
     if (name === `show:${VR_ASKS_TAB}` && !(open && section === VR_ASKS_TAB)) cameBy = { open, section, chose, at: rows.scrollTop };
     if (name === `away:${VR_ASKS_TAB}` && cameBy) {
       const by = cameBy;

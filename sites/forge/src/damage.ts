@@ -13,7 +13,7 @@ import { closeSlice, closeSpan, type CloseSheet } from "./close-tiles.js";
 import { damageShape, looks, sectors, type Damage, type Shape } from "./damage-shapes.js";
 import { carries } from "./light-programs.js";
 import { reflectionGLSL } from "./local-reflection.js";
-import { roomShares } from "./room-light.js";
+import { roomShares, roomWay } from "./room-light.js";
 import { CloseUp } from "./surface-close.js";
 
 const V = T.Vector3;
@@ -269,6 +269,8 @@ export class RoomDamage {
       const all = new Uint32Array(index), own = new T.BufferAttribute(all.slice(), 1).setUsage(T.DynamicDrawUsage);
       mesh.geometry.setIndex(own); mesh.geometry.setDrawRange(0, 0); mesh.geometry.computeBoundingSphere();
       mesh.raycast = () => {}; mesh.userData.nswpNoHit = true;
+      // They lie in a wall, which throws its shadow for them.
+      mesh.userData.nswpNoLampShadow = true;
       this.group.add(mesh);
       const window = typeof __guardCull !== "undefined" && __guardCull ? new DamageWindow(mesh, this.places, kind, all) : undefined;
       return { mesh, all, window };
@@ -327,7 +329,7 @@ export class RoomDamage {
       if (!shader.vertexShader.includes(from)) throw Error("The shade's place on a surface has changed.");
       shader.vertexShader = vertexPars.replace("PLACES", String(this.places.length)) + shader.vertexShader
         .replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer(.0007, inOrder))
-        .replace(from, `roomP=position+dmgWall*max(0.,dmgLift);contactP=roomP+dmgWall*.32;${roomShares && carries(shader, "rooms") ? "fgSharePlane(position,dmgWall);" : ""}`)
+        .replace(from, `roomP=position+dmgWall*max(0.,dmgLift);contactP=roomP+dmgWall*.32;${roomShares(roomWay(shader)) && carries(shader, "rooms") ? "fgSharePlane(position,dmgWall);" : ""}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           vDmgAmount=dmgDepth.x*(1.-smoothstep(dmgDepth.y,dmgDepth.z,distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition)));
           transformed+=dmgWall*(dmgLift<0.?dmgLift*vDmgAmount:dmgLift);

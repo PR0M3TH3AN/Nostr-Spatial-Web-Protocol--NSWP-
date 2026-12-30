@@ -88,9 +88,12 @@ export class Displays {
   readonly device = new DeviceInputs();
   /** Whether somebody here is being talked with. F then says the lit reply (the kit's `addTalk`), never the thing in front. */
   talking: () => boolean = () => false;
+  /** Whether the thing in hand has a flashlight: F is that then, and E uses what is in front, whichever of the two did. */
+  lampInHand: () => boolean = () => false;
+  private get plainKeys() { return this.lampInHand() ? "E" : this.inputs.desktop ?? bindings.desktop; }
   /** The keys that use what is in front just now, as its hint names them. Empty: none, while F is the conversation's. */
   private keysFor(action: ActionBinding | undefined): string {
-    const keys = action?.desktop ?? this.inputs.desktop ?? bindings.desktop;
+    const keys = action?.desktop ?? this.plainKeys;
     return this.talking() ? keys.split(" / ").filter((k) => k !== "F").join(" / ") : keys;
   }
   get inputs() {
@@ -462,7 +465,8 @@ export class Displays {
           if (action || this.itemUse || !this.panel(target)?.hold) return false;
         } else if (name !== (action?.vr ?? this.inputs.vr)) return false;
       } else if (key === "KeyF" && this.talking()) return false;
-      else if (action ? key !== "Key" + action.desktop : !desktopUse(this.inputs, key)) return false;
+      // A key this world gives to an action of its own stays that action's, before the thing it is for.
+      else if (action ? key !== "Key" + action.desktop : !desktopUse({ desktop: this.plainKeys }, key)) return false;
     }
     this.use(target, key);
     return true;

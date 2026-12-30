@@ -28,7 +28,7 @@ const turn = heights.slice(1).map((h, i) => Math.sin(((h + heights[i]) / 2) * Ma
 /** On a map zoomed far out, the crown's own picture serves from 60 degrees up: a tipped table is looked at from about 69. */
 const early = Math.sin(Math.PI / 3).toFixed(5), near = turn[turn.length - 1];
 /** Goes before the vertex shader's own code. `forgeEye` is where the head is, in the plants' own space. */
-export const cardPars = `uniform vec4 forgeCard; uniform vec4 forgeBox[${heights.length}]; uniform vec4 forgeRow[${heights.length}]; uniform vec4 forgeFit[${heights.length * sides}]; vec3 cardRight, cardUp, cardEye; vec2 cardUv, cardAt;
+export const cardPars = `uniform vec4 forgeCard; uniform vec4 forgeBox[${heights.length}]; uniform vec4 forgeRow[${heights.length}]; uniform vec4 forgeFit[${heights.length * sides}]; varying float vCardReach; vec3 cardRight, cardUp, cardEye; vec2 cardUv, cardAt;
 void standCard(vec3 eye) {
   mat3 m = mat3(instanceMatrix); float size2 = dot(m[0], m[0]);
   vec3 to = normalize(((eye - instanceMatrix[3].xyz) * m) / size2 - forgeCard.xyz);
@@ -44,6 +44,7 @@ void standCard(vec3 eye) {
   side = mod(side, ${sides}.);
   vec4 fit = forgeFit[int(row * ${sides}. + side + .5)];
   cardAt = mix(fit.xy, fit.zw, position.xy * .5 + .5);
+  vCardReach = forgeCard.w * length(mat3(modelMatrix) * m[0]);
   cardUv = part.xy + (vec2(side, 0.) + (cardAt - box.xy) / (box.zw - box.xy)) * part.zw;
 }
 `;
@@ -62,7 +63,7 @@ export const cardShade = `#include <shadowmap_vertex>
 #endif`;
 /** `red`: its leaves are red or brown. One picture has bark and leaves, so by its colours nobody can tell, and all of it counts as leaf.
  * Gives a plant material the card's picture and stance. `plants` is the plants' own shader change: wind, fading and light. */
-export function cardMaterial(card: Card, base: T.MeshLambertMaterial, red = false): T.MeshLambertMaterial & { show(card: Card): void } {
+export function cardMaterial(card: Card, base: T.MeshLambertMaterial, red = false): T.MeshLambertMaterial & { show(card: Card): void; stance: Record<string, T.IUniform> } {
   const m = base.clone();
   m.flatShading = false; m.side = T.FrontSide; m.shadowSide = T.DoubleSide; m.vertexColors = false;
   const at = { value: new T.Vector4() }, boxes = { value: heights.map(() => new T.Vector4()) }, rows = { value: heights.map(() => new T.Vector4()) }, fits = { value: Array.from({ length: heights.length * sides }, () => new T.Vector4()) };
@@ -72,10 +73,13 @@ export function cardMaterial(card: Card, base: T.MeshLambertMaterial, red = fals
     at.value.set(...card.centre, card.radius); card.boxes.forEach((b, i) => boxes.value[i].set(...b)); card.rows.forEach((r, i) => rows.value[i].set(...r)); card.fits.forEach((f, i) => fits.value[i].set(...f));
   };
   show(card);
+  const stance = { forgeCard: at, forgeBox: boxes, forgeRow: rows, forgeFit: fits };
   m.onBeforeCompile = (shader, renderer) => {
     base.onBeforeCompile(shader, renderer);
-    shader.uniforms.forgeCard = at; shader.uniforms.forgeBox = boxes; shader.uniforms.forgeRow = rows; shader.uniforms.forgeFit = fits;
+    Object.assign(shader.uniforms, stance);
     shader.vertexShader = shader.vertexShader.replace("void main() {", cardPars + "void main() {").replace("#include <beginnormal_vertex>", cardNormal).replace("#include <begin_vertex>", cardVertex).replace("#include <shadowmap_vertex>", cardShade);
+    // For a lamp, too: how far its plant reaches, in metres (flashlight-shader.ts).
+    shader.fragmentShader = "varying float vCardReach;\n#define FG_TORCH_AHEAD vCardReach\n" + shader.fragmentShader;
     // Cut here, not with alphaTest: the shadow would ask the picture too, and it is drawn from the solid shape.
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\nif (diffuseColor.a < .4) discard;");
     if (red) shader.fragmentShader = leafMarked(shader.fragmentShader, "1.");
@@ -84,5 +88,5 @@ export function cardMaterial(card: Card, base: T.MeshLambertMaterial, red = fals
   // Let the water camera face the same atlas toward the bank, without
   // changing the viewer's eye or making a second texture.
   if(mirrorOn)Object.assign(m,{bankCard:{forgeCard:at,forgeBox:boxes,forgeRow:rows,forgeFit:fits}});
-  return Object.assign(m, { show });
+  return Object.assign(m, { show, stance });
 }

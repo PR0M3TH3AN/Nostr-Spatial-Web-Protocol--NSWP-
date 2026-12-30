@@ -2047,8 +2047,8 @@ var NSWP = (() => {
         throw new Error(`bad point coordinate ${title}`);
       return typeof n === "object" && n !== null ? Fp.create(n) : n;
     }
-    function aprjpoint(other) {
-      if (!(other instanceof Point))
+    function aprjpoint(other2) {
+      if (!(other2 instanceof Point))
         throw new Error("Weierstrass Point expected");
     }
     function splitEndoScalarN(k) {
@@ -2145,10 +2145,10 @@ var NSWP = (() => {
         return !Fp.isOdd(y);
       }
       /** Compare one point to another. */
-      equals(other) {
-        aprjpoint(other);
+      equals(other2) {
+        aprjpoint(other2);
         const { X: X1, Y: Y1, Z: Z1 } = this;
-        const { X: X2, Y: Y2, Z: Z2 } = other;
+        const { X: X2, Y: Y2, Z: Z2 } = other2;
         const U1 = Fp.eql(Fp.mul(X1, Z2), Fp.mul(X2, Z1));
         const U2 = Fp.eql(Fp.mul(Y1, Z2), Fp.mul(Y2, Z1));
         return U1 && U2;
@@ -2201,10 +2201,10 @@ var NSWP = (() => {
       // There is 30% faster Jacobian formula, but it is not complete.
       // https://eprint.iacr.org/2015/1060, algorithm 1
       // Cost: 12M + 0S + 3*a + 3*b3 + 23add.
-      add(other) {
-        aprjpoint(other);
+      add(other2) {
+        aprjpoint(other2);
         const { X: X1, Y: Y1, Z: Z1 } = this;
-        const { X: X2, Y: Y2, Z: Z2 } = other;
+        const { X: X2, Y: Y2, Z: Z2 } = other2;
         let X3 = Fp.ZERO, Y3 = Fp.ZERO, Z3 = Fp.ZERO;
         let t0 = Fp.mul(X1, X2);
         let t1 = Fp.mul(Y1, Y2);
@@ -2248,9 +2248,9 @@ var NSWP = (() => {
         Z3 = Fp.add(Z3, t0);
         return new _Point(X3, Y3, Z3);
       }
-      subtract(other) {
-        aprjpoint(other);
-        return this.add(other.negate());
+      subtract(other2) {
+        aprjpoint(other2);
+        return this.add(other2.negate());
       }
       is0() {
         return this.equals(_Point.ZERO);
@@ -2297,12 +2297,12 @@ var NSWP = (() => {
        * parts. Used by ECDSA verification and public-key recovery for `R = u1⋅G + u2⋅P`.
        * Only for public scalars.
        */
-      mulAddUnsafe(a, other, b) {
-        aprjpoint(other);
+      mulAddUnsafe(a, other2, b) {
+        aprjpoint(other2);
         const points = [];
         const scalars = [];
         pushWnafPair(points, scalars, this, a);
-        pushWnafPair(points, scalars, other, b);
+        pushWnafPair(points, scalars, other2, b);
         return mulAddUnsafe(_Point, points, scalars);
       }
       /**
@@ -5108,6 +5108,7 @@ var NSWP = (() => {
     /** The longest side of any picture a model's surfaces may use, in pixels. */
     texture: 1024
   };
+  var MODEL_CLIPS = 40;
   var glbU32 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
   function pictureSize(b) {
     if (b.length >= 24 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71) {
@@ -5212,7 +5213,7 @@ var NSWP = (() => {
       meshes: parts4,
       materials: materials.length,
       texture,
-      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, 8),
+      animations: list("animations").map((a) => typeof a.name === "string" ? a.name : "").filter(Boolean).slice(0, MODEL_CLIPS),
       materialNames: materials.map((m) => typeof m.name === "string" ? m.name : ""),
       joints: joints.size,
       morphs
@@ -7383,8 +7384,8 @@ ${roomName}`)));
       return null;
     return n === 1 ? base : `${base}-${n}`;
   }
-  function shouldInitiate(self2, other) {
-    return self2 < other;
+  function shouldInitiate(self2, other2) {
+    return self2 < other2;
   }
   function guestName(pubkey) {
     return `Guest ${pubkey.slice(0, 4)}`;
@@ -8955,6 +8956,24 @@ ${roomName}`)));
   var SEND_FLIGHT_LIMITS = { speed: 40, stick: 10, spread: 0.1, lift: 0.5 };
   var flightOk = (key, n) => typeof n === "number" && Number.isFinite(n) && (key === "speed" ? n > 0 && n <= SEND_FLIGHT_LIMITS.speed : key === "lift" ? Math.abs(n) <= SEND_FLIGHT_LIMITS.lift : n >= 0 && n <= SEND_FLIGHT_LIMITS[key]);
   var FLIGHT_KEYS = ["speed", "stick", "spread", "lift"];
+  var SEND_BULLET_LIMITS = { speed: 1e3, slows: [1e-3, 1], lift: 0.05, spread: 0.1 };
+  var BULLET_KEYS = ["speed", "slows", "lift", "spread"];
+  var bulletOk = (b) => {
+    if (!b || typeof b !== "object" || Array.isArray(b))
+      return false;
+    const n = b;
+    if (!BULLET_KEYS.every((k) => typeof n[k] === "number" && Number.isFinite(n[k])))
+      return false;
+    const { speed, slows, lift, spread } = b;
+    const most = SEND_BULLET_LIMITS;
+    return speed > 0 && speed <= most.speed && slows >= most.slows[0] && slows <= most.slows[1] && Math.abs(lift) <= most.lift && spread >= 0 && spread <= most.spread;
+  };
+  var saidBullet = (b) => BULLET_KEYS.map((k) => String(Math.round(b[k] * 1e5) / 1e5)).join(",");
+  var readBullet = (text2) => {
+    const [speed, slows, lift, spread, ...more] = text2.split(",").map((x) => x === "" ? NaN : Number(x));
+    const b = { speed, slows, lift, spread };
+    return !more.length && bulletOk(b) ? b : null;
+  };
   var roundsInRange = (n, [lo, hi]) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi;
   var roundsOk = (r) => Number.isInteger(r.count) && r.count >= 1 && r.count <= ROUNDS_LIMITS.count && (r.reload === void 0 || roundsInRange(r.reload, ROUNDS_LIMITS.reload)) && (r.every === void 0 || roundsInRange(r.every, ROUNDS_LIMITS.every));
   var NAME2 = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -9089,6 +9108,9 @@ ${roomName}`)));
       const key = FLIGHT_KEYS.find((k) => k === moment);
       if (key && sound !== void 0 && sound !== "" && flightOk(key, Number(sound)))
         send[key] = Number(sound);
+      const bullet = moment === "bullet" && sound ? readBullet(sound) : null;
+      if (bullet)
+        send.bullet = bullet;
     }
     return send;
   }
@@ -9237,6 +9259,8 @@ ${roomName}`)));
       for (const k of FLIGHT_KEYS)
         if (x[k] !== void 0 && !flightOk(k, x[k]))
           bad(`${at}.${k}`, "range", k === "speed" ? `is metres a second, more than 0 and at most ${SEND_FLIGHT_LIMITS.speed}` : k === "lift" ? `is radians, from -${SEND_FLIGHT_LIMITS.lift} to ${SEND_FLIGHT_LIMITS.lift}` : `is from 0 to ${SEND_FLIGHT_LIMITS[k]}`);
+      if (x.bullet !== void 0 && !bulletOk(x.bullet))
+        bad(`${at}.bullet`, "bullet", `is { speed: up to ${SEND_BULLET_LIMITS.speed} m/s, slows: ${SEND_BULLET_LIMITS.slows[0]} to ${SEND_BULLET_LIMITS.slows[1]}, lift: -${SEND_BULLET_LIMITS.lift} to ${SEND_BULLET_LIMITS.lift} radians, spread: 0 to ${SEND_BULLET_LIMITS.spread} radians }, all four`);
     });
     const sentNames = new Set(Array.isArray(o.sends) ? o.sends.map((x) => isObject(x) ? x.name : void 0) : []);
     const roundsOf = /* @__PURE__ */ new Set();
@@ -9371,7 +9395,9 @@ ${roomName}`)));
         return null;
       if (FLIGHT_KEYS.some((k) => s[k] !== void 0 && !flightOk(k, s[k])))
         return null;
-      tags.push(["sends", s.name, model3.url, "glb", model3.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...s.trail === void 0 ? [] : [`trail=${said([s.trail])}`], ...FLIGHT_KEYS.filter((k) => s[k] !== void 0).map((k) => `${k}=${said([s[k]])}`)]);
+      if (s.bullet !== void 0 && !bulletOk(s.bullet))
+        return null;
+      tags.push(["sends", s.name, model3.url, "glb", model3.sha256, said(s.size), ...when.map((m) => `${m}=${s[m]}`), ...s.trail === void 0 ? [] : [`trail=${said([s.trail])}`], ...FLIGHT_KEYS.filter((k) => s[k] !== void 0).map((k) => `${k}=${said([s[k]])}`), ...s.bullet === void 0 ? [] : [`bullet=${saidBullet(s.bullet)}`]]);
     }
     const sentNames = new Set((o.sends ?? []).map((x) => x.name));
     const roundsOf = /* @__PURE__ */ new Set();
@@ -9601,11 +9627,12 @@ ${roomName}`)));
   var NAME3 = /^[a-z][a-z0-9-]{0,23}$/;
   var num2 = (x) => String(Math.round(x * 1e3) / 1e3);
   var finite2 = (xs, most) => xs.every((x) => Number.isFinite(x) && Math.abs(x) <= most);
+  var BULLET_LIMITS = { speed: 1e3, slows: [1e-3, 1], life: 2, way: 800 };
   function buildShot(o) {
-    const shot = cleanShot(o);
+    const shot = cleanShot(o, o?.slows ? BULLET_LIMITS.speed : PLAY_LIMITS.speed);
     return shot ? `shot:${shot.id},${shot.name},${[...shot.from, ...shot.velocity, shot.stick].map(num2).join(",")}` : null;
   }
-  function cleanShot(o) {
+  function cleanShot(o, most) {
     if (!o || !Number.isInteger(o.id) || o.id < 0 || o.id > 4294967295 || typeof o.name !== "string" || !NAME3.test(o.name))
       return null;
     if (!Array.isArray(o.from) || o.from.length !== 3 || !finite2(o.from, PLAY_LIMITS.far))
@@ -9615,20 +9642,43 @@ ${roomName}`)));
     const speed = hypot3(o.velocity[0], o.velocity[1], o.velocity[2]);
     if (speed < 0.01)
       return null;
-    const k = Math.min(1, PLAY_LIMITS.speed / speed);
+    const k = Math.min(1, most / speed);
     const stick = Number.isFinite(o.stick) ? Math.min(PLAY_LIMITS.stick, Math.max(0, o.stick)) : 0;
     return { id: o.id, name: o.name, from: [...o.from], velocity: o.velocity.map((v2) => v2 * k), stick };
   }
-  function parseShot(text2) {
+  function parseShot(text2, most = PLAY_LIMITS.speed) {
     if (typeof text2 !== "string" || !text2.startsWith("shot:") || text2.length > 200)
       return null;
     const parts4 = text2.slice(5).split(",");
     if (parts4.length !== 9)
       return null;
     const n = parts4.slice(2).map(Number);
-    return cleanShot({ id: Number(parts4[0]), name: parts4[1], from: [n[0], n[1], n[2]], velocity: [n[3], n[4], n[5]], stick: n[6] });
+    return cleanShot({ id: Number(parts4[0]), name: parts4[1], from: [n[0], n[1], n[2]], velocity: [n[3], n[4], n[5]], stick: n[6] }, most);
+  }
+  function flownAs(shot, bullet) {
+    const flown = cleanShot(shot, bullet ? Math.min(bullet.speed, BULLET_LIMITS.speed) : PLAY_LIMITS.speed) ?? shot;
+    return bullet ? { ...flown, slows: bullet.slows } : flown;
+  }
+  function bulletAt(speed, slows, t) {
+    const u0 = 1 / Math.sqrt(speed);
+    const u = u0 + slows * t / 2;
+    return {
+      way: 2 / slows * (1 / u0 - 1 / u),
+      fall: 4 * GRAVITY / (3 * slows * slows) * ((u * u - u0 * u0) / 2 + u0 * u0 * u0 / u - u0 * u0),
+      speed: 1 / (u * u)
+    };
+  }
+  function bulletTakes(speed, slows, way) {
+    const left = Math.sqrt(speed) - way * slows / 2;
+    return left > 0 ? 2 / slows * (1 / left - 1 / Math.sqrt(speed)) : Infinity;
   }
   function shotAt(shot, t) {
+    if (shot.slows) {
+      const speed = hypot3(shot.velocity[0], shot.velocity[1], shot.velocity[2]);
+      const { way, fall } = bulletAt(speed, shot.slows, t);
+      const k = way / speed;
+      return [shot.from[0] + shot.velocity[0] * k, shot.from[1] + shot.velocity[1] * k - fall, shot.from[2] + shot.velocity[2] * k];
+    }
     return [shot.from[0] + shot.velocity[0] * t, shot.from[1] + shot.velocity[1] * t - 0.5 * GRAVITY * t * t, shot.from[2] + shot.velocity[2] * t];
   }
   function buildHit(o) {
@@ -9702,6 +9752,15 @@ ${roomName}`)));
     }
     return out;
   }
+  function buildLit(lit) {
+    return `lit:${[lit?.lamp ? "lamp" : "", lit?.laser ? "laser" : ""].filter(Boolean).join(",")}`;
+  }
+  function parseLit(text2) {
+    if (typeof text2 !== "string" || !/^lit:(lamp|laser|lamp,laser)?$/.test(text2))
+      return null;
+    const on4 = text2.slice(4).split(",");
+    return { lamp: on4.includes("lamp"), laser: on4.includes("laser") };
+  }
   function buildWear(item, tints = {}) {
     const coordinate2 = itemCoordinate(item);
     if (!coordinate2)
@@ -9754,8 +9813,18 @@ ${roomName}`)));
     const hi = Math.max(lo, feet[1] + height - radius);
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let best = null;
-    const steps = Math.max(1, Math.ceil(hypot3(d[0], d[1], d[2]) / (radius / 2)));
-    for (let i = 0; i <= steps; i++) {
+    const flat = d[0] * d[0] + d[2] * d[2];
+    const [ex, ez] = [feet[0] - a[0], feet[2] - a[2]];
+    const near2 = flat > 0 ? Math.min(1, Math.max(0, (ex * d[0] + ez * d[2]) / flat)) : 0;
+    if ((ex - d[0] * near2) ** 2 + (ez - d[2] * near2) ** 2 > radius * radius * 1.000001)
+      return null;
+    const length = hypot3(d[0], d[1], d[2]);
+    if (!Number.isFinite(length))
+      return null;
+    const steps = Math.max(1, Math.ceil(length / (radius / 2)));
+    const beside = flat > 0 ? radius * 1.001 / Math.sqrt(flat) : 1;
+    const last = Math.min(steps, Math.ceil((near2 + beside) * steps));
+    for (let i = Math.max(0, Math.floor((near2 - beside) * steps)); i <= last; i++) {
       const t = i / steps;
       const p = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
       const y = Math.min(hi, Math.max(lo, p[1]));
@@ -10233,12 +10302,12 @@ ${roomName}`)));
     if (typeof word !== "string" || word.length > PROOF_LIMITS.chars)
       return null;
     const first = word.indexOf(".");
-    const second2 = first < 0 ? -1 : word.indexOf(".", first + 1);
-    if (second2 < 0)
+    const second3 = first < 0 ? -1 : word.indexOf(".", first + 1);
+    if (second3 < 0)
       return null;
     const end = readEnd(word.slice(0, first));
-    const mark = word.slice(first + 1, second2);
-    const signature = word.slice(second2 + 1);
+    const mark = word.slice(first + 1, second3);
+    const signature = word.slice(second3 + 1);
     if (end === null || !cleanMark(mark) || !SIG.test(signature))
       return null;
     return { ends: end === "never" ? null : end, mark, signature };
@@ -11104,8 +11173,8 @@ ${roomName}`)));
     let energy = 0;
     const k0 = 1 - Math.exp(-2 * Math.PI * reverb.tone / sampleRate);
     for (let i = 0; i < tail; i++) {
-      const corner = reverb.tone * (1 - 0.75 * (i / tail));
-      const k = 1 - Math.exp(-2 * Math.PI * corner / sampleRate);
+      const corner2 = reverb.tone * (1 - 0.75 * (i / tail));
+      const k = 1 - Math.exp(-2 * Math.PI * corner2 / sampleRate);
       dull += k * (next() * 2 - 1 - dull);
       const v2 = dull * Math.sqrt(k0 * (2 - k) / (k * (2 - k0))) * Math.exp(-fall * i);
       out[pre + i] = v2;
@@ -13093,9 +13162,9 @@ postMessage({ t: "started" });
       const rgb2 = hex ? rgbOf(hex) : null;
       if (rgb2) host.style.setProperty("--accent", rgb2);
     };
-    const say3 = (first, second2, third) => {
+    const say3 = (first, second3, third) => {
       name2.textContent = first;
-      address.textContent = second2;
+      address.textContent = second3;
       status.textContent = third;
     };
     colour2(o.accent ?? DEFAULT_THEME.accent);
@@ -14316,6 +14385,10 @@ postMessage({ t: "started" });
   var MEANT_THINGS_MOST = 200;
   var ctrlCrouching = /* @__PURE__ */ new Set();
   var altWalking = /* @__PURE__ */ new Set();
+  var plainAtAnyPace = (e) => plainPress(altWalking.size ? { ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: false } : e);
+  var usingOnE = /* @__PURE__ */ new Set();
+  var useOnE = (who2, on4) => void (on4 ? usingOnE.add(who2) : usingOnE.delete(who2));
+  var usesThings = (code) => code === "KeyF" || code === "KeyE" && usingOnE.size > 0;
   var isCtrl = (code) => code === "ControlLeft" || code === "ControlRight";
   var crouchOnCtrl = () => ctrlCrouching.size > 0;
   var plainPress = (e) => !e.metaKey && !e.altKey && (!e.ctrlKey || crouchOnCtrl());
@@ -14350,7 +14423,7 @@ postMessage({ t: "started" });
       if (e.repeat || e.ctrlKey && !isCtrl(e.code) && !crouchOnCtrl() || e.metaKey || e.altKey && !altWalking.size || e.code === "Escape" || o.quiet(e)) return;
       const way = keyWay();
       if (!way) return;
-      const gives = meaningsOfKey(e.code, way, meant());
+      const gives = meaningsOfKey(usesThings(e.code) ? "KeyF" : e.code, way, meant());
       if (!gives.length) return;
       down.set(e.code, gives);
       if (isCtrl(e.code) && gives.includes("crouch")) ctrlCrouching.add(down);
@@ -15051,7 +15124,10 @@ ${e.o.says}`;
     folder: "M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z",
     receipt: "M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21V3ZM9 8h6M9 12h6M9 16h3",
     keep: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3ZM9 12l2 2 4-4",
-    switch: "M4 8h13l-3-3M20 16H7l3 3"
+    switch: "M4 8h13l-3-3M20 16H7l3 3",
+    /** On a held thing: its flashlight, shining to the right, and its laser, a line to a dot. */
+    lamp: "M3 9.500h8l3-2.500v10l-3-2.500H3ZM17 12h4M16.500 8l3-2M16.500 16l3 2",
+    laser: "M3 10h5v4H3ZM8 12h8M18.500 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"
   };
 
   // packages/sdk/src/pay-answer.ts
@@ -15360,7 +15436,7 @@ ${e.o.says}`;
   ];
   var KEEPERS = { id: "guests", label: "Who comes in", icon: "people" };
   var STANDARD_TABS = STANDARD.flatMap((s) => s.id === "people" ? [s.id, KEEPERS.id] : [s.id]);
-  var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-mic", "room-chat", "jump"];
+  var STANDARD_ORDER = ["back", "main", "home", "go-home", "doors", "list", "vr", "room-join", "room-everyone", "room-mic", "room-chat", "jump"];
   var rank = (id2) => {
     const i = STANDARD_ORDER.indexOf(id2);
     return i === -1 ? STANDARD_ORDER.length : i;
@@ -15535,7 +15611,7 @@ ${e.o.says}`;
     let padUp = false;
     let heldSide = "right";
     const drawnAs = () => presence3 === "hidden" ? "hidden" : playing || hudNow() === "own" ? "quiet" : "full";
-    let corner = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
+    let corner2 = CORNERS2.includes(opts.corner) ? opts.corner : "top-left";
     let keys = cleanKeys2({ menu: "m", hotbar: true, chat: "t" }, opts.keys);
     let claimed = false;
     const changed = () => {
@@ -15655,8 +15731,8 @@ ${e.o.says}`;
         changed();
       },
       setCorner(next) {
-        if (!CORNERS2.includes(next) || next === corner) return;
-        corner = next;
+        if (!CORNERS2.includes(next) || next === corner2) return;
+        corner2 = next;
         changed();
       },
       setTitle(title, sub) {
@@ -15764,7 +15840,7 @@ ${e.o.says}`;
           pad: padUp,
           heldSide,
           // A HUD of its own: the mark in the corner its skin says.
-          corner: hudNow() === "own" ? skin.mark.corner : corner,
+          corner: hudNow() === "own" ? skin.mark.corner : corner2,
           // Claimed, or a quiet world's: the keyboard is the world's (the summons is the visitor's still).
           keys: claimed || presence3 === "quiet" ? { menu: null, hotbar: false, chat: null } : keys,
           world: worldTile ? { name: worldTile.name, ...worldTile.deskArch ? { deskArch: true } : {}, icon: worldTile.icon ?? null, ...worldTile.picture ? { picture: worldTile.picture } : {}, accent: worldColours().accent, tabs: worldTabs().filter((id2) => shown5.some((x) => x.id === id2)), press: !!worldTile.press, toggle: !!worldTile.press && worldTile.toggle === true } : null,
@@ -16836,7 +16912,7 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/room.ts
-  var PLAY_WORD = /^(shot|hit|did|st|tint):/;
+  var PLAY_WORD = /^(shot|hit|did|st|tint|lit):/;
   var PLAY_SAID = { burst: 40, perSecond: 30 };
   var JUKE_WORD = /^juke:(here|now|ping|pong):/;
   var JUKE_SAID = { burst: 8, perSecond: 1, longest: 200 };
@@ -17007,6 +17083,8 @@ ${e.o.says}`;
       __publicField(this, "handsAgain");
       /** The colours this visitor chose for what they hold, as they are said ("tint:…"), or "". */
       __publicField(this, "tints", "");
+      /** What is on of the thing they hold, its lamp and its laser, as it is said ("lit:…"), or "". */
+      __publicField(this, "heldLit", "");
       __publicField(this, "passUntil", 0);
       __publicField(this, "recordingTimer");
       /** This visitor's shared screen, while they share one. */
@@ -17656,6 +17734,7 @@ ${e.o.says}`;
           if (this.held) ch.send(`hold:${this.held}`);
           if (this.heldSide === "left") ch.send("hand:left");
           if (this.held && this.tints) ch.send(this.tints);
+          if (this.held && this.heldLit && this.heldLit !== "lit:") ch.send(this.heldLit);
           if (this.face) ch.send(`face:${this.face}`);
           if (this.worn && this.worn !== "wear:") ch.send(this.worn);
           for (const proof of this.proofs) ch.send(`proof:${proof}`);
@@ -17889,6 +17968,7 @@ ${e.o.says}`;
       const next = isTryingItem(named2) ? "" : named2;
       if (next === this.held) return;
       this.held = next;
+      this.heldLit = "";
       if (next) this.self.holding = next;
       else delete this.self.holding;
       let left = 3;
@@ -18058,6 +18138,7 @@ ${e.o.says}`;
     tellPlay(said3) {
       if (this.closed || typeof said3 !== "string" || said3.length > 200 || !PLAY_WORD.test(said3)) return;
       if (said3.startsWith("tint:")) this.tints = said3;
+      if (said3.startsWith("lit:")) this.heldLit = said3;
       this.tellAll(said3);
       if (!said3.startsWith("did:")) setTimeout(() => !this.closed && this.tellAll(said3), 90);
     }
@@ -19777,13 +19858,13 @@ ${e.o.says}`;
     const useOther = async (slot, at) => {
       const s = signer();
       const who2 = s?.state === "unlocked" ? s.pubkey : null;
-      const other = who2 ? aside(who2, slot).find((o) => o.at === at) : void 0;
-      if (!who2 || !other) return { kept: "nowhere", said: "That save isn't here any more." };
+      const other2 = who2 ? aside(who2, slot).find((o) => o.at === at) : void 0;
+      if (!who2 || !other2) return { kept: "nowhere", said: "That save isn't here any more." };
       const now_ = readLocal(who2, slot);
-      if (now_ && now_.data !== other.data) putAside(who2, slot, now_);
-      const result = await save2(other.data, slot, { now: true });
+      if (now_ && now_.data !== other2.data) putAside(who2, slot, now_);
+      const result = await save2(other2.data, slot, { now: true });
       if (result.kept !== "nowhere") {
-        notAside(who2, slot, other.data);
+        notAside(who2, slot, other2.data);
         chosen.add(keyFor(who2, slot));
       }
       return result;
@@ -23503,6 +23584,7 @@ ${e.o.says}`;
 
   // packages/sdk/src/replies-up.ts
   var talksWithReplies = /* @__PURE__ */ new Map();
+  var repliesShown = () => talksWithReplies.size > 0;
   var repliesUp = () => {
     for (const byClick of talksWithReplies.values()) if (byClick()) return true;
     return false;
@@ -24180,6 +24262,8 @@ ${e.o.says}`;
   }
 
   // packages/sdk/src/sound.ts
+  var CROWD = 12;
+  var CROWD_CEILING = { at: 0.45, most: 4 };
   var KIT_LIMITER = { threshold: -14, knee: 10, ratio: 12, attack: 3e-3, release: 0.25 };
   var FOREIGN_SOUND = { seconds: 4, peak: 0.7, fades: 25, gone: 45 };
   function signalCue(name2) {
@@ -24384,7 +24468,7 @@ ${e.o.says}`;
     const last = /* @__PURE__ */ new Map();
     const lastVariant = /* @__PURE__ */ new Map();
     let foot = 0;
-    const shaped2 = (shape) => {
+    const shaped2 = (shape, into = effects) => {
       const soft = ctx.createBiquadFilter();
       soft.type = "lowpass";
       soft.frequency.value = shape.cutoff;
@@ -24396,11 +24480,27 @@ ${e.o.says}`;
         const side = ctx.createStereoPanner();
         side.pan.value = shape.pan;
         level2.connect(side);
-        side.connect(effects);
-      } else level2.connect(effects);
+        side.connect(into);
+      } else level2.connect(into);
       return soft;
     };
     let foreignPlayed = 0;
+    let crowdBus = null;
+    const crowdIn = () => {
+      if (crowdBus || typeof ctx.createWaveShaper !== "function") return crowdBus ?? effects;
+      const into = ctx.createGain();
+      into.gain.value = 1 / CROWD_CEILING.most;
+      const ceiling = ctx.createWaveShaper();
+      ceiling.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+        const x = (i / 2048 - 1) * CROWD_CEILING.most;
+        const [a, k] = [Math.abs(x), CROWD_CEILING.at * 0.66];
+        return Math.sign(x) * (a < k ? a : k + (CROWD_CEILING.at - k) * Math.tanh((a - k) / (CROWD_CEILING.at - k)));
+      });
+      into.connect(ceiling);
+      ceiling.connect(effects);
+      return crowdBus = into;
+    };
+    const crowd = /* @__PURE__ */ new Set();
     const play2 = (cue, from) => {
       if (!VISITOR_DEFAULTS.notificationSounds && (cue === "arrive" || cue === "leave" || cue === "chat")) return;
       if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
@@ -24919,18 +25019,36 @@ ${e.o.says}`;
           return null;
         }
       },
-      playForeign(sound2, from) {
+      playForeign(sound2, from, how2) {
         if (disposed || levels.off || levels.effects <= 0 || ctx.state !== "running") return;
         const far = from && Number.isFinite(from.distance) ? Math.max(0, from.distance) : 0;
-        const reach = far <= FOREIGN_SOUND.fades ? 1 : Math.max(0, 1 - (far - FOREIGN_SOUND.fades) / (FOREIGN_SOUND.gone - FOREIGN_SOUND.fades));
+        const reach = how2?.gain !== void 0 ? how2.gain : far <= FOREIGN_SOUND.fades ? 1 : Math.max(0, 1 - (far - FOREIGN_SOUND.fades) / (FOREIGN_SOUND.gone - FOREIGN_SOUND.fades));
         if (reach <= 0) return;
         const src = ctx.createBufferSource();
         src.buffer = sound2.buffer;
         const level2 = ctx.createGain();
         level2.gain.value = sound2.gain * reach;
         src.connect(level2);
-        level2.connect(from ? shaped2(heardFrom(from)) : effects);
-        src.start();
+        const placed2 = from ? heardFrom(from) : null;
+        const shape = how2 && (from || how2.cutoff) ? { gain: how2.gain === void 0 ? placed2?.gain ?? 1 : 1, cutoff: how2.cutoff ?? placed2?.cutoff ?? 2e4, pan: placed2?.pan ?? 0, rate: 1 } : placed2;
+        const into = how2?.crowd ? crowdIn() : effects;
+        level2.connect(shape ? shaped2(shape, into) : into);
+        if (how2?.rate) src.playbackRate.value = how2.rate;
+        const starts3 = ctx.currentTime + Math.max(0, how2?.after ?? 0);
+        if (how2?.crowd) {
+          const one = { src, level: level2, loud: sound2.gain * reach * (shape?.gain ?? 1), starts: starts3 };
+          crowd.add(one);
+          src.onended = () => void crowd.delete(one);
+          const left = (x) => x.loud * Math.exp(-2.8 * Math.max(0, ctx.currentTime - x.starts));
+          while (crowd.size > CROWD) {
+            const least = [...crowd].reduce((a, b) => left(b) < left(a) ? b : a);
+            crowd.delete(least);
+            if (least === one) return void level2.disconnect();
+            least.level.gain.setTargetAtTime(0, ctx.currentTime, 4e-3);
+            least.src.stop(ctx.currentTime + 0.03);
+          }
+        }
+        src.start(starts3);
         foreignPlayed++;
       },
       get foreignPlayed() {
@@ -45263,6 +45381,28 @@ ${word}`;
       return path + url;
     }
   };
+  var InstancedBufferGeometry = class extends BufferGeometry {
+    /**
+     * Constructs a new instanced buffer geometry.
+     */
+    constructor() {
+      super();
+      this.isInstancedBufferGeometry = true;
+      this.type = "InstancedBufferGeometry";
+      this.instanceCount = Infinity;
+    }
+    copy(source) {
+      super.copy(source);
+      this.instanceCount = source.instanceCount;
+      return this;
+    }
+    toJSON() {
+      const data = super.toJSON();
+      data.instanceCount = this.instanceCount;
+      data.isInstancedBufferGeometry = true;
+      return data;
+    }
+  };
   var _errorMap = /* @__PURE__ */ new WeakMap();
   var ImageBitmapLoader = class extends Loader {
     /**
@@ -59646,6 +59786,68 @@ void main() {
     return JSON.stringify(out);
   }
 
+  // packages/sdk/src/item-light.ts
+  var heldLitUniforms = {
+    nswpAir: { value: new Float32Array(18) },
+    nswpAirTurn: { value: new Matrix3() },
+    nswpAirWay: { value: new Vector3(0, 1, 0) },
+    nswpAirGlint: { value: new Color(0) },
+    nswpAirOn: { value: 0 }
+  };
+  var heldLitAsked = false;
+  var HELD_LIT_PARS = `
+uniform vec3 nswpAir[6];
+uniform mat3 nswpAirTurn;
+uniform vec3 nswpAirWay,nswpAirGlint;
+uniform float nswpAirOn;
+vec3 nswpAirAt(vec3 n){
+	vec3 a=n*n;
+	return a.x*nswpAir[n.x>0.?0:1]+a.y*nswpAir[n.y>0.?2:3]+a.z*nswpAir[n.z>0.?4:5];
+}
+`;
+  var HELD_LIT_MAIN = `
+if(nswpAirOn>0.){
+	mat3 nswpWorld=transpose(nswpAirTurn)*transpose(mat3(viewMatrix));
+	float nswpFacing=saturate(dot(geometryNormal,geometryViewDir));
+	vec3 nswpF0=mix(vec3(.04),diffuseColor.rgb,metalnessFactor);
+	vec4 nswpR=roughnessFactor*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);
+	float nswpA=min(nswpR.x*nswpR.x,exp2(-9.28*nswpFacing))*nswpR.x+nswpR.y;
+	vec2 nswpAB=vec2(-1.04,1.04)*nswpA+nswpR.zw;
+	vec3 nswpSeen=nswpAirAt(normalize(nswpWorld*reflect(-geometryViewDir,geometryNormal)));
+	reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,nswpAirAt(normalize(nswpWorld*geometryNormal))*diffuseColor.rgb*(1.-metalnessFactor),nswpAirOn);
+	reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,nswpSeen*(nswpF0*nswpAB.x+nswpAB.y),nswpAirOn);
+	vec3 nswpTo=normalize((viewMatrix*vec4(nswpAirWay,0.)).xyz);
+	float nswpUp=saturate(dot(geometryNormal,nswpTo));
+	if(nswpUp>0.)reflectedLight.directSpecular+=nswpUp*nswpAirOn*PI*nswpAirGlint*BRDF_GGX(nswpTo,geometryViewDir,geometryNormal,material);
+}
+`;
+  var heldLitDone = /* @__PURE__ */ new WeakSet();
+  function takesItemLight(root) {
+    root.traverse((o) => {
+      const mesh = o;
+      if (!mesh.isMesh) return;
+      for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (heldLitDone.has(m) || !m.isMeshStandardMaterial) continue;
+        heldLitDone.add(m);
+        const before = m.onBeforeCompile;
+        const own3 = m.customProgramCacheKey !== Material.prototype.customProgramCacheKey && m.customProgramCacheKey;
+        const key = () => own3 ? own3.call(m) : before.toString();
+        m.onBeforeCompile = (shader, renderer) => {
+          before.call(m, shader, renderer);
+          if (!heldLitAsked) return;
+          Object.assign(shader.uniforms, heldLitUniforms);
+          shader.fragmentShader = shader.fragmentShader.replace("void main() {", `${HELD_LIT_PARS}void main() {`).replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+${HELD_LIT_MAIN}`);
+        };
+        m.customProgramCacheKey = () => heldLitAsked ? `${key()}|nswp-item-light` : key();
+      }
+    });
+  }
+  function itemLightNow() {
+    if (!heldLitAsked || heldLitUniforms.nswpAirOn.value <= 0) return null;
+    return heldLitUniforms.nswpAir.value.reduce((sum, x) => sum + x, 0) / 18;
+  }
+
   // node_modules/three/examples/jsm/utils/BufferGeometryUtils.js
   function toTrianglesDrawMode(geometry, drawMode) {
     if (drawMode === TrianglesDrawMode) {
@@ -62871,7 +63073,7 @@ void main() {
     });
   }
   function tinted(root, item, tints) {
-    if (!item.tints.length) return root;
+    if (!item.tints.length) return takesItemLight(root), root;
     root.traverse((o) => {
       const mesh = o;
       if (!mesh.isMesh) return;
@@ -62885,6 +63087,7 @@ void main() {
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own3) : own3(mesh.material);
     });
     applyTints(root, item, tints);
+    takesItemLight(root);
     return root;
   }
   function withinBudget(root) {
@@ -62955,7 +63158,7 @@ void main() {
             });
             for (const o of extra) o.removeFromParent();
             if (!withinBudget(read6.scene)) return null;
-            clipsOf.set(key, (read6.animations ?? []).slice(0, 8));
+            clipsOf.set(key, (read6.animations ?? []).slice(0, MODEL_CLIPS));
             return fitToSize(read6.scene, named2.size);
           } catch {
             return null;
@@ -63171,6 +63374,103 @@ void main() {
   }
   function letPinchGo(source) {
     pinchesTaken.delete(source);
+  }
+
+  // packages/sdk/src/held-lamp.ts
+  var LAMP_PARTS = { lamp: "flashlight", laser: "laser", lit: "-lit" };
+  var LAMP_KEYS = { lamp: "KeyF", laser: "KeyT" };
+  var litWords = (lit, has) => lit.lamp || lit.laser ? `${lit.lamp && lit.laser ? "Both" : lit.lamp ? "Light" : "Laser"}: on` : `${has.lamp ? "Light" : "Laser"}: off`;
+  function nextLit(now, has) {
+    const round3 = [
+      { lamp: true, laser: false },
+      { lamp: false, laser: true },
+      { lamp: true, laser: true },
+      { lamp: false, laser: false }
+    ].filter((lit) => (has.lamp || !lit.lamp) && (has.laser || !lit.laser));
+    return round3[(round3.findIndex((lit) => lit.lamp === now.lamp && lit.laser === now.laser) + 1) % round3.length];
+  }
+  var LAMP_NEAR = 8;
+  var lampTurnIn = (part, model2, out) => {
+    out.identity();
+    for (let o = part; o && o !== model2; o = o.parent) out.premultiply(o.quaternion);
+    return out;
+  };
+  var lampRests = /* @__PURE__ */ new WeakMap();
+  function lampsOn(model2) {
+    return { lamp: !!model2?.getObjectByName(LAMP_PARTS.lamp), laser: !!model2?.getObjectByName(LAMP_PARTS.laser) };
+  }
+  function createHeldLamps({ lights = false } = {}) {
+    const lamps = [];
+    const lasers = [];
+    const told = /* @__PURE__ */ new Set();
+    const lying = /* @__PURE__ */ new Set();
+    const where = new Vector3();
+    const changed = () => told.forEach((fn) => fn());
+    const of = (list, who2) => list.find((one) => one.who === who2);
+    const place = (one) => {
+      one.part.updateWorldMatrix(true, false);
+      const m = one.part.matrixWorld.elements;
+      one.at.set(m[12], m[13], m[14]);
+      one.way.set(-m[8], -m[9], -m[10]).normalize();
+      lampTurnIn(one.part, one.model, one.turned).multiply(one.rest);
+    };
+    const turn2 = (one, on4) => {
+      if (!one || on4 === void 0 || one.on === on4) return false;
+      one.on = on4;
+      if (one.glow) one.glow.scale.setScalar((one.glow.visible = on4) ? 1 : 0);
+      return true;
+    };
+    const drop = (list, who2) => {
+      const at = list.findIndex((one) => one.who === who2);
+      if (at < 0) return false;
+      turn2(list[at], false);
+      list.splice(at, 1);
+      return true;
+    };
+    const take = (list, who2, model2, name2) => {
+      const part = model2.getObjectByName(name2);
+      if (!part) return false;
+      const glow = model2.getObjectByName(name2 + LAMP_PARTS.lit) ?? null;
+      if (glow) glow.visible = false, glow.scale.setScalar(0);
+      let rest = lampRests.get(part);
+      if (!rest) lampRests.set(part, rest = lampTurnIn(part, model2, new Quaternion()).invert());
+      const one = { who: who2, own: who2 === "", on: false, at: new Vector3(), way: new Vector3(0, 0, -1), turned: new Quaternion(), model: model2, part, glow, rest };
+      if (one.own) list.unshift(one);
+      else list.push(one);
+      place(one);
+      return true;
+    };
+    return {
+      lamps,
+      lasers,
+      ready: true,
+      awaits(model2, there) {
+        if (there && lights && lampsOn(model2).lamp) lying.add(model2);
+        else lying.delete(model2);
+      },
+      nearby(from) {
+        for (const model2 of lying) if (where.setFromMatrixPosition(model2.matrixWorld).distanceTo(from) < LAMP_NEAR) return true;
+        return false;
+      },
+      has: (who2) => ({ lamp: !!of(lamps, who2), laser: !!of(lasers, who2) }),
+      lit: (who2) => ({ lamp: !!of(lamps, who2)?.on, laser: !!of(lasers, who2)?.on }),
+      hold(who2, model2) {
+        const had = [lamps, lasers].map((list) => drop(list, who2)).some(Boolean);
+        const has = !!model2 && [lights && take(lamps, who2, model2, LAMP_PARTS.lamp), take(lasers, who2, model2, LAMP_PARTS.laser)].some(Boolean);
+        if (had || has) changed();
+      },
+      set(who2, lit) {
+        if ([turn2(of(lamps, who2), lit.lamp), turn2(of(lasers, who2), lit.laser)].some(Boolean)) changed();
+      },
+      update() {
+        for (const one of lamps) place(one);
+        for (const one of lasers) place(one);
+      },
+      onChange(fn) {
+        told.add(fn);
+        return () => void told.delete(fn);
+      }
+    };
   }
 
   // packages/sdk/src/speak-room.ts
@@ -63409,7 +63709,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
       for (let axis = 0; axis < 3; axis++) {
         const [u, v2] = [(axis + 1) % 3, (axis + 2) % 3];
         for (const s of signs) {
-          const corner = (su, sv) => {
+          const corner2 = (su, sv) => {
             const q2 = [0, 0, 0];
             q2[axis] = s;
             q2[u] = su;
@@ -63418,7 +63718,7 @@ vec3 skyGlow(vec3 d, vec3 accent, vec3 ground){
           };
           const out = [0, 0, 0];
           out[axis] = s;
-          const face = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+          const face = [corner2(-1, -1), corner2(1, -1), corner2(1, 1), corner2(-1, 1)];
           const name2 = `${"xyz"[axis]}${s > 0 ? "+" : "-"}`;
           if (o.panel && want2.includes(name2) && Math.min(h[u], h[v2]) - b > o.panel.margin * 1.2) this.panel(face, out, o.panel, o);
           else this.quad(...face, o, out);
@@ -64276,10 +64576,10 @@ else diffuseColor.rgb = pGlow * 0.3;`
       const outOfReach = Math.sqrt(Math.max(0, (this.reach * 0.98) ** 2 - (this.height + WALK_BOB) ** 2)) - 0.05;
       for (const leg of this.legs) {
         const home2 = this.homeOf(leg.side);
-        const other = this.legs.find((l) => l !== leg);
+        const other2 = this.legs.find((l) => l !== leg);
         let local2 = (this.phase + leg.offset) % 1;
         if (moving2) {
-          if (leg.planted && other.planted && local2 < gait.duty && hypot(leg.at.x - home2.x, leg.at.z - home2.z) > Math.min(half + 0.12, outOfReach)) {
+          if (leg.planted && other2.planted && local2 < gait.duty && hypot(leg.at.x - home2.x, leg.at.z - home2.z) > Math.min(half + 0.12, outOfReach)) {
             this.phase = (gait.duty - leg.offset + 1) % 1;
             local2 = gait.duty;
           }
@@ -64294,7 +64594,7 @@ else diffuseColor.rgb = pGlow * 0.3;`
             else leg.at = this.arc(leg.from, target2, leg.swing);
           }
         } else if (leg.planted) {
-          if (hypot(leg.at.x - home2.x, leg.at.z - home2.z) > 0.06 && other.planted) this.lift(leg);
+          if (hypot(leg.at.x - home2.x, leg.at.z - home2.z) > 0.06 && other2.planted) this.lift(leg);
         } else {
           leg.swing = Math.min(1, leg.swing + dt / swingTime);
           if (leg.swing >= 1) this.plant(leg, home2);
@@ -65671,7 +65971,7 @@ if (fuv.x <= 1.0) {
         const grips = h.side === "left" ? h.how.grips.map(mirroredGrip) : h.how.grips;
         const gripAt = (i) => h.thing.localToWorld(new Vector3(...grips[i].at));
         const [mainPalm, otherPalm] = h.side === "left" ? ["leftPalm", "rightPalm"] : ["rightPalm", "leftPalm"];
-        const second2 = grips[1] ? gripAt(1).distanceTo(at(otherPalm)) : null;
+        const second3 = grips[1] ? gripAt(1).distanceTo(at(otherPalm)) : null;
         const ahead = new Vector3(0, 0, -1).applyQuaternion(turn2);
         return {
           front: [r(ahead.x), r(ahead.y), r(ahead.z)],
@@ -65680,7 +65980,7 @@ if (fuv.x <= 1.0) {
           lowest: r(new Box3().setFromObject(h.thing).min.y - floor),
           side: h.side,
           palmOff: r(gripAt(0).distanceTo(at(mainPalm))),
-          support: second2 === null ? null : r(second2)
+          support: second3 === null ? null : r(second3)
         };
       })(),
       // For each tracked hand: how far it is from its shoulder, and how long the arm is as drawn, in metres.
@@ -66555,7 +66855,7 @@ void main() {
           if (!mine()) return;
           for (const [name2, h] of own3) {
             let newer = 0;
-            for (const other of held2.get(name2)?.values() ?? []) if (other.at > h.changedAt) newer++;
+            for (const other2 of held2.get(name2)?.values() ?? []) if (other2.at > h.changedAt) newer++;
             if (newer < VALUE_MEMBERS) session2.tellValue(valueWord(++count3, name2, h.json), m.pubkey);
           }
         });
@@ -66625,6 +66925,17 @@ void main() {
     let drawn2 = "";
     const at = new Vector3();
     const eye = new Vector3();
+    let over = null;
+    const place = () => {
+      if (!group.visible || !over) return;
+      over.grip.getWorldPosition(at);
+      at.y += HELD_TAG.above;
+      if (group.parent) group.parent.worldToLocal(group.position.copy(at));
+      else group.position.copy(at);
+      over.camera.getWorldPosition(eye);
+      group.lookAt(eye);
+      group.updateMatrixWorld();
+    };
     const draw = (accent) => {
       const sig = JSON.stringify([lines, accent]);
       if (!canvas || !texture || sig === drawn2) return;
@@ -66674,17 +66985,15 @@ void main() {
         group.visible = state.k > 1e-3 && !!o.grip;
         if (!group.visible || !o.grip) return;
         draw(o.accent ?? "#ffb65c");
-        o.grip.getWorldPosition(at);
-        at.y += HELD_TAG.above;
-        if (group.parent) group.parent.worldToLocal(group.position.copy(at));
-        else group.position.copy(at);
-        o.camera.getWorldPosition(eye);
-        group.lookAt(eye);
+        over = { grip: o.grip, camera: o.camera };
+        place();
       },
+      place,
       get shown() {
         return { lines: state.k > 0 ? lines : [], side: state.k > 0 ? side : null, k: Math.round(state.k * 1e3) / 1e3 };
       },
       dispose() {
+        over = null;
         group.removeFromParent();
         plane.geometry.dispose();
         material.dispose();
@@ -66702,6 +67011,18 @@ void main() {
     tallest: 0.62,
     turn: [0.05, 0.07, 0.02]
   };
+  var HELD_HOLD_SHOULDER = {
+    across: 0.63,
+    down: 0.87,
+    depth: 0.37,
+    widest: 1,
+    tallest: 1,
+    turn: [0.01, 0.03, 0],
+    past: 0.07
+  };
+  var SHOULDER_LONG = 0.6;
+  var atShoulder = (described) => !!described && (described.size?.[2] ?? 0) >= SHOULDER_LONG && !!(described.aim || described.muzzle);
+  var heldCounter = (size, aspect2 = null) => aspect2 === null ? [0, size.tall + 0.028, 0] : [Math.min(0.23, 0.18 * aspect2), size.tall / 2, -0.07];
   var HELD_HOLD_TOUCH = {
     across: 0.59,
     down: 0.9,
@@ -66722,7 +67043,7 @@ void main() {
     const half = Math.tan(view2.fov * Math.PI / 360);
     const shown5 = shownSize(size, hold.turn);
     const back = nearEnd(size, hold.turn);
-    const depth = Math.max(hold.depth, back + shown5.wide / (2 * half * view2.aspect * hold.widest), back + shown5.tall / (2 * half * hold.tallest));
+    const depth = hold.past !== void 0 ? Math.max(hold.depth, back - hold.past) : Math.max(hold.depth, back + shown5.wide / (2 * half * view2.aspect * hold.widest), back + shown5.tall / (2 * half * hold.tallest));
     return { x: (2 * hold.across - 1) * depth * half * view2.aspect, y: (1 - 2 * hold.down) * depth * half, z: -depth, depth };
   }
   function shareOfView(view2, p) {
@@ -67013,6 +67334,1032 @@ void main() {
     }
   }
 
+  // packages/sdk/src/first-shape.ts
+  var SHAPE_SMALL = 200;
+  var COPIES_FEW = 64;
+  var RUN_COPIES = 64;
+  var RUN_TRIANGLES = 64;
+  var runsKnown = /* @__PURE__ */ new WeakMap();
+  var runsMaking = /* @__PURE__ */ new WeakMap();
+  var copiesKnown = /* @__PURE__ */ new WeakMap();
+  var copiesMaking = /* @__PURE__ */ new WeakMap();
+  var copiesAsked = /* @__PURE__ */ new WeakMap();
+  var listsKnown = /* @__PURE__ */ new WeakMap();
+  var shapeInverse = new Matrix4();
+  var shapeRay = new Ray();
+  var oneCopy = new Mesh();
+  var copyAt = new Matrix4();
+  var copySphere = new Float64Array(4);
+  var versionOf = (a) => a.version ?? a.data?.version ?? 0;
+  var isPlain = (position) => !position.isInterleavedBufferAttribute && !position.normalized && !position.isFloat16BufferAttribute;
+  function runsOf(from, geometry, position) {
+    const { index } = geometry;
+    const known = from.get(geometry);
+    return known && known.position === position && known.index === index && known.of[0] === versionOf(position) && known.of[1] === (index?.version ?? -1) && known.of[2] === position.count && known.of[3] === (index?.count ?? -1) ? known : null;
+  }
+  function makeRuns(geometry, position, until = Infinity) {
+    const ready2 = runsOf(runsKnown, geometry, position);
+    if (ready2) return ready2;
+    const { index } = geometry;
+    const count3 = index?.count ?? position.count;
+    const step = RUN_TRIANGLES * 3;
+    let runs = runsOf(runsMaking, geometry, position);
+    if (!runs) {
+      runs = { position, index, of: [versionOf(position), index?.version ?? -1, position.count, index?.count ?? -1], boxes: new Float64Array(Math.ceil(count3 / step) * 6), whole: new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]), made: 0 };
+      runsMaking.set(geometry, runs);
+    }
+    const { boxes, whole: whole2 } = runs;
+    const plain = isPlain(position);
+    const [points, size, order] = [position.array, position.itemSize, index?.array];
+    const begun = runs.made;
+    for (let b = begun; b < boxes.length; b += 6) {
+      if (b / 6 % 4 === 3 && b > begun && performance.now() > until) return null;
+      const at = b / 6 * step;
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let z0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      let z1 = -Infinity;
+      for (let i = at, end = Math.min(count3, at + step); i < end; i++) {
+        const p = order ? order[i] : i;
+        const x = plain ? points[p * size] : position.getX(p);
+        const y = plain ? points[p * size + 1] : position.getY(p);
+        const z = plain ? points[p * size + 2] : position.getZ(p);
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+      }
+      const hair = 1e-6 * (1 + Math.max(x1 - x0, y1 - y0, z1 - z0));
+      boxes[b] = x0 - hair;
+      boxes[b + 1] = y0 - hair;
+      boxes[b + 2] = z0 - hair;
+      boxes[b + 3] = x1 + hair;
+      boxes[b + 4] = y1 + hair;
+      boxes[b + 5] = z1 + hair;
+      for (let k = 0; k < 3; k++) {
+        whole2[k] = Math.min(whole2[k], boxes[b + k]);
+        whole2[k + 3] = Math.max(whole2[k + 3], boxes[b + k + 3]);
+      }
+      runs.made = b + 6;
+    }
+    runsMaking.delete(geometry);
+    runsKnown.set(geometry, runs);
+    return runs;
+  }
+  var inRuns = (mesh) => !!mesh.geometry?.attributes.position && (mesh.raycast === Mesh.prototype.raycast || mesh.raycast === InstancedMesh.prototype.raycast) && !mesh.isSkinnedMesh && !mesh.geometry.morphAttributes.position?.length;
+  function quickOf(shapes) {
+    let quick = listsKnown.get(shapes);
+    if (!quick || quick.length !== shapes.length) listsKnown.set(shapes, quick = Uint8Array.from(shapes, (s) => Number(inRuns(s))));
+    return quick;
+  }
+  function readyShapes(shapes, from, ms) {
+    const until = performance.now() + ms;
+    const quick = quickOf(shapes);
+    for (let i = from; i < shapes.length; i++) {
+      const mesh = shapes[i];
+      if (!mesh.geometry) continue;
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      if (mesh.isSkinnedMesh && !mesh.boundingSphere) mesh.computeBoundingSphere();
+      if (quick[i]) {
+        const position = mesh.geometry.attributes.position;
+        const begun = [runsMaking.get(mesh.geometry), copiesMaking.get(mesh)];
+        const done = ((mesh.geometry.index?.count ?? position.count) < SHAPE_SMALL * 3 || !!makeRuns(mesh.geometry, position, until)) && (!mesh.isInstancedMesh || !!makeCopies(mesh, mesh.geometry.boundingSphere, until));
+        const again = begun[0] && runsMaking.has(mesh.geometry) && runsMaking.get(mesh.geometry) !== begun[0] || begun[1] && copiesMaking.has(mesh) && copiesMaking.get(mesh) !== begun[1];
+        if (!done && !again) return i;
+      }
+      if (performance.now() > until) return i + 1;
+    }
+    return shapes.length;
+  }
+  var corner = new Float64Array(9);
+  function mayMeet({ index }, position, i, far) {
+    const c = corner;
+    const plain = isPlain(position);
+    const { array, itemSize } = position;
+    for (let k = 0; k < 3; k++) {
+      const n = index ? index.array[i + k] : i + k;
+      c[k * 3] = plain ? array[n * itemSize] : position.getX(n);
+      c[k * 3 + 1] = plain ? array[n * itemSize + 1] : position.getY(n);
+      c[k * 3 + 2] = plain ? array[n * itemSize + 2] : position.getZ(n);
+    }
+    const { origin: o, direction: d } = shapeRay;
+    const ax = c[3] - c[0];
+    const ay = c[4] - c[1];
+    const az = c[5] - c[2];
+    const bx = c[6] - c[0];
+    const by = c[7] - c[1];
+    const bz = c[8] - c[2];
+    const px = d.y * bz - d.z * by;
+    const py = d.z * bx - d.x * bz;
+    const pz = d.x * by - d.y * bx;
+    const over = ax * px + ay * py + az * pz;
+    const size = (Math.abs(ax) + Math.abs(ay) + Math.abs(az)) * (Math.abs(bx) + Math.abs(by) + Math.abs(bz)) * (Math.abs(d.x) + Math.abs(d.y) + Math.abs(d.z));
+    if (!(Math.abs(over) > size * 1e-7)) return true;
+    const sx = o.x - c[0];
+    const sy = o.y - c[1];
+    const sz = o.z - c[2];
+    const u = (sx * px + sy * py + sz * pz) / over;
+    if (u < -1e-3 || u > 1.001) return false;
+    const qx = sy * az - sz * ay;
+    const qy = sz * ax - sx * az;
+    const qz = sx * ay - sy * ax;
+    const v2 = (d.x * qx + d.y * qy + d.z * qz) / over;
+    if (v2 < -1e-3 || u + v2 > 1.001) return false;
+    const t = (bx * qx + by * qy + bz * qz) / over;
+    return !(t < -1e-3 * (1 + far) || t > far + 1e-3 * (1 + far));
+  }
+  function entersAt(boxes, b, far) {
+    const { origin: o, direction: d } = shapeRay;
+    let from = 0;
+    let to = far;
+    for (let k = 0; k < 3; k++) {
+      const at = k === 0 ? o.x : k === 1 ? o.y : o.z;
+      const way = k === 0 ? d.x : k === 1 ? d.y : d.z;
+      const least = boxes[b + k];
+      const most = boxes[b + k + 3];
+      if (way === 0) {
+        if (at < least || at > most) return -1;
+        continue;
+      }
+      const p = (least - at) / way;
+      const q2 = (most - at) / way;
+      from = Math.max(from, Math.min(p, q2));
+      to = Math.min(to, Math.max(p, q2));
+      if (from > to) return -1;
+    }
+    return from;
+  }
+  function intoShape(ray, matrixWorld) {
+    const e = shapeInverse.copy(matrixWorld).invert().elements;
+    shapeRay.origin.copy(ray.ray.origin).applyMatrix4(shapeInverse);
+    const { x, y, z } = ray.ray.direction;
+    shapeRay.direction.set(e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z);
+  }
+  function roundCopy(m, a, { center: { x, y, z }, radius }, into, s) {
+    for (let k = 0; k < 3; k++) into[s + k] = m[a + k] * x + m[a + 4 + k] * y + m[a + 8 + k] * z + m[a + 12 + k];
+    into[s + 3] = radius * Math.sqrt(m[a] ** 2 + m[a + 1] ** 2 + m[a + 2] ** 2 + m[a + 4] ** 2 + m[a + 5] ** 2 + m[a + 6] ** 2 + m[a + 8] ** 2 + m[a + 9] ** 2 + m[a + 10] ** 2);
+  }
+  function copiesOf(from, mesh, ball) {
+    const known = from.get(mesh);
+    return known && known.version === mesh.instanceMatrix.version && known.count === mesh.count && known.ball.equals(ball) ? known : null;
+  }
+  var COPIES_TURN = 32;
+  var COPY_STEPS = 32;
+  var stepBits = Float64Array.from({ length: COPY_STEPS }, (_, n) => (n & 1) + (n & 2) * 4 + (n & 4) * 16 + (n & 8) * 64 + (n & 16) * 256);
+  function* copiesInTurns(copies, m) {
+    const { count: count3, ball } = copies;
+    const spheres = new Float64Array(count3 * 4);
+    const least = [Infinity, Infinity, Infinity];
+    const most = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < count3; i++) {
+      if (i % COPIES_TURN === COPIES_TURN - 1) yield;
+      roundCopy(m, i * 16, ball, spheres, i * 4);
+      for (let k = 0; k < 3; k++) {
+        const at = spheres[i * 4 + k];
+        if (at < least[k]) least[k] = at;
+        if (at > most[k]) most[k] = at;
+      }
+    }
+    yield;
+    const order = new Float64Array(count3);
+    const steps = (COPY_STEPS - 1e-6) / Math.max(1e-9, most[0] - least[0], most[1] - least[1], most[2] - least[2]);
+    const step = (i, k) => stepBits[Math.floor((spheres[i * 4 + k] - least[k]) * steps)] ?? 0;
+    for (let i = 0; i < count3; i++) order[i] = (step(i, 0) + step(i, 1) * 2 + step(i, 2) * 4) * 2 ** 32 + i;
+    order.sort();
+    const { which, boxes, places, whole: whole2 } = copies;
+    for (let j = 0; j < count3; j++) {
+      if (j % COPIES_TURN === 0) yield;
+      const i = order[j] % 2 ** 32;
+      which[j] = i;
+      for (let k = 0; k < 16; k++) places[j * 16 + k] = m[i * 16 + k];
+      const r = spheres[i * 4 + 3];
+      copies.spheres[j * 4 + 3] = r;
+      const b = Math.floor(j / RUN_COPIES) * 6;
+      for (let k = 0; k < 3; k++) {
+        const at = spheres[i * 4 + k];
+        copies.spheres[j * 4 + k] = at;
+        const reach = r + 1e-6 * (1 + r);
+        if (j % RUN_COPIES === 0 || at - reach < boxes[b + k]) boxes[b + k] = at - reach;
+        if (j % RUN_COPIES === 0 || at + reach > boxes[b + k + 3]) boxes[b + k + 3] = at + reach;
+        if (at - reach < whole2[k]) whole2[k] = at - reach;
+        if (at + reach > whole2[k + 3]) whole2[k + 3] = at + reach;
+      }
+    }
+  }
+  function makeCopies(mesh, ball, until = Infinity) {
+    const ready2 = copiesOf(copiesKnown, mesh, ball);
+    if (ready2) return ready2;
+    const { count: count3 } = mesh;
+    let copies = copiesOf(copiesMaking, mesh, ball);
+    if (!copies) {
+      copies = { version: mesh.instanceMatrix.version, count: count3, ball: ball.clone(), spheres: new Float64Array(count3 * 4), places: new Float32Array(count3 * 16), whole: new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]), which: new Uint32Array(count3), boxes: new Float64Array(Math.ceil(count3 / RUN_COPIES) * 6), making: null };
+      copies.making = copiesInTurns(copies, mesh.instanceMatrix.array);
+      copiesMaking.set(mesh, copies);
+    }
+    while (!copies.making.next().done) if (performance.now() > until) return null;
+    copies.making = null;
+    copiesMaking.delete(mesh);
+    copiesKnown.set(mesh, copies);
+    return copies;
+  }
+  function runsMade(geometry, position) {
+    const known = runsKnown.get(geometry);
+    return known && known.index === geometry.index && known.of[2] === position.count && known.of[3] === (geometry.index?.count ?? -1) ? known : null;
+  }
+  function firstShape(shapes, ray, likely, ready2 = false) {
+    const { far } = ray;
+    let first;
+    const met2 = [];
+    const ask = (shape) => {
+      met2.length = 0;
+      shape.raycast(ray, met2);
+      for (const hit of met2) if (hit.distance <= far && (!first || hit.distance < first.distance)) first = hit;
+      if (first) ray.far = first.distance;
+    };
+    const passes = (matrixWorld, { center: { x, y, z }, radius: reach }) => {
+      const m = matrixWorld.elements;
+      const { origin: o, direction: d } = ray.ray;
+      const cx = m[0] * x + m[4] * y + m[8] * z + m[12] - o.x;
+      const cy = m[1] * x + m[5] * y + m[9] * z + m[13] - o.y;
+      const cz = m[2] * x + m[6] * y + m[10] * z + m[14] - o.z;
+      const r2 = reach * reach * (m[0] ** 2 + m[1] ** 2 + m[2] ** 2 + m[4] ** 2 + m[5] ** 2 + m[6] ** 2 + m[8] ** 2 + m[9] ** 2 + m[10] ** 2);
+      const t = Math.min(ray.far, Math.max(0, cx * d.x + cy * d.y + cz * d.z));
+      return (cx - d.x * t) ** 2 + (cy - d.y * t) ** 2 + (cz - d.z * t) ** 2 <= r2;
+    };
+    const near2 = [];
+    const askRuns = (mesh) => {
+      const position = mesh.geometry.attributes.position;
+      const triangles = (mesh.geometry.index?.count ?? position.count) / 3;
+      if (triangles < SHAPE_SMALL) return ask(mesh);
+      const runs = ready2 ? runsMade(mesh.geometry, position) : makeRuns(mesh.geometry, position);
+      if (!runs) return;
+      intoShape(ray, mesh.matrixWorld);
+      if (entersAt(runs.whole, 0, ray.far) < 0) return;
+      near2.length = 0;
+      for (let run2 = 0; run2 * 6 < runs.boxes.length; run2++) {
+        const at = entersAt(runs.boxes, run2 * 6, ray.far);
+        if (at >= 0) near2.push({ run: run2, at });
+      }
+      if (!near2.length) return;
+      near2.sort((a, b) => a.at - b.at);
+      const { drawRange } = mesh.geometry;
+      const [start2, count3] = [drawRange.start, drawRange.count];
+      try {
+        for (const { run: run2, at } of near2) {
+          if (at > ray.far) break;
+          const from = run2 * RUN_TRIANGLES * 3;
+          const end = Math.min(start2 + count3, from + RUN_TRIANGLES * 3, triangles * 3);
+          for (let i = Math.max(start2, from); i < end; i += 3) {
+            if (!mayMeet(mesh.geometry, position, i, ray.far)) continue;
+            [drawRange.start, drawRange.count] = [i, 3];
+            ask(mesh);
+          }
+        }
+      } finally {
+        [drawRange.start, drawRange.count] = [start2, count3];
+      }
+    };
+    const quick = quickOf(shapes);
+    const askShape = (shape, i) => {
+      if (!shape.visible || !shape.layers.test(ray.layers)) return;
+      const mesh = shape;
+      if (ready2 && mesh.geometry && !mesh.geometry.boundingSphere) return;
+      if (!quick[i]) return ready2 && shape.isSkinnedMesh && !shape.boundingSphere ? void 0 : ask(shape);
+      if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+      const ball = mesh.geometry.boundingSphere;
+      if (!mesh.isInstancedMesh) return passes(mesh.matrixWorld, ball) ? askRuns(mesh) : void 0;
+      const { version } = mesh.instanceMatrix;
+      let copies = ready2 ? copiesKnown.get(mesh) ?? null : copiesOf(copiesKnown, mesh, ball);
+      if (!copies && !ready2 && mesh.count > COPIES_FEW && copiesAsked.get(mesh) === version) copies = makeCopies(mesh, ball);
+      if (!copies && ready2 && mesh.count > COPIES_FEW) return;
+      if (!copies) copiesAsked.set(mesh, version);
+      const spheres = copies?.spheres ?? copySphere;
+      const places = copies?.places ?? mesh.instanceMatrix.array;
+      intoShape(ray, mesh.matrixWorld);
+      if (copies && entersAt(copies.whole, 0, ray.far) < 0) return;
+      const { x: ox, y: oy, z: oz } = shapeRay.origin;
+      const { x: dx, y: dy, z: dz } = shapeRay.direction;
+      const long = dx * dx + dy * dy + dz * dz;
+      [oneCopy.geometry, oneCopy.material] = [mesh.geometry, mesh.material];
+      for (let i2 = 0, count3 = copies?.count ?? mesh.count; i2 < count3; i2++) {
+        if (copies && i2 % RUN_COPIES === 0 && entersAt(copies.boxes, i2 / RUN_COPIES * 6, ray.far) < 0) {
+          i2 += RUN_COPIES - 1;
+          continue;
+        }
+        const s = copies ? i2 * 4 : 0;
+        if (!copies) roundCopy(places, i2 * 16, ball, spheres, 0);
+        const x = spheres[s] - ox;
+        const y = spheres[s + 1] - oy;
+        const z = spheres[s + 2] - oz;
+        const r = spheres[s + 3];
+        const t = Math.min(ray.far, Math.max(0, (x * dx + y * dy + z * dz) / long));
+        if ((x - dx * t) ** 2 + (y - dy * t) ** 2 + (z - dz * t) ** 2 > r * r) continue;
+        oneCopy.matrixWorld.multiplyMatrices(mesh.matrixWorld, copyAt.fromArray(places, i2 * 16));
+        const before = first;
+        askRuns(oneCopy);
+        shapeRay.origin.set(ox, oy, oz);
+        shapeRay.direction.set(dx, dy, dz);
+        if (first && first !== before) Object.assign(first, { object: mesh, instanceId: copies ? copies.which[i2] : i2, ...ready2 ? { turned: oneCopy.matrixWorld.clone() } : {} });
+      }
+    };
+    const begin = likely ? shapes.indexOf(likely) : -1;
+    if (begin >= 0) askShape(shapes[begin], begin);
+    for (let i = 0; i < shapes.length; i++) if (i !== begin) askShape(shapes[i], i);
+    ray.far = far;
+    return first;
+  }
+
+  // packages/sdk/src/bullets.ts
+  var BULLET_STREAK = { seconds: 1 / 50, width: 0.015, dots: 1.5 };
+  var MADE_OF = ["concrete", "metal", "wood", "ground", "water", "glass"];
+  var throughFog = (fog, far) => {
+    if (!fog) return 1;
+    if (fog.isFogExp2) return Math.exp(-((fog.density * far) ** 2));
+    return 1 - MathUtils.smoothstep(far, fog.near, fog.far);
+  };
+  var dotAt = (camera, presenting) => {
+    if (presenting || typeof innerHeight === "undefined" || !innerHeight) return 1 / 900;
+    return 2 * Math.tan(MathUtils.degToRad(camera.fov / 2)) / (camera.zoom * innerHeight * Math.min(2, devicePixelRatio || 1));
+  };
+  var STREAK_STEPS = 14;
+  var STREAK_ACROSS = [-1, -0.45, 0, 0.45, 1];
+  var STREAK_CORE = new Color(1, 0.93, 0.78);
+  var STREAK_EDGE = new Color(1, 0.24, 0.05);
+  function createBulletStreak(chosen) {
+    const edge = chosen ? new Color(chosen) : STREAK_EDGE;
+    const across = STREAK_ACROSS.length;
+    const geometry = new BufferGeometry();
+    const position = new BufferAttribute(new Float32Array((STREAK_STEPS + 1) * across * 3), 3);
+    const color = new BufferAttribute(new Float32Array((STREAK_STEPS + 1) * across * 3), 3);
+    geometry.setAttribute("position", position);
+    geometry.setAttribute("color", color);
+    const index = [];
+    for (let i = 0; i < STREAK_STEPS; i++) for (let k = 0; k < across - 1; k++) {
+      const a = i * across + k;
+      index.push(a, a + 1, a + across, a + 1, a + across + 1, a + across);
+    }
+    geometry.setIndex(index);
+    const mesh = new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false, fog: false }));
+    mesh.frustumCulled = false;
+    mesh.userData.nswpNoHit = true;
+    mesh.raycast = () => {
+    };
+    const [eye, p, q2, side] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    const streak = {
+      mesh,
+      width: BULLET_STREAK.width,
+      draw(shot, head, tail, camera, presenting, fog, aside) {
+        camera.getWorldPosition(eye);
+        const dot = dotAt(camera, presenting) * BULLET_STREAK.dots;
+        for (let i = 0; i <= STREAK_STEPS; i++) {
+          const f = i / STREAK_STEPS;
+          const t = head - (head - tail) * f;
+          p.fromArray(shotAt(shot, t));
+          q2.fromArray(shotAt(shot, t + 1e-4)).sub(p);
+          aside?.(p);
+          const far = p.distanceTo(eye);
+          side.copy(eye).sub(p).cross(q2).normalize().multiplyScalar(Math.max(BULLET_STREAK.width, far * dot) / 2);
+          const bright = (1 - f) ** 1.4 * throughFog(fog, far);
+          STREAK_ACROSS.forEach((x, k) => {
+            const at = i * across + k;
+            position.setXYZ(at, p.x + side.x * x, p.y + side.y * x, p.z + side.z * x);
+            const c = x === 0 ? STREAK_CORE : edge;
+            const b = Math.abs(x) === 1 ? 0 : bright * (x === 0 ? 1 : 0.8);
+            color.setXYZ(at, c.r * b, c.g * b, c.b * b);
+          });
+        }
+        position.needsUpdate = color.needsUpdate = true;
+      },
+      points() {
+        return Array.from({ length: STREAK_STEPS + 1 }, (_, i) => {
+          const at = i * across + 2;
+          return [position.getX(at), position.getY(at), position.getZ(at), color.getX(at)];
+        });
+      },
+      dispose() {
+        mesh.removeFromParent();
+        geometry.dispose();
+        mesh.material.dispose();
+      }
+    };
+    return streak;
+  }
+  var NAMES2 = [
+    [/water|sea|river|pond/i, "water"],
+    [/glass|window|pane/i, "glass"],
+    [/concrete|plaster|brick|stone|rock|porcelain|tile/i, "concrete"],
+    [/metal|steel|iron|brass|rust|enamel|pipe|locker|radiator/i, "metal"],
+    [/wood|plank|timber|crate|tree|bark|\boak|walnut/i, "wood"],
+    // What is soft takes one as the ground does.
+    [/grass|soil|dirt|earth|ground|terrain|sand|mud|snow|cloth|linen/i, "ground"]
+  ];
+  function madeOf(hit) {
+    for (let o = hit.object; o; o = o.parent) {
+      const said3 = o.userData.nswpMadeOf;
+      const kind = typeof said3 === "function" ? said3(hit) : said3;
+      if (MADE_OF.includes(kind)) return kind;
+    }
+    const material = struckMaterial(hit);
+    for (const words2 of [material?.name, hit.object.name]) if (words2) {
+      for (const [word, kind] of NAMES2) if (word.test(words2)) return kind;
+    }
+    if (material && !material.metalnessMap && (material.metalness ?? 0) > 0.6) return "metal";
+    if (material?.transparent && material.opacity < 0.7) return "glass";
+    return "concrete";
+  }
+  var struckMaterial = (hit) => {
+    const m = hit.object.material;
+    return (Array.isArray(m) ? m[hit.face?.materialIndex ?? 0] : m) ?? null;
+  };
+  var STRIKES = { marks: 32, bits: 128 };
+  var STRUCK = {
+    concrete: { mark: 0.07, rim: [0.5, 0.48, 0.45], bits: [{ n: 6, color: "#a8a198", own: true, size: 0.1, speed: 1.6, falls: 0.4, life: 0.75, wide: 0.5 }, { n: 5, color: "#8d867c", own: true, size: 7e-3, speed: 4, falls: 9.8, life: 0.6, wide: 0.9 }] },
+    metal: { mark: 0.045, rim: [0.95, 1, 1], bits: [{ n: 9, color: "#ffb35a", glow: 1, size: 4e-3, speed: 7, falls: 9.8, life: 0.32, wide: 0.9 }, { n: 1, color: "#ffe2b0", glow: 1, size: 0.09, speed: 0, falls: 0, life: 0.06, wide: 0 }] },
+    wood: { mark: 0.05, rim: [0.65, 0.5, 0.35], bits: [{ n: 4, color: "#8f6d47", own: true, size: 0.07, speed: 1.2, falls: 0.4, life: 0.6, wide: 0.5 }, { n: 6, color: "#a9794a", size: 8e-3, speed: 3.4, falls: 9.8, life: 0.7, wide: 0.9 }] },
+    ground: { mark: 0.085, rim: [-0.45, -0.45, -0.45], bits: [{ n: 7, color: "#7a6146", own: true, size: 0.14, speed: 2.2, falls: 2.5, life: 0.8, wide: 0.35 }, { n: 5, color: "#4d3b29", size: 0.012, speed: 4.2, falls: 9.8, life: 0.8, wide: 0.6 }] },
+    water: { mark: 0, rim: [0, 0, 0], bits: [{ n: 5, color: "#dfe9ee", size: 0.1, speed: 2.6, falls: 7, life: 0.55, wide: 0.15 }, { n: 8, color: "#eef5f8", size: 0.012, speed: 3.6, falls: 9.8, life: 0.7, wide: 0.45 }] },
+    glass: { mark: 0.07, rim: [0.9, 0.95, 1], bits: [{ n: 8, color: "#e6f3f5", size: 7e-3, speed: 3.2, falls: 9.8, life: 0.7, wide: 0.9 }, { n: 2, color: "#d9e6e8", size: 0.06, speed: 0.8, falls: 0.5, life: 0.4, wide: 0.6 }] }
+  };
+  var markPicture = () => {
+    const size = 64;
+    const data = new Uint8Array(size * size * 4);
+    const ease = MathUtils.smoothstep;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const [dx, dy] = [(x + 0.5) / 32 - 1, (y + 0.5) / 32 - 1];
+      const [far, a] = [Math.hypot(dx, dy), Math.atan2(dy, dx)];
+      const edge = 0.66 + 0.11 * Math.sin(a * 3 + 1) + 0.09 * Math.sin(a * 5 + 4) + 0.08 * Math.sin(a * 11);
+      const grain = 0.75 + 0.25 * Math.sin(a * 17 + far * 21) * Math.sin(a * 7 - far * 33);
+      data.set([255 * (1 - ease(far, edge - 0.3, edge)) * grain, 255 * (1 - ease(far, 0.2, 0.36 + 0.04 * Math.sin(a * 4))), 0, 255], (y * size + x) * 4);
+    }
+    const map = new DataTexture(data, size, size);
+    [map.magFilter, map.minFilter, map.generateMipmaps, map.needsUpdate] = [LinearFilter, LinearMipmapLinearFilter, true, true];
+    return map;
+  };
+  var markInk = () => {
+    const ink = new MeshBasicMaterial({
+      map: markPicture(),
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+      // Twice this times what is there: a half leaves it as it is.
+      blending: CustomBlending,
+      blendSrc: DstColorFactor,
+      blendDst: SrcColorFactor,
+      blendSrcAlpha: ZeroFactor,
+      blendDstAlpha: OneFactor
+    });
+    ink.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "vec3 markRim=1.+diffuseColor.r*vColor.rgb; float markHole=1.-.94*diffuseColor.g;").replace("#include <opaque_fragment>", "gl_FragColor=vec4(.5*markRim*markHole,1.);").replace("#include <colorspace_fragment>", "");
+    };
+    ink.customProgramCacheKey = () => "nswp-mark";
+    return ink;
+  };
+  function createStrikes(scene) {
+    const marks = new InstancedMesh(new PlaneGeometry(1, 1), markInk(), STRIKES.marks);
+    const put = Array.from({ length: STRIKES.marks }, () => null);
+    const nowhere = new Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < STRIKES.marks; i++) marks.setMatrixAt(i, nowhere);
+    marks.instanceColor = new InstancedBufferAttribute(new Float32Array(STRIKES.marks * 3), 3);
+    let nextMark = 0;
+    const quad = new PlaneGeometry(1, 1);
+    const bits = new InstancedBufferGeometry();
+    bits.index = quad.index;
+    bits.setAttribute("position", quad.getAttribute("position"));
+    const spread = (size) => new InstancedBufferAttribute(new Float32Array(STRIKES.bits * size), size);
+    const [from, go2, color, how] = [spread(3), spread(3), spread(4), spread(4)];
+    bits.setAttribute("bitFrom", from);
+    bits.setAttribute("bitGo", go2);
+    bits.setAttribute("bitColor", color);
+    bits.setAttribute("bitHow", how);
+    bits.instanceCount = STRIKES.bits;
+    for (let i = 0; i < STRIKES.bits; i++) how.setXYZW(i, -100, 1, 0, 0);
+    const now = { value: 0 };
+    const air = new Mesh(bits, new ShaderMaterial({
+      uniforms: UniformsUtils.merge([UniformsLib.fog, {}]),
+      vertexShader: `
+attribute vec3 bitFrom,bitGo;attribute vec4 bitColor,bitHow;
+uniform float bitNow;varying vec4 vBit;varying vec2 vAt;
+#include <fog_pars_vertex>
+void main(){
+	float t=bitNow-bitHow.x,k=t/bitHow.y;
+	float puff=step(.02,bitHow.z);
+	float drag=mix(1.2,5.,puff);
+	vec3 go=bitGo*exp(-drag*t)-vec3(0.,bitHow.w*t,0.);
+	vec3 at=bitFrom+bitGo*(1.-exp(-drag*t))/drag-vec3(0.,.5*bitHow.w*t*t,0.);
+	vec4 mvPosition=viewMatrix*vec4(at,1.);
+	float size=k<0.||k>1.?0.:bitHow.z*mix(1.,.35+1.4*sqrt(max(k,0.)),puff);
+	vec2 along=(viewMatrix*vec4(go,0.)).xy;
+	float speed=length(along);
+	along=speed>.01?along/speed:vec2(1.,0.);
+	float stretch=size*(1.+(1.-puff)*min(10.,speed*1.6)*bitColor.a);
+	mvPosition.xy+=along*position.x*stretch+vec2(-along.y,along.x)*position.y*size;
+	vBit=vec4(bitColor.rgb,mix(1.,.42,puff)*(1.-smoothstep(mix(.6,.0,puff),1.,k)));
+	vAt=position.xy*2.;
+	gl_Position=projectionMatrix*mvPosition;
+	#include <fog_vertex>
+}`,
+      fragmentShader: `
+varying vec4 vBit;varying vec2 vAt;
+#include <common>
+#include <fog_pars_fragment>
+void main(){
+	float a=vBit.a*(1.-smoothstep(.1,1.,dot(vAt,vAt)));
+	if(a<.004)discard;
+	gl_FragColor=vec4(vBit.rgb,1.);
+	#include <tonemapping_fragment>
+	#include <colorspace_fragment>
+	#ifdef USE_FOG
+		#ifdef FOG_EXP2
+			a*=exp(-fogDensity*fogDensity*vFogDepth*vFogDepth);
+		#else
+			a*=1.-smoothstep(fogNear,fogFar,vFogDepth);
+		#endif
+	#endif
+	gl_FragColor.a=a;
+}`,
+      transparent: true,
+      depthWrite: false,
+      fog: true
+    }));
+    air.material.uniforms.bitNow = now;
+    let nextBit = 0;
+    let quietAt = 0;
+    for (const mesh of [marks, air]) {
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      mesh.userData.nswpNoHit = true;
+      mesh.raycast = () => {
+      };
+      scene.add(mesh);
+    }
+    const info = { marks: 0, bits: 0, last: null };
+    const [normal, side, up, m, c, v2] = [new Vector3(), new Vector3(), new Vector3(), new Matrix4(), new Color(), new Vector3()];
+    const lit = () => Math.min(1.1, itemLightNow() ?? 0.9);
+    return {
+      info,
+      hit(hit, way) {
+        const kind = madeOf(hit);
+        info.last = kind;
+        const what = STRUCK[kind];
+        hit.object.updateWorldMatrix(true, false);
+        normal.copy(hit.face?.normal ?? v2.copy(way).negate());
+        const many = hit.object;
+        if (hit.face && many.isInstancedMesh && hit.instanceId !== void 0) {
+          many.getMatrixAt(hit.instanceId, m);
+          normal.transformDirection(m);
+        }
+        if (hit.face) normal.transformDirection(hit.object.matrixWorld);
+        if (normal.dot(way) > 0) normal.negate();
+        side.set(0, 1, 0).cross(normal);
+        if (side.lengthSq() < 1e-4) side.set(1, 0, 0).cross(normal);
+        side.normalize();
+        if (what.mark) {
+          const turn2 = Math.random() * Math.PI * 2;
+          const size = what.mark * (0.85 + Math.random() * 0.3);
+          side.applyAxisAngle(normal, turn2);
+          up.crossVectors(normal, side);
+          m.makeBasis(side, up, normal).scale(v2.setScalar(size)).setPosition(v2.copy(hit.point).addScaledVector(normal, 2e-3));
+          const i = nextMark++ % STRIKES.marks;
+          put[i] = { on: hit.object, at: new Matrix4().copy(hit.object.matrixWorld).invert().multiply(m) };
+          marks.setMatrixAt(i, m);
+          marks.instanceColor.setXYZ(i, ...what.rim);
+          marks.instanceMatrix.needsUpdate = true;
+          marks.instanceColor.needsUpdate = true;
+          marks.visible = true;
+          info.marks = Math.min(STRIKES.marks, info.marks + 1);
+        }
+        const own3 = struckMaterial(hit);
+        const light = lit();
+        for (const b of what.bits) for (let n = 0; n < b.n; n++) {
+          const i = nextBit++ % STRIKES.bits;
+          c.set(b.color);
+          if (b.own && own3?.color && !own3.map && own3.color.getHex() !== 16777215) c.lerp(own3.color, 0.6);
+          c.multiplyScalar(b.glow ? 2 : light * (0.85 + Math.random() * 0.3));
+          v2.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(b.wide).add(normal).normalize().multiplyScalar(b.speed * (0.4 + Math.random() * 0.8));
+          from.setXYZ(i, hit.point.x + normal.x * 0.01, hit.point.y + normal.y * 0.01, hit.point.z + normal.z * 0.01);
+          go2.setXYZ(i, v2.x, v2.y, v2.z);
+          color.setXYZW(i, c.r, c.g, c.b, b.glow ?? 0);
+          const life = b.life * (0.7 + Math.random() * 0.5);
+          how.setXYZW(i, now.value, life, b.size * (0.75 + Math.random() * 0.5), b.falls);
+          quietAt = Math.max(quietAt, now.value + life);
+          info.bits++;
+        }
+        for (const a of [from, go2, color, how]) a.needsUpdate = true;
+        air.visible = true;
+        return kind;
+      },
+      update(dt) {
+        now.value += dt;
+        if (air.visible && now.value > quietAt) {
+          air.visible = false;
+          now.value = quietAt = 0;
+          for (let i = 0; i < STRIKES.bits; i++) how.setX(i, -100);
+          how.needsUpdate = true;
+        }
+        if (!marks.visible) return;
+        let moved2 = false;
+        put.forEach((p, i) => {
+          if (!p) return;
+          let top = p.on;
+          let seen2 = top.visible;
+          while (top.parent) seen2 = (top = top.parent).visible && seen2;
+          if (top !== scene) put[i] = null;
+          m.multiplyMatrices(p.on.matrixWorld, p.at);
+          if (top !== scene || !seen2) m.copy(nowhere);
+          const was = marks.instanceMatrix.array;
+          for (let k = 0; k < 16; k++) if (Math.abs(was[i * 16 + k] - m.elements[k]) > 1e-5) {
+            marks.setMatrixAt(i, m);
+            moved2 = true;
+            break;
+          }
+        });
+        if (moved2) marks.instanceMatrix.needsUpdate = true;
+      },
+      dispose() {
+        for (const mesh of [marks, air]) {
+          mesh.removeFromParent();
+          mesh.geometry.dispose();
+          mesh.material.dispose();
+        }
+        marks.material.map?.dispose();
+        marks.dispose();
+      }
+    };
+  }
+
+  // packages/sdk/src/laser.ts
+  var LASER = { dot: 3e-3, least: 1.5, beam: 16e-4, far: 300, others: 60, pieces: [60, 130, 210], clear: 0.02, most: 4, looks: 3, cost: 0.25, apart: 170, aside: 0.87 };
+  var laserWait = (search, picture2) => Math.max(LASER.looks, Math.min(Math.ceil(search / LASER.cost), Math.floor(LASER.apart / Math.max(1, picture2))));
+  var laserTurn = (off) => MathUtils.smoothstep(MathUtils.radToDeg(off), 2, 8);
+  var ROUND = 16;
+  var RINGS = [
+    [0, 0.75, 1],
+    [0.7, 0.25, 1],
+    [1, 0, 0.8],
+    [1.5, 0, 0.16],
+    [3.4, 0, 0]
+  ];
+  var RED = [1, 0.035, 0.02];
+  var dotShape = null;
+  function roundDot() {
+    if (dotShape) return dotShape;
+    const at = [];
+    const color = [];
+    const index = [];
+    RINGS.forEach(([far, white, there], r) => {
+      for (let k = 0; k < ROUND; k++) {
+        const a = k / ROUND * Math.PI * 2;
+        at.push(Math.cos(a) * far, Math.sin(a) * far, 0);
+        color.push(...RED.map((c) => c + (1 - c) * white), there);
+        if (!r) continue;
+        const [p, q2] = [(r - 1) * ROUND, r * ROUND];
+        const n = (k + 1) % ROUND;
+        index.push(p + k, q2 + k, q2 + n, p + k, q2 + n, p + n);
+      }
+    });
+    dotShape = new BufferGeometry();
+    dotShape.setAttribute("position", new Float32BufferAttribute(at, 3));
+    dotShape.setAttribute("color", new Float32BufferAttribute(color, 4));
+    dotShape.setIndex(index);
+    return dotShape;
+  }
+  var unseenByRays = (mesh) => {
+    mesh.frustumCulled = false;
+    mesh.userData.nswpNoHit = true;
+    mesh.raycast = () => {
+    };
+    mesh.visible = false;
+    return mesh;
+  };
+  function createLaserSeen(scene) {
+    const ink = { vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, fog: false };
+    const dot = unseenByRays(new Mesh(roundDot(), new MeshBasicMaterial({ ...ink })));
+    dot.renderOrder = 6;
+    const shape = new BufferGeometry();
+    const ALONG = 6;
+    const position = new BufferAttribute(new Float32Array(ALONG * 3 * 3), 3);
+    const color = new BufferAttribute(new Float32Array(ALONG * 3 * 3), 3);
+    shape.setAttribute("position", position);
+    shape.setAttribute("color", color);
+    shape.setIndex([0, 1, 2, 3, 4].flatMap((i) => [0, 1].flatMap((k) => [i * 3 + k, i * 3 + k + 1, i * 3 + k + 3, i * 3 + k + 1, i * 3 + k + 4, i * 3 + k + 3])));
+    const beam = unseenByRays(new Mesh(shape, new MeshBasicMaterial({ ...ink, blending: AdditiveBlending, side: DoubleSide })));
+    scene.add(dot, beam);
+    const [eye, p, side, way] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    return {
+      dot,
+      beam,
+      draw(lens, to, lands, camera, presenting, world2) {
+        camera.getWorldPosition(eye);
+        const one = dotAt(camera, presenting);
+        const far = eye.distanceTo(to);
+        dot.visible = lands;
+        if (lands) {
+          dot.position.copy(to).addScaledVector(p.copy(eye).sub(to).normalize(), Math.min(0.02, 2e-3 + far * 8e-4));
+          dot.lookAt(eye);
+          dot.scale.setScalar(Math.max(LASER.dot, far * one * LASER.least) / 2);
+          dot.updateMatrixWorld();
+          dot.material.opacity = throughFog(world2.fog, far);
+        }
+        const said3 = Number(world2.userData.nswpBeams) || 0;
+        const air = Math.min(1, LASER.clear + (1 - throughFog(world2.fog, 10)) * 2.5 + said3 * 0.5) * 0.6;
+        beam.visible = true;
+        way.copy(to).sub(lens);
+        const length = way.length();
+        const by = Math.min(length, Math.max(0, p.copy(eye).sub(lens).dot(way) / (length || 1)));
+        const off = p.copy(lens).addScaledVector(way, by / (length || 1)).distanceTo(eye);
+        const along = [0, Math.min(0.5, length / 2), by - off, by, by + off, length].map((x) => Math.min(length, Math.max(0, x)) / (length || 1)).sort((a, b) => a - b);
+        along.forEach((f, i) => {
+          p.copy(lens).addScaledVector(way, f);
+          const far2 = p.distanceTo(eye);
+          const wide = Math.max(LASER.beam, far2 * one * 1.2);
+          side.copy(eye).sub(p).cross(way).normalize().multiplyScalar(wide);
+          const bright = air * Math.min(1, LASER.beam / wide * 3) * (i === ALONG - 1 && !lands ? 0 : throughFog(world2.fog, far2));
+          for (const k of [-1, 0, 1]) {
+            const at = i * 3 + k + 1;
+            position.setXYZ(at, p.x + side.x * k, p.y + side.y * k, p.z + side.z * k);
+            const b = k ? 0 : bright;
+            color.setXYZ(at, RED[0] * b, RED[1] * b, RED[2] * b);
+          }
+        });
+        position.needsUpdate = color.needsUpdate = true;
+      },
+      hide() {
+        dot.visible = beam.visible = false;
+      },
+      dispose() {
+        dot.removeFromParent();
+        beam.removeFromParent();
+        dot.material.dispose();
+        shape.dispose();
+        beam.material.dispose();
+      }
+    };
+  }
+
+  // packages/sdk/src/made-sound.ts
+  var madeNoise = (seed) => {
+    let a = seed >>> 0;
+    return () => {
+      a = a + 1831565813 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 2147483648 - 1;
+    };
+  };
+  var second2 = (kind, hz, rate, q2 = Math.SQRT1_2) => {
+    const w = 2 * Math.PI * Math.min(hz, rate * 0.45) / rate;
+    const [c, a] = [Math.cos(w), Math.sin(w) / (2 * q2)];
+    const b1 = kind === "low" ? 1 - c : -(1 + c);
+    const b0 = Math.abs(b1) / 2;
+    const n = 1 + a;
+    let [x1, x2, y1, y2] = [0, 0, 0, 0];
+    return (x) => {
+      const y = (b0 * x + b1 * x1 + b0 * x2 + 2 * c * y1 - (1 - a) * y2) / n;
+      [x2, x1, y2, y1] = [x1, x, y1, y];
+      return y;
+    };
+  };
+  var between = (from, to, rate) => {
+    const [lo, hi] = [second2("high", from, rate), second2("low", to, rate)];
+    return (x) => hi(lo(x));
+  };
+  function madeAtOnce(making) {
+    for (; ; ) {
+      const step = making.next();
+      if (step.done) return step.value;
+    }
+  }
+  var PIECE = 256;
+  function madeSound(seconds2, seed, rate = 48e3) {
+    const wave = new Float32Array(Math.round(seconds2 * rate));
+    const chance = madeNoise(seed);
+    const asked2 = [];
+    function* each(at, long, f) {
+      const from = Math.round(at * rate);
+      const n = Math.min(wave.length - from, Math.round(long * rate));
+      for (let i = Math.max(0, -from); i < n; ) {
+        for (const piece = Math.min(n, i + PIECE); i < piece; i++) wave[from + i] += f(i / rate);
+        yield;
+      }
+    }
+    function* all(f) {
+      for (let i = 0; i < wave.length; ) {
+        for (const piece = Math.min(wave.length, i + PIECE); i < piece; i++) wave[i] = f(wave[i], i);
+        yield;
+      }
+    }
+    function* noise2(at, { from, to, fade, gain, rise = 3e-4 }) {
+      const through = between(from, to, rate);
+      yield* each(at, rise + fade * 7, (t) => through(chance()) * gain * Math.min(1, t / rise) * Math.exp(-Math.max(0, t - rise) / fade));
+    }
+    function* ring(at, tones, gain = 1) {
+      for (const [hz, loud, fade] of tones) {
+        const start2 = chance() * Math.PI;
+        yield* each(at, fade * 7, (t) => Math.sin(2 * Math.PI * hz * t + start2) * gain * loud * Math.min(1, t / 25e-5) * Math.exp(-t / fade));
+      }
+    }
+    const then = (making) => (asked2.push(making), me);
+    const me = {
+      blast: (at, { long, gain }) => then(() => each(at, long * 9, (t) => gain * (1 - t / long) * Math.exp(-1.1 * t / long))),
+      noise: (at, o) => then(() => noise2(at, o)),
+      drop: (at, { from, to, slide, fade, gain, rise = 8e-4 }) => then(() => {
+        let turn2 = 0;
+        return each(at, fade * 7, (t) => {
+          turn2 += 2 * Math.PI * (to + (from - to) * Math.exp(-t / slide)) / rate;
+          return Math.sin(turn2) * gain * Math.min(1, t / rise) * Math.exp(-t / fade);
+        });
+      }),
+      ring: (at, tones, gain) => then(() => ring(at, tones, gain)),
+      clack: (at, { pitch, gain, fade = 0.018, dull = 1 }) => then(function* () {
+        yield* ring(at, [1, 1.62, 2.41, 3.77, 5.2].map((k, i) => [pitch * k, 0.5 * Math.exp(-i * 0.35 * dull), fade / (1 + i * 0.7)]), gain);
+        yield* noise2(at, { from: pitch * 0.7, to: 9e3 / dull, fade: 35e-4, gain: gain * 1.5 });
+      }),
+      slide: (at, long, { from, to, gain, grain = 90 }) => then(() => {
+        const through = between(from, to, rate);
+        return each(at, long, (t) => through(chance()) * gain * Math.sin(Math.PI * t / long) ** 0.7 * (0.7 + 0.3 * Math.sin(2 * Math.PI * grain * t)));
+      }),
+      crumbs: (from, to, n, { low, high, gain, fade = 4e-3, ring: rings }) => then(function* () {
+        for (let i = 0; i < n; i++) {
+          const f = ((i + 0.5 + chance() * 0.45) / n) ** 1.5;
+          const hz = low * (high / low) ** ((chance() + 1) / 2);
+          const loud = gain * (1 - 0.8 * f) * (0.6 + 0.4 * chance());
+          if (rings) yield* ring(from + (to - from) * f, [[hz, 1, fade], [hz * 1.71, 0.5, fade * 0.6]], loud);
+          else yield* noise2(from + (to - from) * f, { from: hz * 0.6, to: hz * 1.6, fade, gain: loud * 2 });
+        }
+      }),
+      back: (echoes) => then(function* () {
+        const first = wave.slice();
+        for (const [later, gain, top] of echoes) {
+          const through = second2("low", top, rate, 0.6);
+          yield* each(Math.round(later * rate) / rate, wave.length / rate, (t) => gain * through(first[Math.round(t * rate)]));
+        }
+      }),
+      press: (drive) => then(() => all((x) => Math.tanh(x * drive))),
+      only: (from, to) => then(() => {
+        const through = between(from, to, rate);
+        return all(through);
+      }),
+      *steps(peak) {
+        for (const making of asked2) yield* making();
+        let most = 1e-9;
+        yield* all((x) => (most = Math.max(most, Math.abs(x)), x));
+        const last = rate * 0.01;
+        yield* all((x, i) => x * (peak / most * Math.min(1, (wave.length - 1 - i) / last)));
+        return wave;
+      },
+      done: (peak) => madeAtOnce(me.steps(peak))
+    };
+    return me;
+  }
+
+  // packages/sdk/src/bullet-sounds.ts
+  var other = (take, a, b) => take ? b : a;
+  var MAKE = {
+    // ---- what it strikes: the blow itself, what the thing is, and what falls off it
+    concrete: (n, rate) => madeSound(0.55, 510 + n, rate).blast(0, { long: 4e-4, gain: 1.1 }).noise(0, { from: 900, to: 8e3, fade: other(n, 6e-3, 8e-3), gain: 2.2 }).noise(1e-3, { from: other(n, 260, 220), to: 1900, fade: 0.024, gain: 3 }).drop(0, { from: other(n, 230, 200), to: 110, slide: 0.012, fade: 0.018, gain: 0.45 }).press(1.3).crumbs(0.05, 0.48, 16, { low: 1800, high: 6500, gain: 0.16, fade: 35e-4 }).steps(0.62),
+    metal: (n, rate) => {
+      const k = other(n, 1, 1.19);
+      return madeSound(0.75, 520 + n, rate).blast(0, { long: 3e-4, gain: 1 }).noise(0, { from: 1800, to: 11e3, fade: 5e-3, gain: 2 }).ring(0, [[412 * k, 0.5, 0.05], [873 * k, 0.55, 0.11], [1467 * k, 0.5, 0.16], [2318 * k, 0.42, 0.13], [3391 * k, 0.3, 0.09], [4987 * k, 0.2, 0.06], [7120 * k, 0.12, 0.035]], 0.62).press(1.2).crumbs(0.03, 0.3, 7, { low: 4e3, high: 9e3, gain: 0.05, fade: 3e-3 }).steps(0.58);
+    },
+    wood: (n, rate) => {
+      const k = other(n, 1, 0.87);
+      return madeSound(0.42, 530 + n, rate).noise(0, { from: 500, to: 5200, fade: 5e-3, gain: 2 }).ring(0, [[214 * k, 0.55, 0.026], [402 * k, 0.8, 0.026], [771 * k, 0.5, 0.017], [1322 * k, 0.3, 0.01]], 1).noise(3e-3, { from: 1200, to: 4200, fade: 0.024, gain: 0.5 }).press(1.3).crumbs(0.03, 0.32, 9, { low: 900, high: 3200, gain: 0.12, fade: 5e-3 }).steps(0.55);
+    },
+    ground: (n, rate) => madeSound(0.55, 540 + n, rate).drop(0, { from: other(n, 175, 155), to: 72, slide: 0.02, fade: 0.035, gain: 0.8 }).noise(0, { from: 130, to: 1100, fade: 0.035, gain: 4 }).noise(2e-3, { from: 900, to: 3600, fade: 0.014, gain: 1.4 }).press(1.1).crumbs(0.07, 0.5, 18, { low: 500, high: 2400, gain: 0.1, fade: 6e-3 }).steps(0.5),
+    water: (n, rate) => madeSound(0.7, 550 + n, rate).noise(0, { from: 900, to: 9e3, fade: 0.014, gain: 1.5 }).noise(8e-3, { from: 350, to: 3200, fade: 0.075, gain: 1.4, rise: 0.012 }).drop(0.055, { from: other(n, 240, 280), to: other(n, 820, 960), slide: 0.035, fade: 0.03, gain: 0.8, rise: 6e-3 }).press(1.1).crumbs(0.16, 0.62, 12, { low: 900, high: 2600, gain: 0.09, fade: 0.012, ring: true }).steps(0.5),
+    glass: (n, rate) => {
+      const k = other(n, 1, 1.13);
+      return madeSound(0.75, 560 + n, rate).blast(0, { long: 3e-4, gain: 0.7 }).noise(0, { from: 2600, to: 13e3, fade: 0.012, gain: 2 }).ring(0, [[2210 * k, 0.5, 0.035], [3630 * k, 0.45, 0.05], [5470 * k, 0.35, 0.045], [7930 * k, 0.25, 0.03]], 0.7).press(1.1).crumbs(0.03, 0.66, 22, { low: 3200, high: 9500, gain: 0.13, fade: 0.018, ring: true }).steps(0.52);
+    },
+    // ---- going past: the hard double snap of something faster than sound, and the air after it
+    past: (n, rate) => madeSound(0.22, 570 + n, rate).blast(0, { long: 16e-5, gain: 1.6 }).blast(other(n, 5e-4, 7e-4), { long: 18e-5, gain: -1.4 }).noise(0, { from: 2200, to: 14e3, fade: 28e-4, gain: 1.9 }).press(1.5).noise(4e-3, { from: 1100, to: 5200, fade: 0.032, gain: 0.28, rise: 4e-3 }).steps(0.7),
+    // ---- the case: three bounces and a roll on something hard, two dull ones on the ground
+    case: (n, rate) => {
+      const k = other(n, 1, 1.08);
+      const tones = [[3140 * k, 0.6, 0.05], [4730 * k, 0.5, 0.042], [6890 * k, 0.4, 0.03], [9210 * k, 0.25, 0.018]];
+      const made = madeSound(0.6, 580 + n, rate);
+      for (const [at, gain] of n ? [[0, 1], [0.128, 0.62], [0.212, 0.4], [0.262, 0.25], [0.292, 0.16]] : [[0, 1], [0.104, 0.55], [0.169, 0.42], [0.207, 0.22]]) made.ring(at, tones, gain).noise(at, { from: 3500, to: 12e3, fade: 2e-3, gain: gain * 0.7 });
+      return made.slide(0.3, 0.2, { from: 3e3, to: 8e3, gain: 0.05, grain: 34 }).steps(0.2);
+    },
+    "case-soft": (n, rate) => madeSound(0.2, 590 + n, rate).noise(0, { from: 500, to: 2600, fade: 7e-3, gain: 1 }).noise(other(n, 0.09, 0.11), { from: 600, to: 2200, fade: 6e-3, gain: 0.5 }).ring(0, [[3140, 0.12, 8e-3]]).steps(0.09),
+    // ---- the shot from far off: its thump, and the land's rumble after it
+    far: (n, rate) => madeSound(1.7, 600 + n, rate).drop(0, { from: 150, to: 66, slide: 0.045, fade: 0.08, gain: 0.8, rise: 4e-3 }).noise(0, { from: 80, to: other(n, 420, 380), fade: 0.1, gain: 4.5, rise: 4e-3 }).noise(0, { from: 300, to: 1500, fade: 0.05, gain: 2, rise: 3e-3 }).press(1.2).back([[0.13, 0.4, 620], [0.29, 0.3, 480], [0.52, 0.22, 380], [0.83, 0.13, 300]]).steps(0.6),
+    // ---- the place's answer where it says none of its own: far slopes and trees outside, near walls inside
+    open: (n, rate) => madeSound(2.6, 610 + n, rate).noise(0.02, { from: 160, to: 2300, fade: 0.11, gain: 1.3, rise: 0.03 }).noise(other(n, 0.17, 0.2), { from: 130, to: 1500, fade: 0.17, gain: 1, rise: 0.05 }).noise(other(n, 0.43, 0.39), { from: 110, to: 950, fade: 0.25, gain: 0.85, rise: 0.09 }).noise(other(n, 0.86, 0.92), { from: 90, to: 620, fade: 0.36, gain: 0.6, rise: 0.16 }).steps(0.34),
+    closed: (n, rate) => {
+      const made = madeSound(0.75, 620 + n, rate).noise(4e-3, { from: 220, to: 3600, fade: 0.012, gain: 1.6 }).noise(4e-3, { from: 90, to: 260, fade: 0.03, gain: 1.6 });
+      return made.back([[0.011, 0.7, 4200], [0.017, -0.62, 3600], [0.026, 0.55, 3100], [0.037, 0.46, 2700]]).back([[0.041, 0.6, 2400], [0.067, -0.5, 2e3], [0.103, 0.42, 1700], [0.149, -0.33, 1400]]).back([[0.19, 0.4, 1200], [0.27, 0.26, 1e3]]).steps(0.36);
+    },
+    // ---- the two on the front rail: a rubber switch, and a small firm button
+    switch: (n, rate) => madeSound(0.1, 630 + n, rate).clack(2e-3, { pitch: 1450, gain: 0.7, fade: 6e-3, dull: 1.4 }).clack(0.021, { pitch: 2050, gain: 0.45, fade: 5e-3 }).steps(0.2),
+    laser: (n, rate) => madeSound(0.06, 640 + n, rate).clack(1e-3, { pitch: 2700, gain: 0.6, fade: 4e-3 }).clack(0.012, { pitch: 3500, gain: 0.3, fade: 3e-3 }).steps(0.14)
+  };
+  var BULLET_SOUNDS = Object.keys(MAKE);
+  var BULLET_MAKING = { ms: 1.5, rest: 8 };
+  var FIRST = ["switch", "laser", "closed", "case", "concrete", "open"];
+  function createBulletSounds(context) {
+    const kept3 = /* @__PURE__ */ new Map();
+    const last = /* @__PURE__ */ new Map();
+    let going = false;
+    return {
+      get(name2) {
+        const other2 = last.has(name2) ? 1 - last.get(name2) : 0;
+        const take = kept3.has(`${name2}-${other2}`) ? other2 : 1 - other2;
+        const got = kept3.get(`${name2}-${take}`) ?? null;
+        if (got) last.set(name2, take);
+        return got;
+      },
+      ready() {
+        if (going) return;
+        going = true;
+        const names = [...FIRST, ...BULLET_SOUNDS.filter((name2) => !FIRST.includes(name2))];
+        const waiting3 = [0, 1].flatMap((take) => names.map((name2) => [name2, take]));
+        let making = null;
+        const work = () => {
+          const until = performance.now() + BULLET_MAKING.ms;
+          do {
+            making ?? (making = MAKE[waiting3[0][0]](waiting3[0][1], context.sampleRate));
+            const step = making.next();
+            if (!step.done) continue;
+            const buffer = context.createBuffer(1, step.value.length, context.sampleRate);
+            buffer.copyToChannel(step.value, 0);
+            kept3.set(waiting3.shift().join("-"), { buffer, gain: 1 });
+            making = null;
+          } while (waiting3.length && performance.now() < until);
+          if (waiting3.length) setTimeout(work, BULLET_MAKING.rest);
+        };
+        setTimeout(work, BULLET_MAKING.rest);
+      }
+    };
+  }
+
+  // packages/sdk/src/bullet-heard.ts
+  var SOUND_SPEED = 343;
+  var PASSING = { near: 5, from: 8 };
+  var SHOT_CARRIES = { shot: 700, strikes: 70, case: 9 };
+  var smooth = (x, from, to) => {
+    const k = Math.min(1, Math.max(0, (x - from) / (to - from)));
+    return k * k * (3 - 2 * k);
+  };
+  function shotFrom(metres) {
+    const d = Math.max(0, metres);
+    return {
+      near: 1 / (1 + (d / 22) ** 1.4) * (1 - smooth(d, 90, 220)),
+      far: smooth(d, 18, 70) * (0.5 / (1 + d / 150)) * (1 - smooth(d, 450, SHOT_CARRIES.shot)),
+      cutoff: Math.round(18e3 * Math.exp(-d / 48) + 700),
+      after: d / SOUND_SPEED
+    };
+  }
+  function createBulletHeard(sounds2, random = Math.random) {
+    const set = createBulletSounds(sounds2.context);
+    const said3 = [];
+    const play2 = (name2, from, how) => {
+      const sound = set.get(name2);
+      if (!sound) return;
+      said3.push(name2);
+      if (said3.length > 24) said3.shift();
+      sounds2.playForeign(sound, from ?? void 0, { rate: anyRate(), ...how });
+    };
+    const anyRate = () => 1 + (random() * 2 - 1) * 0.03;
+    return {
+      said: said3,
+      ready: () => set.ready(),
+      shot(sound, from, place) {
+        const d = from?.distance ?? 0;
+        if (d > SHOT_CARRIES.shot) return;
+        const { near: near2, far, cutoff, after: after2 } = shotFrom(d);
+        if (near2 > 0.02) {
+          said3.push("shot");
+          sounds2.playForeign(sound, from ?? void 0, { rate: anyRate(), after: after2, crowd: true, ...from ? { gain: near2, cutoff } : {} });
+        }
+        if (far > 0.02) play2("far", from, { gain: far, cutoff: Math.max(500, 2600 - d * 4), after: after2, crowd: true });
+        if (place && d < 160) play2(place, from, { gain: from ? 1 / (1 + d / 60) : 1, cutoff: Math.max(700, 9e3 - d * 60), after: after2, crowd: true });
+      },
+      falls(on4, from) {
+        const d = from?.distance ?? 1.6;
+        if (on4 === "water" || d > SHOT_CARRIES.case) return;
+        play2(on4 === "ground" ? "case-soft" : "case", from, { gain: 1 / (1 + (d / 3) ** 2), cutoff: on4 === "wood" ? 4200 : 14e3, after: 0.5 + random() * 0.2 });
+      },
+      strikes(on4, from) {
+        const d = from.distance;
+        if (d > SHOT_CARRIES.strikes) return;
+        play2(on4, from, { gain: 1 / (1 + (d / 9) ** 1.5) * (1 - smooth(d, 40, SHOT_CARRIES.strikes)), cutoff: Math.round(14e3 * Math.exp(-d / 30) + 900), after: d / SOUND_SPEED, crowd: true });
+      },
+      passes(from) {
+        play2("past", from, { gain: 1 / (1 + (from.distance / 3) ** 2) + 0.12, cutoff: 16e3, after: from.distance / SOUND_SPEED, crowd: true });
+      },
+      clicks: (what) => play2(what, null, {})
+    };
+  }
+
   // packages/sdk/src/hold.ts
   var SCRIPT_KEPT = "nswp:item-scripts";
   function scriptAllowed(sha2562) {
@@ -67123,6 +68470,8 @@ void main() {
   // packages/sdk/src/play.ts
   var HEAD_BALL = { radius: 0.14, back: 0.06, up: 0.04 };
   var HIT_MARGIN = { metres: 1, seconds: 0.5 };
+  var LEAD = { far: 8, seconds: 0.25, most: 0.6 };
+  var BULLET_KICK = { climbs: 0.0105, seconds: 0.15 };
   function drawn(width, height, paint2) {
     if (typeof document === "undefined") {
       const blank = new Sprite(new SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }));
@@ -67215,6 +68564,7 @@ void main() {
     const heardShots = /* @__PURE__ */ new Map();
     const rates = /* @__PURE__ */ new Map();
     const bars = /* @__PURE__ */ new Map();
+    const countsOf = /* @__PURE__ */ new Map();
     const blinking = /* @__PURE__ */ new Set();
     const mixers = /* @__PURE__ */ new Map();
     const soundsOf = /* @__PURE__ */ new Map();
@@ -67322,8 +68672,45 @@ void main() {
       lastTake.set(`${item2.id}:${name2}`, chosen);
       return chosen;
     };
-    const hear = (item2, said3, at) => {
+    const heardAt = (at) => {
+      const to = at.clone().sub(o.camera.getWorldPosition(new Vector3()));
+      const distance = to.length();
+      const right = new Vector3(1, 0, 0).applyQuaternion(o.camera.getWorldQuaternion(new Quaternion()));
+      return { distance, pan: distance < 0.01 ? 0 : MathUtils.clamp(to.normalize().dot(right), -1, 1) * Math.min(1, distance / 1.5) };
+    };
+    let bulletHeard = null;
+    const bulletEars = () => o.sounds?.context ? bulletHeard ?? (bulletHeard = createBulletHeard(o.sounds)) : null;
+    const readyBullets = (holds2) => {
+      if (holds2?.sends.some((s) => s.bullet)) bulletEars()?.ready();
+    };
+    const over = (at, up, far) => {
+      if (o.deferred) return void 0;
+      ray.set(at, new Vector3(0, up, 0));
+      ray.far = far;
+      return firstShape(worldShapes(), ray);
+    };
+    const looksFor = /* @__PURE__ */ new Map();
+    const mayLook = (who2) => {
+      let rate = looksFor.get(who2);
+      if (!rate) looksFor.set(who2, rate = createRate(PLAY_LIMITS.perSecond, PLAY_LIMITS.perSecond));
+      return rate.take(clock * 1e3);
+    };
+    const shotHeard = (item2, name2, at, who2 = "") => {
+      const ears = bulletEars();
+      if (!ears) return;
+      const from = at ? heardAt(at) : null;
+      if (from && from.distance > SHOT_CARRIES.shot) return;
+      const where = at?.clone() ?? o.camera.getWorldPosition(new Vector3());
+      const looks = !who2 || mayLook(who2);
+      const place = !looks || o.sounds?.room?.reverb ? null : over(where, 1, 14) ? "closed" : "open";
+      void soundOf(item2, take(item2, name2)).then((sound) => sound && ears.shot(sound, from, place));
+      if (!looks || from && from.distance > SHOT_CARRIES.case) return;
+      const floor = over(where, -1, 4);
+      if (floor) ears.falls(madeOf(floor), from);
+    };
+    const hear = (item2, said3, at, who2 = "") => {
       if (!said3 || !o.sounds || !active()) return;
+      if (o.sounds.context && item2.plays.use && said3.replace(/-[2-4]$/, "") === item2.plays.use && item2.sends.some((s) => s.bullet)) return shotHeard(item2, item2.plays.use, at, who2);
       const name2 = take(item2, said3);
       void soundOf(item2, name2).then((sound) => {
         if (!sound || !o.sounds) return;
@@ -67362,12 +68749,15 @@ void main() {
     };
     let solids = [];
     let solidsAt = -1e9;
+    let solidsReady = 0;
+    let solidsMade = false;
+    let readied = false;
     const worldShapes = () => {
       if (clock - solidsAt < 1.5) return solids;
       solidsAt = clock;
       const found2 = [];
       const walk2 = (node) => {
-        if (node === o.rig || node === o.camera || node.userData.nswpNoHit || !node.visible) return;
+        if (node === o.rig || node === o.camera || node.userData.nswpNoHit || !node.visible && !node.userData.nswpComesAndGoes) return;
         const mesh = node;
         if (mesh.isMesh && mesh.geometry) {
           const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
@@ -67378,16 +68768,18 @@ void main() {
       };
       walk2(o.scene);
       solids = found2;
+      solidsReady = 0;
       return solids;
     };
     const floorUnder = (at) => {
       ray.set(w.set(at.x, at.y + 0.05, at.z), new Vector3(0, -1, 0));
       ray.far = 60;
-      const hit = ray.intersectObjects(worldShapes(), false)[0];
+      const hit = firstShape(worldShapes(), ray);
       return hit ? hit.point.y : o.rig.getWorldPosition(new Vector3()).y;
     };
     const drop = (thing) => {
       if (thing.state === "falling" || thing.state === "lying") return;
+      if (thing.shot.slows) return gone(thing);
       o.scene.attach(thing.object);
       thing.state = "falling";
       thing.fall = 0;
@@ -67410,6 +68802,8 @@ void main() {
       return mesh;
     };
     const dropTrail = (thing) => {
+      thing.streak?.dispose();
+      thing.streak = null;
       if (!thing.trail) return;
       thing.trail.removeFromParent();
       thing.trail.geometry.dispose();
@@ -67417,7 +68811,42 @@ void main() {
       thing.trail = null;
     };
     const eye = new Vector3();
+    const asideOf = (thing) => {
+      const { lead, shot } = thing;
+      if (!lead || lead.lengthSq() < 1e-8) return void 0;
+      const from = new Vector3().fromArray(shot.from);
+      const most = Math.min(LEAD.far, Math.hypot(...shot.velocity) * LEAD.seconds);
+      const over2 = thing.landedAt === null ? most : Math.min(most, from.distanceTo(w.fromArray(shotAt(shot, thing.landedAt))));
+      return (at) => void at.addScaledVector(lead, Math.max(0, 1 - at.distanceTo(from) / (over2 || 1)));
+    };
+    const showSent = () => {
+      for (const thing of things) {
+        if (!thing.muzzle) continue;
+        if (!thing.lead) {
+          const now = thing.item === item ? muzzleNow() : null;
+          thing.lead = (now ?? thing.muzzle).clone().sub(thing.muzzle);
+          if (thing.lead.length() > LEAD.most) thing.lead.set(0, 0, 0);
+        }
+        const aside = asideOf(thing);
+        if (!aside) {
+          thing.muzzle = null;
+          continue;
+        }
+        drawTrail(thing);
+        if (thing.state !== "flying") continue;
+        aside(thing.object.position.fromArray(shotAt(thing.shot, thing.t)));
+        thing.object.updateMatrixWorld();
+      }
+    };
     const drawTrail = (thing) => {
+      if (thing.streak) {
+        const head2 = thing.landedAt ?? thing.t;
+        const tail2 = Math.max(0, thing.t - BULLET_STREAK.seconds);
+        thing.streak.mesh.visible = tail2 < head2 - 1e-5;
+        if (thing.streak.mesh.visible) thing.streak.draw(thing.shot, head2, tail2, o.camera, isPresenting(), o.scene.fog, asideOf(thing));
+        else if (thing.landedAt !== null) dropTrail(thing);
+        return;
+      }
       const mesh = thing.trail;
       if (!mesh) return;
       const head = thing.landedAt ?? thing.t;
@@ -67432,11 +68861,14 @@ void main() {
       const p = new Vector3();
       const q2 = new Vector3();
       const side = new Vector3();
+      const aside = asideOf(thing);
       for (let i = 0; i <= TRAIL_STEPS; i++) {
         const f = i / TRAIL_STEPS;
         const t = head - (head - tail) * f;
         p.fromArray(shotAt(thing.shot, t));
         q2.fromArray(shotAt(thing.shot, Math.max(0, t - 0.01)));
+        aside?.(p);
+        aside?.(q2);
         side.copy(p).sub(q2).cross(w.copy(eye).sub(p)).normalize().multiplyScalar(TRAIL_WIDTH / 2 * (1 - f * 0.85));
         position.setXYZ(i * 2, p.x + side.x, p.y + side.y, p.z + side.z);
         position.setXYZ(i * 2 + 1, p.x - side.x, p.y - side.y, p.z - side.z);
@@ -67458,13 +68890,14 @@ void main() {
         for (const [key, g] of goneThings) if (goneThings.size > 64 || clock - g.at > 10) goneThings.delete(key);
       }
     };
-    const launch = async (by, item2, shot) => {
-      const send = item2.sends.find((s) => s.name === shot.name);
+    const launch = async (by, item2, asSaid, muzzle = null) => {
+      const send = item2.sends.find((s) => s.name === asSaid.name);
       if (!send || !active()) return;
+      const shot = flownAs(asSaid, send.bullet);
       const born = clock;
       pending.add(`${by}:${shot.id}`);
       const tints = o.tintsOf?.(by === (o.me() ?? "") ? null : by) ?? {};
-      const inner = await o.items.sent(item2, shot.name, tints);
+      const inner = send.bullet ? new Group() : await o.items.sent(item2, shot.name, tints);
       if (!active()) return void pending.delete(`${by}:${shot.id}`);
       inner.position.y -= send.size[1] / 2;
       const object = new Group();
@@ -67479,17 +68912,19 @@ void main() {
       while (things.length >= ceiling) gone(things[0]);
       const trailSeconds = send.trail ?? 0;
       const trailColor = tints[send.name] ?? item2.tints.find((t) => t.slot === send.name)?.color ?? "#ffffff";
-      const thing = { by, shot, send, item: item2, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 ? makeTrail(trailColor) : null, trailSeconds, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false };
+      const thing = { by, shot, send, item: item2, object, t: 0, state: "flying", on: "", agreeBy: null, agreed: false, until: 0, fall: 0, floor: 0, trail: trailSeconds > 0 && !send.bullet ? makeTrail(trailColor) : null, trailSeconds, streak: null, muzzle: o.deferred ? null : muzzle, lead: null, passed: false, landedAt: null, tints, steps: [], stepNo: 0, late: null, ref: "", flooredAt: false, refused: /* @__PURE__ */ new Map() };
+      if (send.bullet && (o.tracers === "every" || o.tracers !== "none" && shot.id % 4 === 0)) o.scene.add((thing.streak = createBulletStreak(tints[send.name])).mesh);
       things.push(thing);
       pending.delete(`${by}:${shot.id}`);
       const late = Math.min(PLAY_LIMITS.life, clock - born);
       while (thing.state === "flying" && things.includes(thing) && thing.t < late) fly(thing, Math.min(0.03, late - thing.t + 1e-6));
     };
+    const goingAt = ({ shot, t }) => shot.slows ? new Vector3().fromArray(shotAt(shot, t + 1e-3)).sub(w.fromArray(shotAt(shot, t))).multiplyScalar(1e3) : new Vector3(shot.velocity[0], shot.velocity[1] - GRAVITY * t, shot.velocity[2]);
     const stick = (thing, at, onto, on4) => {
       thing.object.position.copy(at);
-      const going = new Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+      const going = goingAt(thing);
       if (going.lengthSq() > 1e-6) thing.object.lookAt(w.copy(at).add(going));
-      if (onto) onto.attach(thing.object);
+      if (onto && !thing.shot.slows) onto.attach(thing.object);
       thing.state = "stuck";
       thing.on = on4;
       thing.until = thing.t + thing.shot.stick;
@@ -67512,7 +68947,9 @@ void main() {
     const headMiddle = (eyes, turn2) => eyes.clone().add(new Vector3(0, HEAD_BALL.up, HEAD_BALL.back).applyQuaternion(turn2 ?? new Quaternion()));
     const partOf = (thing, middle) => {
       const at = thing.landedAt ?? thing.t;
-      for (let t = Math.max(0, at - 0.25); t <= at + 0.1; t += 1 / 240) {
+      const speed = thing.shot.slows ? Math.max(1, goingAt(thing).length()) : 0;
+      const [before, after2, every] = speed ? [2 / speed, 2 / speed, 0.05 / speed] : [0.25, 0.1, 1 / 240];
+      for (let t = Math.max(0, at - before); t <= at + after2; t += every) {
         if (v2.fromArray(shotAt(thing.shot, t)).distanceTo(middle) <= HEAD_BALL.radius) return "head";
       }
       return "body";
@@ -67523,13 +68960,15 @@ void main() {
       const hi = Math.max(lo, shape.feet.y + shape.height - PERSON_SHAPE.radius);
       const most = PERSON_SHAPE.radius + HIT_MARGIN.metres;
       const end = Math.min(PLAY_LIMITS.life, thing.t + HIT_MARGIN.seconds);
-      for (let t = 0; t <= end; t += 1 / 60) {
+      const every = thing.shot.slows ? 0.5 / hypot3(...thing.shot.velocity) : 1 / 60;
+      for (let t = 0; t <= end; t += every) {
         const [x, y, z] = shotAt(thing.shot, t);
         const dy = y < lo ? lo - y : y > hi ? y - hi : 0;
         if (hypot3(x - shape.feet.x, dy, z - shape.feet.z) <= most) return true;
       }
       return false;
     };
+    const REFUSED_MOST = 3;
     const reached = (thing, at) => {
       const me = self2();
       taken++;
@@ -67548,6 +68987,23 @@ void main() {
         sayState();
       }
       gone(thing);
+    };
+    let strikes = null;
+    const firstOn = (a, b, likely, whose = "", ready2 = false) => {
+      const way = b.clone().sub(a);
+      const length = way.length();
+      if (length < 1e-6) return null;
+      ray.set(a, way.clone().divideScalar(length));
+      ray.far = length;
+      const hit = o.deferred ? void 0 : firstShape(ready2 ? solids : worldShapes(), ray, likely, ready2);
+      let f = hit ? hit.distance / length : 1.0001;
+      let onWorld = !!hit;
+      const shapes = [...o.people().filter((p) => p.pubkey !== whose).map(shapeOf2), ...bodies.size ? bodyShapes().filter((s) => s.id !== whose) : []];
+      for (const shape of shapes) {
+        const t = meetsPerson(a.toArray(), b.toArray(), shape.feet.toArray(), shape.height, PERSON_SHAPE.radius);
+        if (t !== null && t < f) [f, onWorld] = [t, false];
+      }
+      return f > 1 ? null : { f, at: a.clone().addScaledVector(way, f), hit: onWorld ? hit : null };
     };
     const fly = (thing, dt) => {
       const a = new Vector3().fromArray(shotAt(thing.shot, thing.t));
@@ -67569,12 +69025,15 @@ void main() {
       if (!o.deferred && length > 1e-6) {
         ray.set(a, step.clone().divideScalar(length));
         ray.far = length;
-        const hit = ray.intersectObjects(worldShapes(), false)[0];
+        const hit = firstShape(worldShapes(), ray);
         if (hit) {
           first = hit.distance / length;
           done = () => {
             stick(thing, hit.point, hit.object, "world");
-            hear(thing.item, thing.send.lands, hit.point);
+            if (thing.shot.slows) {
+              const on4 = (strikes ?? (strikes = createStrikes(o.scene))).hit(hit, step);
+              bulletEars()?.strikes(on4, heardAt(hit.point));
+            } else hear(thing.item, thing.send.lands, hit.point);
             o.onStruck?.({ object: hit.object, point: hit.point.clone(), by: thing.by, name: thing.shot.name });
             toldLanded({ by: thing.by, item: thing.item.id, name: thing.shot.name, id: thing.shot.id, at: hit.point.toArray(), on: "world", object: hit.object, part: null, how: "flown" });
           };
@@ -67624,16 +69083,26 @@ void main() {
           };
         }
       }
+      if (thing.shot.slows && !thing.passed && thing.by !== me && o.sounds && !muted(thing.by)) {
+        const ears = o.camera.getWorldPosition(new Vector3());
+        const f = MathUtils.clamp(ears.clone().sub(a).dot(step) / (length * length || 1), 0, Math.min(1, first));
+        const near2 = a.clone().addScaledVector(step, f);
+        if (f > 0 && f < 1 && near2.distanceTo(ears) < PASSING.near && length / dt > SOUND_SPEED && ears.distanceTo(w.fromArray(thing.shot.from)) > PASSING.from) {
+          thing.passed = true;
+          bulletEars()?.passes(heardAt(near2));
+        }
+      }
       const before = thing.t;
       thing.t += dt;
       if (done) {
         thing.landedAt = before + dt * Math.min(1, first);
+        if (thing.shot.slows) thing.t = thing.landedAt;
         return done();
       }
       thing.object.position.copy(b);
-      const going = new Vector3(thing.shot.velocity[0], thing.shot.velocity[1] - GRAVITY * thing.t, thing.shot.velocity[2]);
+      const going = goingAt(thing);
       thing.object.lookAt(w.copy(b).add(going));
-      if (thing.t > PLAY_LIMITS.life) gone(thing);
+      if (thing.shot.slows ? thing.t > BULLET_LIMITS.life || b.distanceTo(w.fromArray(thing.shot.from)) > BULLET_LIMITS.way : thing.t > PLAY_LIMITS.life) gone(thing);
     };
     let item = null;
     let model2 = null;
@@ -67703,6 +69172,219 @@ void main() {
       if (muzzle) from = muzzle;
       return { from, dir: wayTo(from, to, lift, spread) };
     };
+    const outOfBarrel = (muzzle, drawn2, thing, whose = "", eyes) => {
+      const inHand = drawn2.worldToLocal(muzzle.clone());
+      const butt = drawn2.localToWorld(new Vector3(inHand.x, inHand.y, thing.size[2] / 2));
+      const before = eyes && firstOn(eyes, butt);
+      if (eyes && before) return before.at.addScaledVector(butt.sub(eyes).normalize(), -0.02);
+      const way = muzzle.clone().sub(butt);
+      let f = firstOn(butt, muzzle, null, whose)?.f ?? null;
+      if (whose && o.me() && !muted(whose)) {
+        const mine = self2();
+        const t = meetsPerson(butt.toArray(), muzzle.toArray(), mine.feet.toArray(), mine.height, PERSON_SHAPE.radius);
+        if (t !== null && (f === null || t < f)) f = t;
+      }
+      return f === null ? muzzle : butt.addScaledVector(way, f).addScaledVector(way.normalize(), -0.02);
+    };
+    const bulletAim = (bullet) => {
+      const tapped = pointed && wall() < pointed.until ? pointed.to : null;
+      const hand = o.aim?.();
+      const q2 = o.camera.getWorldQuaternion(new Quaternion());
+      const eyeNow = o.camera.getWorldPosition(new Vector3());
+      const muzzle = muzzleNow();
+      let from = muzzle ?? hand?.from.clone() ?? eyeNow.clone().add(new Vector3(0.14, -0.12, -0.35).applyQuaternion(q2));
+      if (muzzle && model2 && item) from = outOfBarrel(muzzle, model2, item, "", hand ? void 0 : eyeNow);
+      const ahead = (turn2) => new Vector3(0, 0, -1).applyQuaternion(turn2);
+      if (hand || o.sighting?.()) {
+        const along = !hand ? ahead(q2) : muzzle && model2 ? ahead(model2.getWorldQuaternion(new Quaternion())) : hand.to.clone().sub(hand.from).normalize();
+        return { from, dir: wayTo(from, from.clone().add(along), bullet.lift, bullet.spread) };
+      }
+      const looks = tapped ? tapped.clone().sub(eyeNow).normalize() : ahead(q2);
+      const to = tapped ?? firstOn(eyeNow, eyeNow.clone().addScaledVector(looks, 300))?.at ?? eyeNow.clone().addScaledVector(looks, 300);
+      if (to.clone().sub(from).dot(looks) < 0.25) to.copy(from).add(looks);
+      const far = Math.min(50, Math.max(0.1, from.distanceTo(to)));
+      return { from, dir: wayTo(from, to, liftFor(bullet, far), bullet.spread) };
+    };
+    const lasersSeen = /* @__PURE__ */ new Map();
+    const lasersSpare = [];
+    const hideLaser = (one) => {
+      one.search = null;
+      if (!one.seen) return;
+      one.seen.hide();
+      lasersSpare.push(one.seen);
+      one.seen = null;
+    };
+    const bulletOf = (thing) => thing?.sends.find((s) => s.bullet)?.bullet ?? null;
+    const LEVEL = new Vector3(0, 0, -1);
+    const laserLine = (one, thing) => {
+      const seen2 = lasersSeen.get(one.who);
+      if (seen2?.turn) {
+        const turn2 = new Quaternion().slerp(one.turned, seen2.turn);
+        return new Ray(one.at.clone(), seen2.level.clone().lerp(LEVEL, seen2.turn).applyQuaternion(turn2).applyQuaternion(one.model.getWorldQuaternion(new Quaternion())).normalize());
+      }
+      if (one.own && !isPresenting() && !o.sighting?.())
+        return new Ray(o.camera.getWorldPosition(new Vector3()), new Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new Quaternion())));
+      const bullet = bulletOf(thing);
+      const from = bullet && muzzleOn(thing, one.model) || one.at.clone();
+      const ahead = one.own && !isPresenting() ? new Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new Quaternion())) : one.way.clone();
+      return new Ray(from, bullet ? wayTo(from, from.clone().add(ahead), bullet.lift, 0) : ahead);
+    };
+    const turnLaser = (x, one) => {
+      const was = one.turn;
+      const now = laserTurn(LEVEL.angleTo(LEVEL.clone().applyQuaternion(x.turned)));
+      if (now && !was) {
+        one.level.copy(LEVEL);
+        if (one.seen) one.level.copy(one.to).sub(x.at).applyQuaternion(x.model.getWorldQuaternion(new Quaternion()).invert()).normalize();
+      }
+      one.turn = now;
+      if (!now === !was) return;
+      Object.assign(one, { search: null, began: -1e9, far: one.seen ? one.to.distanceTo(laserLine(x, lampThing(x)).origin) : 0, off: new Vector3() });
+    };
+    function* firstAlong(way, likely, whose) {
+      for (let i = 1; i < way.length; i++) {
+        yield;
+        const met2 = firstOn(way[i - 1], way[i], likely, whose, true);
+        if (met2) return met2;
+      }
+      return null;
+    }
+    const laserPieces = (far) => [...LASER.pieces.filter((x) => x < far), far];
+    const straightOn = (from, way, far) => [0, ...laserPieces(far)].map((x) => from.clone().addScaledVector(way, x));
+    function* laserSearch(one, thing, likely, nothing) {
+      const turned = !!lasersSeen.get(one.who)?.turn;
+      const bullet = turned ? null : bulletOf(thing);
+      const line3 = laserLine(one, thing);
+      const flatOwn = one.own && !isPresenting();
+      const byRing = flatOwn && !turned && !o.sighting?.();
+      const far = one.own ? LASER.far : LASER.others;
+      let way = straightOn(line3.origin, line3.direction, far);
+      let under = null;
+      if (bullet) {
+        let from = line3.origin;
+        let dir = line3.direction;
+        if (byRing) {
+          from = muzzleOn(thing, one.model) ?? one.at.clone();
+          under = yield* firstAlong(way, likely, one.who);
+          if (!under) nothing();
+          const to = under?.at.clone() ?? way.at(-1);
+          if (to.clone().sub(from).dot(line3.direction) < 0.25) to.copy(from).add(line3.direction);
+          dir = wayTo(from, to, liftFor(bullet, Math.min(50, Math.max(0.1, from.distanceTo(to)))), 0);
+          likely = under?.hit?.object ?? likely;
+        }
+        const shot = { id: 0, name: "", from: from.toArray(), velocity: dir.clone().multiplyScalar(bullet.speed).toArray(), stick: 0, slows: bullet.slows };
+        way = [from];
+        for (const piece of laserPieces(far)) {
+          const takes = Math.min(BULLET_LIMITS.life, bulletTakes(bullet.speed, bullet.slows, piece));
+          way.push(new Vector3().fromArray(shotAt(shot, takes)));
+          if (takes >= BULLET_LIMITS.life) break;
+        }
+      }
+      const met2 = yield* firstAlong(way, likely, one.who);
+      const end = way.at(-1);
+      if (!met2) return { line: line3, to: one.own ? end : end.clone().addScaledVector(line3.direction, LASER.far - far), hit: null, lands: false, clear: false };
+      let clear = false;
+      if (flatOwn) {
+        const eye2 = o.camera.getWorldPosition(new Vector3());
+        const off = met2.at.clone().sub(eye2);
+        const long = off.length();
+        clear = byRing && !bullet || under && under.at.distanceTo(met2.at) < 0.02 || !(yield* firstAlong(straightOn(eye2, off.divideScalar(long || 1), Math.max(0, long - 0.02)), met2.hit?.object ?? null, one.who));
+      }
+      return { line: line3, to: met2.at, hit: met2.hit, lands: true, clear };
+    }
+    const lasersEach = [];
+    const lasersTook = [];
+    const LOOKS_KEPT = 31;
+    const lookUsual = () => [...lasersTook].sort((a, b) => a - b)[lasersTook.length >> 1] ?? 0;
+    let pictureEvery = 16;
+    let pictureAt = 0;
+    let picture2 = 0;
+    const laserAlong = (line3, flat, far) => {
+      const at = flat ? line3.intersectPlane(flat, new Vector3()) : null;
+      return at && Math.abs(at.distanceTo(line3.origin) - far) < 0.5 + far * 0.3 ? at : line3.at(far, new Vector3());
+    };
+    const lampThing = (x) => x.own ? item : bodies.get(x.who)?.item ?? o.items.known(o.people().find((p) => p.pubkey === x.who)?.holding ?? "");
+    let lasersNear = [];
+    const showLasers = () => {
+      for (const x of lasersNear) {
+        const one = lasersSeen.get(x.who);
+        if (!one) continue;
+        turnLaser(x, one);
+        if (!one.seen) continue;
+        one.seen.draw(x.at, one.to.copy(laserAlong(laserLine(x, lampThing(x)), one.flat, one.far)).add(one.off), one.lands, o.camera, isPresenting(), o.scene);
+        const ahead = one.to.clone().sub(x.at);
+        if (ahead.dot(LEVEL.clone().applyQuaternion(x.turned).applyQuaternion(x.model.getWorldQuaternion(new Quaternion()))) < ahead.length() * LASER.aside) one.seen.beam.visible = false;
+      }
+    };
+    let playGone = false;
+    if (!o.deferred)
+      onSceneFrame(o.scene, (renderer, _scene, camera) => {
+        if (playGone || !(lasersNear.length || things.length)) return;
+        if (renderer.xr.isPresenting ? camera !== renderer.xr.getCamera() : renderer.getRenderTarget()) return;
+        showSent();
+        if (!lasersNear.length) return;
+        o.lamps.update();
+        showLasers();
+      });
+    const drawLasers = (rests) => {
+      lasersNear = [];
+      if (!o.lamps || o.deferred || !o.lamps.lasers.length && !lasersSeen.size) return;
+      const nowMs = performance.now();
+      pictureEvery += (Math.min(100, Math.max(1, nowMs - pictureAt)) - pictureEvery) * 0.1;
+      pictureAt = nowMs;
+      picture2++;
+      const on4 = o.lamps.lasers.filter((x) => x.on && (x.own || !muted(x.who)));
+      const eyeNow = o.camera.getWorldPosition(new Vector3());
+      const near2 = on4.length <= LASER.most ? on4 : [...on4].sort((a, b) => Number(b.own) - Number(a.own) || a.at.distanceTo(eyeNow) - b.at.distanceTo(eyeNow)).slice(0, LASER.most);
+      const lamps = new Map(o.lamps.lasers.map((x) => [x.who, x]));
+      for (const [who2, one] of lasersSeen) {
+        const lamp = lamps.get(who2);
+        if (!lamp || lamp !== one.lamp || !near2.includes(lamp)) hideLaser(one);
+        if (lamp) one.lamp = lamp;
+        else lasersSeen.delete(who2);
+      }
+      for (const x of near2) if (!lasersSeen.has(x.who)) lasersSeen.set(x.who, { lamp: x, seen: null, far: 0, lands: false, search: null, took: 0, began: -1e9, every: LASER.looks, asked: 0, flat: null, on: null, off: new Vector3(), clear: false, to: new Vector3(), turn: 0, level: new Vector3(0, 0, -1) });
+      let next = null;
+      for (const x of rests ? [] : near2) {
+        const one = lasersSeen.get(x.who);
+        if ((one.search || picture2 - one.began >= one.every) && (!next || one.asked < next.asked)) next = one;
+      }
+      if (next) {
+        const from = performance.now();
+        next.asked = picture2;
+        if (!next.search) {
+          const own4 = next;
+          next.search = laserSearch(next.lamp, lampThing(next.lamp), next.on, () => Object.assign(own4, { lands: false, flat: null, far: LASER.far, off: new Vector3() }));
+          Object.assign(next, { began: picture2, took: 0 });
+          next.search.next();
+        }
+        const { done, value: met2 } = next.search.next();
+        const took = performance.now() - from;
+        next.took += took;
+        lasersTook.push(took);
+        if (lasersTook.length > LOOKS_KEPT) lasersTook.shift();
+        if (done) {
+          const { line: line3, to, hit, lands, clear } = met2;
+          const normal = hit?.face ? hit.face.normal.clone().transformDirection(hit.turned ?? hit.object.matrixWorld) : null;
+          const flat = normal && new Plane().setFromNormalAndCoplanarPoint(normal, to);
+          const far = to.distanceTo(line3.origin);
+          Object.assign(next, { search: null, far, flat, lands, clear, every: laserWait(next.took, pictureEvery), on: hit?.object ?? null, off: to.clone().sub(laserAlong(line3, flat, far)) });
+          next.seen ?? (next.seen = lasersSpare.pop() ?? createLaserSeen(o.scene));
+        }
+      }
+      lasersNear = near2;
+      showLasers();
+    };
+    const liftFor = (bullet, far) => {
+      const t = bulletTakes(bullet.speed, bullet.slows, far);
+      return t < BULLET_LIMITS.life ? bulletAt(bullet.speed, bullet.slows, t).fall / far : bullet.lift;
+    };
+    const numberFor = (send, load3, count3) => {
+      if (send.bullet && load3) {
+        const glows = load3.left <= 3 || (count3 - load3.left) % 4 === 3;
+        while (nextId % 4 === 0 !== glows) nextId++;
+      }
+      return nextId++;
+    };
     const wayTo = (from, to, lift, spread) => {
       const dir = to.clone().sub(from).normalize();
       if (lift) dir.applyAxisAngle(new Vector3().crossVectors(dir, new Vector3(0, 1, 0)).normalize(), lift);
@@ -67710,10 +69392,10 @@ void main() {
         const across = new Vector3().crossVectors(dir, new Vector3(0, 1, 0));
         if (across.lengthSq() < 1e-6) across.set(1, 0, 0);
         across.normalize();
-        const over = new Vector3().crossVectors(across, dir).normalize();
+        const over2 = new Vector3().crossVectors(across, dir).normalize();
         const off = spread * Math.sqrt(Math.random());
         const round3 = Math.random() * Math.PI * 2;
-        dir.applyAxisAngle(over, off * Math.cos(round3)).applyAxisAngle(across, off * Math.sin(round3)).normalize();
+        dir.applyAxisAngle(over2, off * Math.cos(round3)).applyAxisAngle(across, off * Math.sin(round3)).normalize();
       }
       return dir;
     };
@@ -67764,13 +69446,16 @@ void main() {
         moment("empty");
         return;
       }
-      const { from, dir } = aim(sends2.lift ?? ask.lift, sends2.spread ?? ask.spread);
-      const shot = { id: nextId++, name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(sends2.speed ?? ask.speed).toArray(), stick: sends2.stick ?? ask.stick };
+      const bullet = sends2.bullet;
+      const { from, dir } = bullet ? bulletAim(bullet) : aim(sends2.lift ?? ask.lift, sends2.spread ?? ask.spread);
+      if (bullet) pointed = null;
+      const shot = { id: numberFor(sends2, heldLoad, r?.count ?? 0), name: ask.name, from: from.toArray(), velocity: dir.multiplyScalar(bullet?.speed ?? sends2.speed ?? ask.speed).toArray(), stick: sends2.stick ?? ask.stick, ...bullet ? { slows: bullet.slows } : {} };
       const said3 = buildShot(shot);
-      const read6 = said3 ? parseShot(said3) : null;
+      const read6 = said3 ? parseShot(said3, BULLET_LIMITS.speed) : null;
       if (!said3 || !read6) return;
       sent++;
-      void launch(o.me() ?? "", item, read6);
+      if (bullet) kickedAt = clock;
+      void launch(o.me() ?? "", item, read6, muzzleNow());
       if (o.me()) o.tell(said3);
       moment("use");
       countSent(o.me() ?? "");
@@ -67802,11 +69487,14 @@ void main() {
         if (didWord && o.me()) o.tell(didWord);
       }
     };
-    const countClip = (left) => {
+    let countSaidAt = -1e9;
+    const countClip = (left, always = false) => {
       const countClipName = item?.clips.rounds;
       if (!item || !countClipName) return;
       const clip = countClipName.replace("#", String(left));
       animate(item, model2, clip);
+      if (!always && clock - countSaidAt < 1) return;
+      countSaidAt = clock;
       const didWord = buildDid({ kind: "clip", name: clip });
       if (didWord && o.me()) o.tell(didWord);
     };
@@ -67822,7 +69510,7 @@ void main() {
         heldLoad.until = clock + (r.reload ?? 1);
         box?.tell("reloading");
         moment("reload");
-        countClip(r.count);
+        countClip(r.count, true);
         paintWords();
         return;
       }
@@ -67837,8 +69525,23 @@ void main() {
         heldLoad.taking = 0;
         box?.tell("reloaded");
         moment("reloaded");
+        if (heldLoad.left < r.count) countClip(heldLoad.left, true);
         paintWords();
       }
+    };
+    const countSeen = (person, holding2, name2) => {
+      const r = holding2.rounds.find((x) => x.of === name2);
+      if (!r || !holding2.clips.rounds) return;
+      const was = countsOf.get(person.pubkey);
+      const left = Math.max(0, (was?.item === holding2.id ? was.left : r.count) - 1);
+      countsOf.set(person.pubkey, { item: holding2.id, left });
+      animate(holding2, person.held, holding2.clips.rounds.replace("#", String(left)), person.pubkey);
+    };
+    const countSaid = (from, holding2, clip) => {
+      const [head, tail] = (holding2.clips.rounds ?? "").split("#");
+      if (tail === void 0 || !clip.startsWith(head) || !clip.endsWith(tail)) return;
+      const left = clip.slice(head.length, clip.length - tail.length);
+      if (/^\d{1,4}$/.test(left)) countsOf.set(from, { item: holding2.id, left: Number(left) });
     };
     const bodies = /* @__PURE__ */ new Map();
     const bodySupplies = /* @__PURE__ */ new Map();
@@ -67881,8 +69584,27 @@ void main() {
       const eye2 = body.eye ?? 1.5;
       return { id: body.id, body, feet: new Vector3(eyes.x, eyes.y - eye2, eyes.z), height: eye2 + 0.12 };
     }));
+    let kickedAt = -1e9;
+    const kick = () => {
+      const k = (clock - kickedAt) / BULLET_KICK.seconds;
+      if (k < 0 || k >= 1 || isPresenting() || o.deferred || !(o.theme?.().motion ?? true) || typeof queueMicrotask === "undefined") return;
+      const was = o.camera.rotation.x;
+      const kicked = was + BULLET_KICK.climbs * (k < 0.2 ? k / 0.2 : ((1 - k) / 0.8) ** 2);
+      o.camera.rotation.x = kicked;
+      queueMicrotask(() => {
+        const now = o.camera.rotation.x;
+        o.camera.rotation.x = now === kicked ? was : now - (kicked - was);
+      });
+    };
+    const ownDotSeen = () => {
+      const one = item && !isPresenting() ? lasersSeen.get("") : null;
+      if (!one?.seen || !one.lands || !one.clear) return false;
+      if (one.seen.dot.material.opacity < 0.2) return false;
+      const { x, y, z } = one.seen.dot.position.clone().project(o.camera);
+      return Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1;
+    };
     const refreshOwn = () => {
-      cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.();
+      cross.visible = !!item && !!box && !!item.does.use && active() && !isPresenting() && !o.sighting?.() && !ownDotSeen();
     };
     const isPresenting = () => !!o.presenting?.();
     return {
@@ -67913,11 +69635,12 @@ void main() {
           wordsSprite = drawn(256, 72, () => {
           });
           wordsSprite.scale.set(0.1, 0.028, 1);
-          wordsSprite.position.set(0, next.size[1] + 0.028, 0);
+          wordsSprite.position.set(...o.counterAt?.() ?? heldCounter({ tall: next.size[1] }));
           drawnFor.add(wordsSprite);
         }
         for (const s of next.sends) void o.items.sent(next, s.name);
         for (const name2 of Object.keys(next.sounds)) void soundOf(next, name2);
+        readyBullets(next);
         moment("held");
         if (next.rounds.length) paintWords();
         if (!next.script || !o.scripts || !scriptAllowed(next.script.sha256)) return;
@@ -68006,7 +69729,9 @@ void main() {
             return;
           }
           const fell = !here || thing.state === "falling" || thing.state === "lying";
-          if (!passedNear(thing, person)) {
+          const refused = thing.refused.get(from) ?? 0;
+          if (refused >= REFUSED_MOST || !passedNear(thing, person)) {
+            thing.refused.set(from, refused + 1);
             hitsSeen.dropped++;
             return;
           }
@@ -68030,7 +69755,7 @@ void main() {
         if (!person.holding) return;
         if (!itemAllowed({ items: o.rule(), ...o.itemLists?.() }, person.holding)) return;
         const did = parseDid(said3);
-        const shot = did ? null : parseShot(said3);
+        const shot = did ? null : parseShot(said3, BULLET_LIMITS.speed);
         if (!did && !shot) return;
         if (shot) {
           let rate = rates.get(from);
@@ -68048,9 +69773,9 @@ void main() {
         }
         const does = (holding2) => {
           if (!holding2) return;
-          if (did?.kind === "sound") hear(holding2, holding2.sounds[did.name] ? did.name : void 0, person.head);
-          else if (did) animate(holding2, person.held, did.name, from);
-          else if (shot) void launch(from, holding2, shot);
+          if (did?.kind === "sound") hear(holding2, holding2.sounds[did.name] ? did.name : void 0, person.head, from);
+          else if (did) countSaid(from, holding2, did.name), animate(holding2, person.held, did.name, from);
+          else if (shot) countSeen(person, holding2, shot.name), void launch(from, holding2, shot);
         };
         const known = o.items.known(person.holding);
         if (known) does(known);
@@ -68069,6 +69794,8 @@ void main() {
         bars.get(pubkey)?.sprite.removeFromParent();
         bars.delete(pubkey);
         rates.delete(pubkey);
+        countsOf.delete(pubkey);
+        looksFor.delete(pubkey);
         for (const key of heardShots.keys()) if (key.startsWith(`${pubkey}:`)) heardShots.delete(key);
       },
       update(frame2) {
@@ -68099,7 +69826,11 @@ void main() {
         }
         const on4 = active();
         const down = own3.downUntil > 0;
-        if (wordsSprite) wordsSprite.visible = !o.sighting?.();
+        if (wordsSprite) {
+          wordsSprite.visible = !o.sighting?.();
+          const at2 = o.counterAt?.();
+          if (at2) wordsSprite.position.set(...at2);
+        }
         const tall = Math.tan(MathUtils.degToRad(o.camera.fov / 2));
         const wide = tall * o.camera.aspect;
         ownBar.position.set(0, isPresenting() ? -0.3 : -tall * (o.camera.aspect < 1 ? 0.5 : 0.66), -1);
@@ -68139,14 +69870,14 @@ void main() {
         for (const thing of [...things]) {
           if (thing.state === "flying") {
             let left = Math.min(dt, 0.5);
-            const from = thing.t;
+            const from2 = thing.t;
             while (left > 1e-6 && thing.state === "flying" && things.includes(thing)) {
               const step = Math.min(0.03, left);
               fly(thing, step);
               left -= step;
             }
-            if (o.deferred && thing.state === "flying" && thing.t > from) {
-              thing.steps.push({ n: ++thing.stepNo, t0: from, t1: thing.t });
+            if (o.deferred && thing.state === "flying" && thing.t > from2) {
+              thing.steps.push({ n: ++thing.stepNo, t0: from2, t1: thing.t });
               if (thing.steps.length > 6) thing.steps.shift();
             }
             drawTrail(thing);
@@ -68174,6 +69905,26 @@ void main() {
             if (thing.until <= 0) gone(thing);
           }
         }
+        strikes?.update(dt);
+        const from = performance.now();
+        const lasersOn = !!o.lamps?.lasers.some((x) => x.on);
+        let busy = false;
+        if (!o.deferred && (lasersOn || item?.sends.length)) {
+          if (clock - solidsAt > (lasersOn && solidsReady >= solids.length ? 1.5 : 10)) worldShapes(), busy = true;
+          else if (solidsReady < solids.length) {
+            busy = !solidsMade || !readied;
+            if (busy) solidsReady = readyShapes(solids, solidsReady, solidsMade ? 0.3 : 1);
+          }
+          solidsMade || (solidsMade = solidsReady >= solids.length);
+        }
+        readied = busy;
+        kick();
+        if (clock - kickedAt < BULLET_KICK.seconds) o.lamps?.update();
+        drawLasers(busy || !solidsMade);
+        if (lasersSeen.size) {
+          lasersEach.push(performance.now() - from);
+          if (lasersEach.length > 240) lasersEach.shift();
+        } else lasersEach.length = 0;
       },
       snapshot() {
         const clips = clipsSaid;
@@ -68202,6 +69953,7 @@ void main() {
             };
           }),
           trails: things.flatMap((t) => {
+            if (t.streak?.mesh.visible) return [{ key: `${t.by}:${t.shot.id}`, color: "#ffb27a", width: t.streak.width, points: t.streak.points() }];
             const mesh = t.trail;
             if (!mesh || !mesh.visible) return [];
             const position = mesh.geometry.getAttribute("position");
@@ -68261,7 +70013,11 @@ void main() {
           landings: landings.map((l) => ({ ...l })),
           supply: Object.fromEntries([...supplies].map(([name2, c]) => [name2, { ...c }])),
           bodies: [...bodies.values()].map((e) => ({ id: e.body.id, item: e.item.id, left: e.load ? e.load.left : null, reloading: !!e.load?.until })),
-          hits: { ...hitsSeen }
+          hits: { ...hitsSeen },
+          strikes: strikes ? { ...strikes.info } : null,
+          lasers: [...lasersSeen].flatMap(([who2, { seen: seen2, lands }]) => seen2 ? [{ who: who2, lands, at: seen2.dot.position.toArray().map((x) => Math.round(x * 1e3) / 1e3), wide: seen2.dot.scale.x * 2 }] : []),
+          lasersTake: { usual: Math.round(lookUsual() * 100) / 100, most: Math.round(Math.max(0, ...lasersTook) * 100) / 100, each: Math.round(lasersEach.reduce((a, b) => a + b, 0) / (lasersEach.length || 1) * 100) / 100, longest: Math.round(Math.max(0, ...lasersEach) * 100) / 100 },
+          heard: bulletHeard ? [...bulletHeard.said] : []
         };
       },
       on(_event, fn) {
@@ -68283,16 +70039,25 @@ void main() {
         stock.carried = Math.min(stock.most, stock.carried + Math.floor(n));
         paintWords();
       },
+      get laserDotSeen() {
+        return ownDotSeen();
+      },
+      clicked(what) {
+        if (active()) bulletEars()?.clicks(what);
+      },
       sentBy(pubkey) {
         return sentCount.get(pubkey) ?? 0;
       },
+      seen: (seenItem) => readyBullets(seenItem),
       bodyHolds(body, holding2) {
         bodiesShaped = null;
+        o.lamps?.hold(body.id, holding2 ? body.held : null);
         if (!holding2) return void bodies.delete(body.id);
         const r = holding2.rounds[0];
         const e = { body, item: holding2, load: r ? { left: r.count, until: 0, lastAt: -1e9, taking: 0 } : null };
         bodies.set(body.id, e);
         for (const s of holding2.sends) void o.items.sent(holding2, s.name);
+        readyBullets(holding2);
         bodyMoment(e, "held");
       },
       sendFor(id2, { at, name: name2 }) {
@@ -68316,10 +70081,12 @@ void main() {
           bodyMoment(e, "empty");
           return false;
         }
-        const from = muzzleOn(e.item, e.body.held) ?? bodyAt(e.body);
-        const dir = wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
-        const said3 = buildShot({ id: nextId++, name: send.name, from: from.toArray(), velocity: dir.multiplyScalar(send.speed ?? 12).toArray(), stick: send.stick ?? 3 });
-        const read6 = said3 ? parseShot(said3) : null;
+        const bullet = send.bullet;
+        const muzzle = muzzleOn(e.item, e.body.held);
+        const from = muzzle && bullet ? outOfBarrel(muzzle, e.body.held, e.item, id2) : muzzle ?? bodyAt(e.body);
+        const dir = bullet ? wayTo(from, at, liftFor(bullet, Math.max(0.1, from.distanceTo(at))), bullet.spread) : wayTo(from, at, send.lift ?? 0, send.spread ?? 0);
+        const said3 = buildShot({ id: numberFor(send, load3, r?.count ?? 0), name: send.name, from: from.toArray(), velocity: dir.multiplyScalar(bullet?.speed ?? send.speed ?? 12).toArray(), stick: send.stick ?? 3, ...bullet ? { slows: bullet.slows } : {} });
+        const read6 = said3 ? parseShot(said3, BULLET_LIMITS.speed) : null;
         if (!read6) return false;
         void launch(id2, e.item, read6);
         countSent(id2);
@@ -68337,6 +70104,11 @@ void main() {
         box?.stop();
         for (const thing of [...things]) gone(thing);
         for (const b of bars.values()) b.sprite.removeFromParent();
+        strikes?.dispose();
+        playGone = true;
+        lasersSeen.forEach(hideLaser);
+        for (const seen2 of lasersSpare.splice(0)) seen2.dispose();
+        lasersSeen.clear();
         hud2.removeFromParent();
       }
     };
@@ -68859,6 +70631,7 @@ void main() {
   // packages/sdk/src/presence.ts
   var ARRIVING_SECONDS = 6;
   var SWAP_REACH = 0.06;
+  var FRONT_REACH = 0.16;
   function inHeadset(pose) {
     return !!(pose?.left || pose?.right);
   }
@@ -68953,29 +70726,34 @@ void main() {
       sprite.center.set(0.5, 0);
     }
   });
-  function heldParts(described, size) {
+  function heldParts(described, size, aspect2 = null) {
     const parts4 = [];
     const point2 = (p) => p && p.length === 3 && p.every(Number.isFinite) ? p : null;
     const sight = point2(described?.aim?.at);
     if (sight) parts4.push(sight);
     const muzzle = point2(described?.muzzle);
     if (muzzle) parts4.push(muzzle);
-    if (described?.does?.use || described?.script) parts4.push([0, size.tall + 0.014, 0], [0, size.tall + 0.028, 0]);
+    if (described?.does?.use || described?.script) {
+      const [x, y, z] = heldCounter(size, aspect2);
+      parts4.push([x, y - 0.014, z], [x, y, z]);
+    }
     if (!parts4.length) parts4.push([0, size.tall, 0]);
     return parts4;
   }
+  var kitHoldFor = (view2, described) => currentForm() === "touch" && view2.height >= view2.width ? HELD_HOLD_TOUCH : atShoulder(described) ? HELD_HOLD_SHOULDER : HELD_HOLD;
   function heldPlaceInView(view2, described, over = {}) {
     const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
-    const kitHold = currentForm() === "touch" && view2.height >= view2.width ? HELD_HOLD_TOUCH : HELD_HOLD;
+    const kitHold = kitHoldFor(view2, described);
+    const parts4 = heldParts(described, size, kitHold === HELD_HOLD_SHOULDER ? view2.aspect : null);
     const covers = over.covers ?? viewCovers();
     if (over.side === "left") {
       const flipped = covers.map((c) => ({ ...c, x: view2.width - c.x - c.w }));
-      const hold2 = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), flipped);
+      const hold2 = clearParts(view2, over.hold ?? kitHold, size, parts4, flipped);
       const at2 = placeInView(view2, hold2, size);
       const left = { ...hold2, across: 1 - hold2.across, turn: [hold2.turn[0], -hold2.turn[1], -hold2.turn[2]] };
       return { base: [-at2.x, at2.y - size.tall / 2, at2.z], turn: [...left.turn], depth: at2.depth, hold: left };
     }
-    const hold = clearParts(view2, over.hold ?? kitHold, size, heldParts(described, size), covers);
+    const hold = clearParts(view2, over.hold ?? kitHold, size, parts4, covers);
     const at = placeInView(view2, hold, size);
     return { base: [at.x, at.y - size.tall / 2, at.z], turn: [...hold.turn], depth: at.depth, hold };
   }
@@ -69025,6 +70803,9 @@ void main() {
     const stepToward = new Vector3();
     const heldTag = createHeldTag();
     d.scene.add(heldTag.group);
+    onSceneFrame(d.scene, (renderer, _scene, camera) => {
+      if (renderer.xr.isPresenting && camera === renderer.xr.getCamera()) heldTag.place();
+    });
     const ownGrips = createOwnGrips({ renderer: d.renderer, controllers: d.controllers, rig: d.rig, ...d.grips ? { grips: d.grips } : {} });
     const gripOf = (side) => ownGrips.of(side);
     const badges = [];
@@ -69134,6 +70915,18 @@ void main() {
     };
     const sayTints = () => {
       if (mine && !isTryingItem(mine)) session2?.tellPlay(buildTints(mineTints));
+    };
+    const heardLit = (a, said3) => {
+      const lit = parseLit(said3);
+      if (!a || !lit) return;
+      a.lit = lit;
+      lamps.set(a.member.pubkey, lit);
+    };
+    const lamps = d.lamps ?? createHeldLamps();
+    const wasLit = /* @__PURE__ */ new Map();
+    const sayLit = () => {
+      const has = lamps.has("");
+      if (mine && (has.lamp || has.laser) && !isTryingItem(mine)) session2?.tellPlay(buildLit(lamps.lit("")));
     };
     const askedScript = { sha: "" };
     const itemMutes = /* @__PURE__ */ new Set();
@@ -69279,6 +71072,8 @@ void main() {
       mineSha = described.model.sha256;
       inHand = -2;
       placeMine();
+      lamps.hold("", model2);
+      lamps.set("", wasLit.get(item) ?? {});
       await play2?.held(described, model2);
     };
     let own3 = null;
@@ -69307,6 +71102,14 @@ void main() {
       if (now >= 0 && holdInOwnHand(now, own3.thing, own3.how)) return;
       outOfHand(own3.thing);
       letGoOwn();
+    };
+    const counterNow = () => {
+      const described = mine ? d.items?.known(mine) ?? null : null;
+      const size = heldSize(described?.size ?? [0.2, 0.3, 0.2]);
+      const view2 = { width: typeof innerWidth === "number" ? innerWidth : 0, height: typeof innerHeight === "number" ? innerHeight : 0 };
+      if (hand() >= 0 || kitHoldFor(view2, described) !== HELD_HOLD_SHOULDER) return heldCounter(size);
+      const [x, y, z] = heldCounter(size, d.camera.aspect);
+      return [heldSide === "left" ? -x : x, y, z];
     };
     const placeMine = (dt = 0) => {
       const now = hand();
@@ -69382,6 +71185,7 @@ void main() {
       tell: (said3) => void (!isTryingItem(mine) && session2?.tellPlay(said3)),
       tintsOf: (pubkey) => pubkey === null ? mineTints : avatars.get(pubkey)?.tints ?? {},
       presenting: () => d.renderer.xr.isPresenting,
+      counterAt: counterNow,
       sighting: () => d.sighting ? d.sighting() : sightK > 0.5,
       ...d.theme ? { theme: d.theme } : {},
       // In a headset a thing goes where the hand that holds the item points.
@@ -69395,6 +71199,8 @@ void main() {
       ...d.solid ? { solid: d.solid } : {},
       ...d.onStruck ? { onStruck: d.onStruck } : {},
       ...d.onLanded ? { onLanded: d.onLanded } : {},
+      ...d.tracers ? { tracers: d.tracers } : {},
+      lamps,
       onChange: () => changed()
     }) : null;
     const closeHandsOf = (a) => {
@@ -69417,10 +71223,14 @@ void main() {
     };
     const showHeld = async (a, item) => {
       if (!a) return;
-      if (a.heldItem !== item) delete a.tints;
+      if (a.heldItem !== item) {
+        delete a.tints;
+        delete a.lit;
+      }
       a.heldItem = item;
       a.held?.removeFromParent();
       delete a.held;
+      lamps.hold(a.member.pubkey, null);
       if (isDocent(a.figure)) a.figure.hold(null);
       if (!item || !d.items || itemsRule() === "none" || !showsItems() || !allows(item)) return;
       const described = await d.items.describe(item);
@@ -69431,6 +71241,9 @@ void main() {
       if (a.heldItem !== item) return;
       if (a.tints) applyTints(model2, described, a.tints);
       a.held = model2;
+      play2?.seen(described);
+      lamps.hold(a.member.pubkey, model2);
+      if (a.lit) lamps.set(a.member.pubkey, a.lit);
       placeHeld(a);
       closeHandsOf(a);
     };
@@ -69886,6 +71699,7 @@ void main() {
       if (!a) return;
       avatars.delete(pubkey);
       clearTimeout(a.faceTimer);
+      lamps.hold(pubkey, null);
       play2?.left(pubkey);
       a.audio?.disconnect();
       stopTune(a);
@@ -69954,8 +71768,8 @@ void main() {
       }
       return pose;
     };
-    const stepApart = (self2, other, pose) => {
-      if (self2 < other || d.renderer.xr.isPresenting) return;
+    const stepApart = (self2, other2, pose) => {
+      if (self2 < other2 || d.renderer.xr.isPresenting) return;
       d.camera.getWorldPosition(v2);
       const dx = v2.x - pose.head.position[0];
       const dz = v2.z - pose.head.position[2];
@@ -70095,8 +71909,9 @@ void main() {
       if (sizeSaid2()) s.setSize(sizeSaid2());
       s.on("hands", (m) => closeHandsOf(avatars.get(m.pubkey)));
       s.on("proofs", (m) => regatePaid(avatars.get(m.pubkey)));
-      s.on("play", (m, said3) => said3.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said3) : play2?.heard(m.pubkey, said3));
+      s.on("play", (m, said3) => said3.startsWith("tint:") ? heardTints(avatars.get(m.pubkey), said3) : said3.startsWith("lit:") ? heardLit(avatars.get(m.pubkey), said3) : play2?.heard(m.pubkey, said3));
       sayTints();
+      sayLit();
       s.on("look", (m, look2) => {
         const a = avatars.get(m.pubkey);
         if (a) dress(a, look2);
@@ -70276,6 +72091,7 @@ void main() {
             mineModel = null;
             inHand = -2;
             endSight();
+            lamps.hold("", null);
             void play2?.held(null, null);
             session2?.setHolding("");
             sayProofs();
@@ -70301,12 +72117,36 @@ void main() {
           session2?.setHolding(told(item));
           sayProofs();
           sayTints();
+          lamps.hold("", model2);
+          lamps.set("", wasLit.get(item) ?? {});
+          sayLit();
           await play2?.held(described, model2);
           return { ok: true, said: isTryingItem(item) ? `You are trying ${described.title}. It isn't published: only you see it, on this machine.` : `You are holding ${described.title}. People here can see it.` };
         };
         const result = holdTurn.then(turn2, turn2);
         holdTurn = result.then(() => changed(), () => changed());
         return result;
+      },
+      lamps,
+      setLit(lit) {
+        if (!mine) return;
+        const was = lamps.lit("");
+        lamps.set("", lit);
+        const is = lamps.lit("");
+        if (is.lamp !== was.lamp) play2?.clicked("switch");
+        if (is.laser !== was.laser) play2?.clicked("laser");
+        wasLit.set(mine, is);
+        sayLit();
+        changed();
+      },
+      onFront(i) {
+        const described = mine ? d.items?.known(mine) : null;
+        const front = described && mineModel && ownHeld ? howHeld(described).grips[1] : null;
+        if (!front || i < 0 || i === hand()) return false;
+        const handed = [...d.renderer.xr.getSession()?.inputSources ?? []][i]?.handedness;
+        const grip = handed === "left" || handed === "right" ? gripOf(handed) : null;
+        if (!grip) return false;
+        return mineModel.localToWorld(new Vector3(...front.at)).distanceTo(grip.getWorldPosition(new Vector3())) <= FRONT_REACH;
       },
       get wearing() {
         return myHat?.item ?? "";
@@ -70364,7 +72204,7 @@ void main() {
         const named2 = [
           ["sight", described?.aim?.at],
           ["muzzle", described?.muzzle],
-          ["counter", described?.does?.use || described?.script ? [0, size.tall + 0.028, 0] : null]
+          ["counter", described?.does?.use || described?.script ? counterNow() : null]
         ];
         const p = new Vector3();
         const parts4 = named2.flatMap(([part, at]) => {
@@ -70388,6 +72228,7 @@ void main() {
           const every = Math.max(1, Math.floor(at.count / 2e3));
           for (let i = 0; i < at.count; i += every) {
             p.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld).project(d.camera);
+            if (Math.abs(p.z) > 1) continue;
             xs.push((p.x + 1) / 2 * innerWidth);
             ys.push((1 - p.y) / 2 * innerHeight);
           }
@@ -70767,6 +72608,7 @@ void main() {
         const plan = docentPlan(docents.map((x) => x.far));
         docents.forEach(({ a }, i) => isDocent(a.figure) && a.figure.step(dt, plan[i].level, plan[i].moves, plan[i].onScreen));
         tendModels(dt);
+        lamps.update();
         play2?.update(dt);
       },
       drawn() {
@@ -73890,13 +75732,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const turnedByItself = (gone) => {
       const writing2 = focused() === chatField;
       const had = !!chatField.value.trim();
-      const other = box.anotherTypist();
-      if (other) chatField.value = "";
-      if (!other && gone === null && readersOf(controls2, sideUp()) === box.for) return false;
+      const other2 = box.anotherTypist();
+      if (other2) chatField.value = "";
+      if (!other2 && gone === null && readersOf(controls2, sideUp()) === box.for) return false;
       const side = sideUp();
       turnBox();
       if (!writing2 && !had) return true;
-      const words2 = `${other ? "Who is signed in here has changed." : gone === "letters" ? "That conversation was closed." : gone === "feed" ? "Your feed was closed." : gone === "room" ? "You are no longer in that room." : side === "letters" ? "Another conversation is open now." : side === "feed" ? "Another feed is open now." : "This is another room now."}${had ? " What you were writing wasn't sent." : ""}`;
+      const words2 = `${other2 ? "Who is signed in here has changed." : gone === "letters" ? "That conversation was closed." : gone === "feed" ? "Your feed was closed." : gone === "room" ? "You are no longer in that room." : side === "letters" ? "Another conversation is open now." : side === "feed" ? "Another feed is open now." : "This is another room now."}${had ? " What you were writing wasn't sent." : ""}`;
       if (chatState !== "open") controls2.say(words2);
       else {
         if (writing2) chat.focus({ preventScroll: true });
@@ -73930,8 +75772,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const readyOf = (tab) => tab === "feed" ? f.ready : tab === "letters" ? l.ready : c.ready;
       const gone = chatState === "open" && !readyOf(dockTab) ? dockTab : null;
       if (gone) {
-        const other = ["room", "letters", "feed"].find(readyOf);
-        if (other) dockTab = other;
+        const other2 = ["room", "letters", "feed"].find(readyOf);
+        if (other2) dockTab = other2;
         else setChatState("closed");
       }
       if (chatState === "peek" && !c.ready) setChatState("closed");
@@ -75092,6 +76934,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     };
     addEventListener("focus", onPageFocus);
     const stopAsking = controls2.onSignal((name2) => {
+      if (name2.startsWith("hush:")) return saysUp.get(JSON.stringify([name2.slice(5), ""]))?.away();
       if (name2 === `show:${VR_ASKS_TAB}` && !(open3 && section === VR_ASKS_TAB)) cameBy = { open: open3, section, chose, at: rows.scrollTop };
       if (name2 === `away:${VR_ASKS_TAB}` && cameBy) {
         const by = cameBy;
@@ -76622,8 +78465,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         textAt(words2, b.x + (b.w - wide) / 2 + size + 6, mid, f, color);
         g.textAlign = "center";
       } else textAt(words2, b.x + b.w / 2, mid, f, color);
-      const second2 = !o.byHand && o.layer !== "number" && { "kb:,": "!", "kb:.": "?" }[b.id];
-      if (second2) textAt(second2, b.x + b.w - 9, b.y + 11, font(scale, K.second), ink(0.6));
+      const second3 = !o.byHand && o.layer !== "number" && { "kb:,": "!", "kb:.": "?" }[b.id];
+      if (second3) textAt(second3, b.x + b.w - 9, b.y + 11, font(scale, K.second), ink(0.6));
     }
     g.textAlign = "left";
   }
@@ -78489,6 +80332,14 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       say3((await opts.wear("")).said);
       refresh();
     };
+    let askedWords = "";
+    const saidUnkept = /* @__PURE__ */ new Set();
+    const bagQuietly = async (item, me) => {
+      if (!me || !bag.canAdd()) return saidUnkept.has(item) ? null : (saidUnkept.add(item), bagIt(item, me));
+      if (opts.allowed && !opts.allowed() && opts.ask) return bagIt(item, me);
+      const done = await bag.add(item, titleOf(item));
+      return done.ok ? null : done.said;
+    };
     const bagIt = async (item, me) => {
       if (!me) return "It isn't kept: no bag is kept on this visit.";
       if (!bag.canAdd()) return "Your bag isn't changed from here: it is kept by your own client.";
@@ -78518,8 +80369,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const me = opts.me();
       const inBag = !!me && (bag.items() ?? []).includes(item);
       if (opts.wear && !items2.known(item)) await items2.describe(item);
-      const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag || isTryingItem(item) ? Promise.resolve(null) : bagIt(item, me)]);
-      say3(bagged ? `${done.said} ${bagged}` : done.said);
+      const own3 = !isHat(item) && !!items2.known(item)?.does?.use;
+      const [done, bagged] = await Promise.all([isHat(item) ? wearIt(item) : holdIt(item), inBag || isTryingItem(item) ? Promise.resolve(null) : own3 ? bagQuietly(item, me) : bagIt(item, me)]);
+      if (askedWords) controls2.signal(`hush:${askedWords}`);
+      askedWords = "";
+      const words2 = [done.ok && own3 ? "" : done.said, bagged ?? ""].filter(Boolean).join(" ");
+      if (words2) say3(words2);
+      if (!done.ok) askedWords = words2;
       refresh();
     };
     const fromCopy = async () => {
@@ -79296,7 +81152,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     button:active, button.down { background: rgba(var(--accent-rgb), 0.45); }
     button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
     .first { width: ${THUMB_FIRST}px; height: ${THUMB_FIRST}px; bottom: 0; background: rgba(var(--accent-rgb), 0.28); }
-    .second { width: ${THUMB_SECOND}px; height: ${THUMB_SECOND}px; top: 0; font-size: 12px; }
+    .second, .light { width: ${THUMB_SECOND}px; height: ${THUMB_SECOND}px; font-size: 12px; line-height: 1.15; } .second { top: 0; } .light { bottom: 0; }
+    .right .light { left: -6px; } .left .light { right: -6px; }
     .right .first { right: 0; } .right .second { left: 0; }
     .left .first { left: 0; } .left .second { right: 0; }
     [hidden] { display: none !important; }
@@ -79333,12 +81190,13 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       root.appendChild(style);
     }
     const parts4 = document.createElement("div");
-    parts4.innerHTML = `<div class="sight" part="sight"></div><div class="pad right"><button class="second" type="button"></button><button class="first" type="button"></button></div>`;
+    parts4.innerHTML = `<div class="sight" part="sight"></div><div class="pad right"><button class="second" type="button"></button><button class="first" type="button"></button><button class="light" type="button" hidden></button></div>`;
     root.append(...parts4.childNodes);
     const sightEl = root.querySelector(".sight");
     const pad = root.querySelector(".pad");
     const first = root.querySelector(".first");
-    const second2 = root.querySelector(".second");
+    const second3 = root.querySelector(".second");
+    const light = root.querySelector(".light");
     const press2 = (button, act) => {
       button.addEventListener("pointerdown", (e) => {
         e.preventDefault();
@@ -79353,7 +81211,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       button.addEventListener("contextmenu", (e) => e.preventDefault());
     };
     press2(first, () => o.use());
-    press2(second2, () => o.second());
+    press2(second3, () => o.second());
+    press2(light, () => o.light?.());
     let showing2 = { side: "" };
     let attached = false;
     const stopAbove = keepAboveBars((foot) => {
@@ -79378,9 +81237,11 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         first.textContent = does.use;
         first.hidden = !does.use;
         first.setAttribute("aria-label", does.use);
-        second2.textContent = does.second;
-        second2.hidden = !does.second;
-        second2.setAttribute("aria-label", does.second);
+        second3.textContent = does.second;
+        second3.hidden = !does.second;
+        second3.setAttribute("aria-label", does.second);
+        light.textContent = does.light ?? "";
+        light.hidden = !does.light;
         sightEl.hidden = !does.use;
         host.style.display = "block";
         showing2 = { side };
@@ -79391,7 +81252,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
           const r = b.getBoundingClientRect();
           return { label: b.textContent ?? "", x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) };
         };
-        return { sight: !sightEl.hidden, side: showing2.side, buttons: [first, second2].filter((b) => !b.hidden).map(box) };
+        return { sight: !sightEl.hidden, side: showing2.side, buttons: [first, second3, light].filter((b) => !b.hidden).map(box) };
       },
       dispose() {
         stopAbove();
@@ -79403,36 +81264,75 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
 
   // packages/sdk/src/item-controls.ts
   var TAP_MS = PRESS.tapMs;
+  var HINT_MS = 3e3;
+  var LAMP_WARMING = "Flashlight warming up\u2026";
+  var WARMING_AGAIN = 4e3;
   function addItemControls(controls2, o) {
     let shown5 = "";
     let menuOpen = false;
     const does = () => o.play()?.does ?? null;
     const touch = () => currentForm() === "touch";
-    const thumbs = createThumbPresses({ use: () => o.play()?.use(), second: () => o.play()?.second() });
-    const touchHint = (use) => controls2.pad ? `${use} is by your right thumb, and goes where the ring in the middle is. The stick walks; drag to look round.` : `${use} is by your ${thumbSide()} thumb, and goes where the ring in the middle is. Tap to walk; drag to look round.`;
+    const hasLamps = () => o.lamps?.has() ?? { lamp: false, laser: false };
+    const warms = () => o.lamps?.ready?.() === false && hasLamps().lamp && o.lamps.lit().lamp;
+    let warming = 0;
+    const sayWarms = () => (controls2.say(LAMP_WARMING), void (warming = Date.now()));
+    const turnOver = (which) => {
+      if (which !== "lamp" || !warms()) o.lamps.set({ [which]: !o.lamps.lit()[which] });
+      if (which === "lamp" && warms()) sayWarms();
+      refresh();
+    };
+    const nextLamps = () => {
+      const has = hasLamps();
+      if (!has.lamp && !has.laser) return false;
+      o.lamps.set(nextLit(o.lamps.lit(), has));
+      if (warms()) sayWarms();
+      refresh();
+      return true;
+    };
+    const lampWords = () => hasLamps().lamp || hasLamps().laser ? litWords(o.lamps.lit(), hasLamps()) : "";
+    const thumbs = createThumbPresses({ use: () => useIt(), second: () => o.play()?.second(), light: () => void nextLamps() });
+    const touchHint = (use) => controls2.pad ? `${use} goes where the ring is. The stick walks.` : `${use} goes where the ring is. Tap to walk.`;
+    let hinted = "";
+    let hintGone;
+    const hush = () => {
+      clearTimeout(hintGone);
+      if (hinted) controls2.signal(`hush:${hinted}`);
+      hinted = "";
+    };
+    const hint2 = (words2) => {
+      hush();
+      controls2.say(hinted = words2);
+      hintGone = setTimeout(hush, HINT_MS);
+    };
+    const useIt = (toward) => {
+      hush();
+      o.play()?.use(toward);
+    };
     let padSaid = controls2.pad;
     const refresh = () => {
       controls2.setHeldSide(o.swap?.holds() && o.swap.side() === "left" ? "left" : "right");
+      if (warming && !warms()) warming = 0, controls2.signal(`hush:${LAMP_WARMING}`);
+      else if (warming && Date.now() - warming > WARMING_AGAIN) sayWarms();
       const now = does();
       const onTouch = touch();
-      thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? now : null, thumbSide(), controls2.theme);
+      thumbs.show(now && onTouch && !menuOpen && !o.presenting?.() && !controls2.pad ? { ...now, light: lampWords() } : null, thumbSide(), controls2.theme);
       if (controls2.pad !== padSaid) {
         padSaid = controls2.pad;
-        if (now?.use && onTouch && !o.presenting?.()) controls2.say(touchHint(now.use));
+        if (now?.use && onTouch && !o.presenting?.()) hint2(touchHint(now.use));
       }
       const key = now ? `${now.use}|${now.second}|${onTouch}` : "";
       if (key === shown5) return;
-      const taken = !shown5.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown5;
+      const taken2 = !shown5.startsWith(`${now?.use ?? ""}|${now?.second ?? ""}|`) || !shown5;
       shown5 = key;
       controls2.remove("item-use");
       controls2.remove("item-second");
-      if (!now) return void sight(false);
-      if (now.use) controls2.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => o.play()?.use() });
+      if (!now) return hush(), void sight(false);
+      if (now.use) controls2.add({ id: "item-use", section: "bag", icon: "check", tone: "primary", hotbar: !onTouch, lead: !onTouch, label: now.use, short: now.use, act: () => useIt() });
       if (now.second) controls2.add({ id: "item-second", section: "bag", icon: "turn", hotbar: !onTouch, lead: !onTouch, label: now.second, short: now.second, act: () => o.play()?.second() });
-      if (now.use && taken) {
+      if (now.use && taken2) {
         if (o.presenting?.()) return;
-        if (onTouch) controls2.say(touchHint(now.use));
-        else controls2.say(`Click where you want to ${now.use.toLowerCase()}. Hold a press to walk.`);
+        if (onTouch) hint2(touchHint(now.use));
+        else hint2(typeof document !== "undefined" && document.pointerLockElement ? `Click to ${now.use.toLowerCase()}${now.second ? `, R to ${now.second.toLowerCase()}` : ""}.` : `Click where you want to ${now.use.toLowerCase()}. Hold to walk.`);
       }
     };
     if (o.swap) {
@@ -79446,6 +81346,18 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         short: "Swap hands",
         act: () => swap.swap()
       });
+    }
+    if (o.lamps) {
+      const lamps = o.lamps;
+      const row = (which, words2, key) => ({
+        section: "bag",
+        icon: which,
+        hidden: () => !hasLamps()[which],
+        label: () => `${words2}: ${which === "lamp" && warms() ? "warming up" : lamps.lit()[which] ? "on" : "off"}${touch() || o.presenting?.() ? "" : ` (${key})`}`,
+        short: words2
+      });
+      controls2.add({ id: "item-lamp", ...row("lamp", "Flashlight", "F"), act: () => turnOver("lamp") });
+      controls2.add({ id: "item-laser", ...row("laser", "Laser", "T"), act: () => turnOver("laser") });
     }
     controls2.add({
       id: "item-thumbs",
@@ -79478,7 +81390,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const onDown = (e) => {
       if (!document.pointerLockElement || !does()) return;
       if (e.button === desk.fire?.mouse && repliesUp()) return;
-      if (e.button === desk.fire?.mouse && does()?.use) o.play()?.use();
+      if (e.button === desk.fire?.mouse && does()?.use) useIt();
       else if (e.button === desk.sight?.mouse) sight(!sighting);
     };
     const onMenu2 = (e) => {
@@ -79487,9 +81399,22 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const onLock = () => {
       if (!document.pointerLockElement) sight(false);
     };
+    const taken = (e) => !!o.keysAway?.() || e.defaultPrevented && !e.ctrlKey && !e.metaKey && !e.altKey;
     const onKey = (e) => {
-      if (e.code === desk.second?.code && !e.repeat && plainPress(e) && !typing(e) && does()?.second) o.play()?.second();
+      if (e.code === desk.second?.code && !e.repeat && plainAtAnyPace(e) && !typing(e) && !taken(e) && does()?.second) o.play()?.second();
     };
+    const eUses = {};
+    const onLampKey = (e) => {
+      const has = hasLamps();
+      const away = taken(e) || !!o.presenting?.();
+      useOnE(eUses, has.lamp && !away);
+      if (away || typing(e) || menuOpen || repliesUp()) return;
+      const which = e.code === LAMP_KEYS.lamp && has.lamp && !repliesShown() ? "lamp" : e.code === LAMP_KEYS.laser && has.laser ? "laser" : null;
+      if (!which || !plainAtAnyPace(e)) return;
+      if (!e.repeat) turnOver(which);
+      e.stopImmediatePropagation();
+    };
+    if (o.lamps && typeof addEventListener === "function") addEventListener("keydown", onLampKey, true);
     o.dom?.addEventListener("mousedown", onDown);
     o.dom?.addEventListener("contextmenu", onMenu2);
     if (typeof document !== "undefined") document.addEventListener("pointerlockchange", onLock);
@@ -79501,16 +81426,23 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       tap(ray, heldMs, pointerType) {
         if ((pointerType ?? (touch() ? "touch" : "mouse")) === "touch") return false;
         if (heldMs >= TAP_MS || !does()?.use) return false;
-        o.play()?.use(ray.origin.clone().addScaledVector(ray.direction, 18));
+        useIt(ray.origin.clone().addScaledVector(ray.direction, 18));
         return true;
       },
       trigger(hand) {
         if (hand < 0 || hand !== o.holdingHand() || !does()?.use) return false;
-        o.play()?.use();
+        useIt();
         return true;
       },
+      lamps: nextLamps,
+      lampWords,
       thumbs: () => thumbs.info(),
       dispose() {
+        hush();
+        useOnE(eUses, false);
+        if (o.lamps && typeof removeEventListener === "function") removeEventListener("keydown", onLampKey, true);
+        controls2.remove("item-lamp");
+        controls2.remove("item-laser");
         if (watching3) clearInterval(watching3);
         stopSignals();
         stopCover();
@@ -80549,6 +82481,10 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     }
     return null;
   }
+  function hashWithoutRoom(hash) {
+    const rest = hash.replace(/^#/, "").split("&").filter((part) => part && !part.startsWith("room="));
+    return rest.length ? `#${rest.join("&")}` : "";
+  }
   var JOINED_KEY = () => `nswp:joined:${location.pathname}`;
   function addRoomControls(controls2, presence3, opts = {}) {
     const useTone = new URLSearchParams(opts.search ?? location.search).get("mic") === "tone";
@@ -80560,6 +82496,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const offline = opts.arrive === "offline";
     let invited = offline ? null : roomNameFromHash(location.hash);
     let busy = false;
+    let toEveryone = false;
     const joining = () => !presence3.session && (busy || presence3.joining === true);
     const notYet = (what = "") => controls2.say(`Still joining the room.${what}`);
     let leftHere = false;
@@ -81369,6 +83306,44 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
             } else tell2(why);
           } finally {
             busy = false;
+            refresh();
+          }
+        }
+      },
+      // The way out of a private room to everybody: its name goes from the address and is forgotten, so Join and a refresh
+      // mean the open room from here on. Leave alone keeps the invitation. Never on the bar, where it would move the keys.
+      {
+        id: "room-everyone",
+        section: "room",
+        icon: "people",
+        label: "Join everyone here",
+        hidden: () => offline || !(toEveryone || (presence3.session ? presence3.roomPrivate : invited !== null)),
+        faint: () => busy,
+        act: async () => {
+          if (offline) return;
+          if (busy) return void controls2.say("Still joining the room.");
+          busy = toEveryone = true;
+          invited = null;
+          history.replaceState(history.state, "", `${location.pathname}${location.search}${hashWithoutRoom(location.hash)}`);
+          for (const key of [...watching3.keys()]) stopWatching(key);
+          const heard = presence3.micOn;
+          try {
+            if (heard) {
+              await presence3.setMicrophone(null);
+              controls2.signal("micOff");
+            }
+            await presence3.join(null);
+            leftHere = false;
+            if (VISITOR_DEFAULTS.notificationSounds) controls2.signal("join");
+            tell2("You're with everyone here now", `Others here can see you.${heard ? " Your microphone is off: Mic, beside Leave, turns it on." : ""}`);
+          } catch (err) {
+            const why = `Couldn't join: ${err instanceof Error ? err.message : String(err)}`;
+            if (/Sign in, then join\.$/.test(why)) {
+              last = why;
+              signInFirst(controls2, why, { then: joinSignedIn });
+            } else tell2(why);
+          } finally {
+            busy = toEveryone = false;
             refresh();
           }
         }
@@ -82222,14 +84197,14 @@ ${who2}`;
         Math.cos(deg * RAD) > 0 && Math.abs(Math.sin(deg * RAD)) * far < MAIN_DOOR_ROOM.mainHalf ? "covers the middle" : null
       );
       const facing = Math.atan2(ax - x, az - z) / RAD;
-      const { floor, between } = floorFor(ax, az, x, z);
-      return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between], floor, between, spot, why };
+      const { floor, between: between2 } = floorFor(ax, az, x, z);
+      return { x: round2(x), z: round2(z), facing: round2(facing), points: [...floor, ...between2], floor, between: between2, spot, why };
     });
   }
   function mainDoorCandidates(o, which = "clear of the doors") {
     const all = spotsFor(o).filter((c) => (c.why === null || c.why === "covers the middle") === (which === "clear of the doors"));
     const besides = all.filter((c) => c.why !== "hides the centrepiece");
-    return (besides.length ? besides : all).map(({ x, z, facing, points, floor, between, why }) => ({ x, z, facing, points, floor, between, ...why === "covers the middle" ? { middle: true } : {} }));
+    return (besides.length ? besides : all).map(({ x, z, facing, points, floor, between: between2, why }) => ({ x, z, facing, points, floor, between: between2, ...why === "covers the middle" ? { middle: true } : {} }));
   }
   function floorFor(ax, az, x, z) {
     const { halfWide, before } = MAIN_DOOR_ROOM;
@@ -82248,7 +84223,7 @@ ${who2}`;
       [x + fx * before + sx * halfWide * 0.5, z + fz * before + sz * halfWide * 0.5],
       [x + fx * before - sx * halfWide * 0.5, z + fz * before - sz * halfWide * 0.5]
     );
-    const between = [];
+    const between2 = [];
     const { openingHalf } = MAIN_DOOR_ROOM;
     for (const k of [0, -0.5, 0.5, -1, 1]) {
       const ex = x + sx * openingHalf * k;
@@ -82256,10 +84231,10 @@ ${who2}`;
       const lx = ax - ex;
       const lz = az - ez;
       const steps = Math.max(2, Math.ceil(Math.hypot(lx, lz) / 0.25));
-      for (let i = 1; i < steps; i++) between.push([ex + lx * i / steps, ez + lz * i / steps]);
+      for (let i = 1; i < steps; i++) between2.push([ex + lx * i / steps, ez + lz * i / steps]);
     }
     const r = (ps) => ps.map(([px, pz]) => [round2(px), round2(pz)]);
-    return { floor: r(points), between: r(between) };
+    return { floor: r(points), between: r(between2) };
   }
   function hides(at, door2, spot, doorHalf = MAIN_DOOR_ROOM.doorHalf, hiddenMost = MAIN_DOOR_ROOM.hiddenMost) {
     const lx = door2[0] - at[0];

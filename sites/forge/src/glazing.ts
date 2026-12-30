@@ -100,11 +100,14 @@ export function wheelMaterial(probe: LocalReflection, shade: Shade, l: typeof li
        // the lamp cone. Sample existing light inputs only. No emissive floor.
        vec3 fill = reflectedLight.indirectDiffuse * (.18 + .22*polish);
        #if NUM_SPOT_LIGHTS > 0
+         // Not a flashlight's (flashlight-shader.ts): that one is worked out like any other light.
+         if (spotLights[0].decay >= 0.) {
          vec3 toLamp = spotLights[0].position - geometryPosition;
          float reach = max(.001, spotLights[0].distance);
          float d2 = dot(toLamp, toLamp);
          float soft = max(0., 1. - d2 / (reach*reach));
          fill += diffuse * spotLights[0].color * (.12 * soft*soft / (d2 + .2*reach*reach));
+         }
        #endif
        vec3 outgoingFill = fill * (1.-daylight) * mix(.44,1.,openness);`,
     ).replace(

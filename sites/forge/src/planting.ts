@@ -17,6 +17,7 @@ import { LeafPictures } from "./leaf-pictures.js";
 import {evergreen,roughBark} from "./evergreen.js";
 import {canopy} from "./canopy.js";
 import {cardGeometry} from "./plant-card-draw.js";
+import {leavesShadow,plantDepth,plantSway} from "./flashlight-casters.js";
 import {TreeBatches} from "./tree-batches.js";
 import {lookOf,pickOf,type Look,type OldPlant} from "./old-plants.js";
 import {plantStart} from "./tree-start.js";
@@ -910,7 +911,7 @@ export class Planting {
     this.lifted.clear();
     this.sits.clear();
   }
-  constructor(private group: T.Group,wind:Wind, initialEye?:T.Vector3, private readonly shadeInWoods=new WoodShade()) {
+  constructor(private group: T.Group,private readonly wind:Wind, initialEye?:T.Vector3, private readonly shadeInWoods=new WoodShade()) {
     if(initialEye) {this.head.copy(initialEye); this.viewed=true;}
     const prepare = (shader:T.WebGLProgramParametersWithUniforms, blades=false) => {
       shader.uniforms.forgeEye={value:this.head};
@@ -927,18 +928,7 @@ export class Planting {
         vForgeOpen=forgeOpen(forgeFade.y,forgeFade.z,transformed.y*length(instanceMatrix[1].xyz));
         if(forgeCoverFade>0. && forgeFlex.y<0.)
           vForgeFade=max(vForgeFade,smoothstep(16.,22.,distance(instanceMatrix[3].xyz,forgeEye)));
-        float radius=length(instanceMatrix[0].xyz);
-        if(forgeWind.z>0. && forgeFlex.x>0.){
-          vec2 root=instanceMatrix[3].xz;
-          float power=forgeWindAt(root);
-          float phase=forgeWindClock*mix(2.2,5.8,step(.99,abs(forgeFlex.y)))+dot(root,vec2(.67,.31))+position.y*.41;
-          vec2 across=vec2(-forgeWind.y,forgeWind.x);
-          vec2 bend=forgeFlex.x*power*(forgeWind.xy*(.71+.29*sin(phase))+across*(.16*sin(phase*1.41)));
-          if(forgeFlex.y>0. && forgeFlex.y<.99) bend+=across*.028*power*sin(phase*3.6);
-          // Undo the instance yaw so that every plant leans downwind.
-          transformed.xz+=vec2(dot(instanceMatrix[0].xz,bend),dot(instanceMatrix[2].xz,bend))/radius;
-        }
-        `);
+${plantSway}        `);
       // Complementary coverage, opaque depth writes and no sorted alpha pass.
       shader.fragmentShader=woodPars+shader.fragmentShader.replace("#include <lights_fragment_begin>",blades?bladeLighting:leafLighting);
       if (blades) return;
@@ -1159,10 +1149,13 @@ export class Planting {
       batch.nearFirst = p.trunk>0 && detail===2 && !far;
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(3*mesh.instanceMatrix.count),3));
       mesh.castShadow = !grass;
+      // In a flashlight's light its real shape throws one: leaves, twigs and ferns too, and a far tree's picture. Grass alone doesn't.
+      const inLamp = p.kind==="grass" || p.kind==="longgrass" || (!far && detail===0 && p.trunk>0) ? null : plantDepth(material,this.wind,far?.material.stance);
+      leavesShadow(mesh,inLamp);
       if(far && !grass){
         // The sun still sees the solid shape. A card turned to the visitor would throw a shadow that turns with them.
         const solidCount=geometry.index!.count-6;
-        mesh.onBeforeShadow=()=>geometry.setDrawRange(6,solidCount);
+        mesh.onBeforeShadow=(...a:unknown[])=>{if(a[5]!==inLamp)geometry.setDrawRange(6,solidCount);};
         mesh.onAfterShadow=()=>geometry.setDrawRange(0,6);
       }
       // Older designs can also be waiting on their own picture worker.
