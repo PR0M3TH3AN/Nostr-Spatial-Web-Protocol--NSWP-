@@ -25,8 +25,12 @@ export type LitReply = { lit: number; data: Uint8Array; slices: number; ms: numb
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** `fgRoomBounce` of room-radiance.ts for a face along an axis. Out: the root of the light, and how far this field counts here. */
-export function fieldAt(flux: Uint8Array, origin: readonly number[], p: readonly number[], dir: number, out: number[]) {
+/**
+ * `fgRoomBounce` of room-radiance.ts for a face along an axis. Out: the root of the light, and how far this field counts here.
+ * A probe knows one plane for each wall near it, so the end of a wall that stands behind this one cuts it off too, and leaves a dark
+ * strip. `sees` tells how much of a probe is really in sight, 0 to 1, and is asked only where a wall takes something away.
+ */
+export function fieldAt(flux: Uint8Array, origin: readonly number[], p: readonly number[], dir: number, out: number[], sees?: (x: number, y: number, z: number) => number) {
   const axis = dir >> 1, sign = dir & 1 ? -1 : 1, offset = roomOffset / roomPitch, dims = [wide, high, wide];
   out[0] = out[1] = out[2] = out[3] = 0;
   const g = [0, 1, 2].map(k => (p[k]! - origin[k]!) / roomPitch + (k === axis ? sign * offset : 0) + dims[k]! * .5 - .5);
@@ -36,14 +40,16 @@ export function fieldAt(flux: Uint8Array, origin: readonly number[], p: readonly
     const o = [i & 1, i >> 1 & 1, i >> 2], x = cell[0]! + o[0]!, y = cell[1]! + o[1]!, z = cell[2]! + o[2]!;
     const at = (slab: number) => 4 * (x + wide * (y + high * (z + slab * wide))), b = at(6);
     const pos = flux[b]! + 256 * flux[b + 1]!, neg = flux[b + 2]! + 256 * flux[b + 3]!;
-    let weight = 1;
+    let weight = 1, free = 1;
     for (let k = 0; k < 3; k++) {
       const delta = f[k]! - o[k]!, v = (delta - (k === axis ? sign * offset : 0)) * roomPitch;
       const reach = ((v < 0 ? neg : pos) >> 5 * k & 31) * roomStep;
+      free *= 1 - Math.abs(delta);
       weight *= (1 - Math.abs(delta)) * smooth(0, .05, reach - Math.abs(v));
     }
-    if (weight <= 0) continue;
     const from = at(dir);
+    if (sees && weight < .98 * free && flux[from + 3]) weight = Math.max(weight, free * sees(origin[0]! + (x + .5 - wide * .5) * roomPitch, origin[1]! + (y + .5 - high * .5) * roomPitch, origin[2]! + (z + .5 - wide * .5) * roomPitch));
+    if (weight <= 0) continue;
     for (let c = 0; c < 4; c++) sum[c]! += flux[from + c]! / 255 * weight;
   }
   let edge = 1 - smooth(4, 5.5, Math.max(Math.abs(g[0]! - 5.5), Math.abs(g[2]! - 5.5)));

@@ -136,14 +136,24 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
     fields.push({ at, all, rest: room.main < 0 ? all : job.moods.map((_, m) => solve(m, room.main)) });
   }
   const got = [0, 0, 0, 0], sum = [0, 0, 0], p = [0, 0, 0];
+  // Along a line to a probe only what divides rooms is in the way, as in the field itself. Asked from four places close by, so that an edge is soft.
+  const divides = boxTracer(roomBoxes(job.boxes.subarray(0, roomStride * job.structureCount)).concat(shell)), from = [0, 0, 0], asks = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  const open = (a: readonly number[], x: number, y: number, z: number) => { const u = x - a[0]!, v = y - a[1]!, w = z - a[2]!, d = Math.hypot(u, v, w) || 1e-6; return !divides(a[0]!, a[1]!, a[2]!, u / d, v / d, w / d, d); };
+  const sees = (x: number, y: number, z: number) => { let n = 0; for (const a of asks) if (open(a, x, y, z)) n++; return n / asks.length; };
+  const ask = (dir: number) => {
+    const k = dir >> 1, u = (k + 1) % 3, v = (k + 2) % 3;
+    from[0] = p[0]!; from[1] = p[1]!; from[2] = p[2]!; from[k]! += dir & 1 ? -.02 : .02;
+    asks.forEach((a, i) => { a[k] = from[k]!; a[u] = from[u]! + (i & 1 ? .05 : -.05) + (i & 2 ? .025 : -.025); a[v] = from[v]! + (i & 2 ? .05 : -.05) + (i & 1 ? -.025 : .025); if (!open(from, a[0]!, a[1]!, a[2]!)) { a[0] = from[0]!; a[1] = from[1]!; a[2] = from[2]!; } });
+  };
   /** Bounced light at a point of a face along an axis, into `sum`. */
   const thrown = (which: "all" | "rest", mood: number, dir: number) => {
     let weight = 0;
     sum.fill(0);
     if (around) return;
+    ask(dir);
     for (const f of fields) {
       if (Math.abs(p[0]! - f.at[0]) > 4.6 || Math.abs(p[2]! - f.at[2]) > 4.6) continue;
-      fieldAt(f[which][mood]!, f.at, p, dir, got);
+      fieldAt(f[which][mood]!, f.at, p, dir, got, sees);
       const w = got[3]! * got[3]!;
       weight += w;
       for (let c = 0; c < 3; c++) sum[c]! += w * got[c]! ** 2;
