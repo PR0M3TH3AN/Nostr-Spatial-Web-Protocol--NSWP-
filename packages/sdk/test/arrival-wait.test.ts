@@ -79,6 +79,23 @@ it("a world that is never ready says so after a minute and stays shut, but opens
   ready = true;
   expect(a.until(123).state).toBe("none");
 });
+it("somebody who goes home while it waits, and then stays, is back at the same shut doors", () => {
+  let ready = false;
+  const a = arrival(() => ready);
+  a.until(8);
+  void a.crossing.leave({ title: "home", address: "airlock.test" });
+  expect(a.until(9).state).toBe("shut");
+  signs.length = 0;
+  a.crossing.dismiss();
+  expect(a.until(30)).toEqual({ state: "arriving", unfinished: 0 });
+  expect(signs).toContain("waiting");
+  ready = true;
+  expect(a.until(33)).toEqual({ state: "none", unfinished: 0 });
+  // Once inside, staying opens the doors as ever.
+  void a.crossing.leave({ title: "The Grove" });
+  a.crossing.dismiss();
+  expect(a.until(36).state).toBe("none");
+});
 it("the time somebody takes to press Launch doesn't count", () => {
   let seconds = 0;
   const said: string[] = [], wait = arrivalWait(() => false, (w) => void said.push(w), () => seconds * 1000);

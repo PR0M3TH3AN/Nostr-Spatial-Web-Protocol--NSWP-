@@ -129,7 +129,7 @@ export function laySign(measure: (text: string, font: string) => number, lines: 
     const titleRows = rowsOf(title, tp, true, 1);
     for (const ap of SIGN.address) {
       const addressRows = rowsOf(address, ap, false, 0.82);
-      const all = [...titleRows, ...addressRows, ...rowsOf(note, SIGN.note, false, 0.7)];
+      const all = [...titleRows, ...addressRows, ...rowsOf(note, Math.max(SIGN.note, ap), false, 0.7)];
       if (tall(all) <= room) {
         rows = all;
         break search;
@@ -509,9 +509,14 @@ export function createCrossing(o: CrossingOptions): Crossing {
       usual.clear();
     }
   };
+  /** The arrival whose doors haven't opened yet, and what its sign says. Whoever leaves it and then stays is back at them. */
+  let unopened: { to: ArriveOptions; words?: string[]; left?: boolean } | null = null;
   const enter = (next: CrossingState) => {
     // The doors of the arrival room open on the world: how long after the page began.
-    if (state === "arriving" && (next === "opening" || next === "none")) noteWorld("open", { step: "entrance", result: "ok", ms: performance.now() });
+    if (state === "arriving" && (next === "opening" || next === "none")) {
+      noteWorld("open", { step: "entrance", result: "ok", ms: performance.now() });
+      unopened = null;
+    }
     state = next;
     since = 0;
     if (!tunnel) keepInSight(next !== "none");
@@ -870,6 +875,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       return state;
     },
     arrive(a) {
+      unopened = { to: a };
       if (tunnel) {
         protect("arriving", [a.title, a.address ?? "", "Arriving…"]);
         const id = generation;
@@ -897,11 +903,13 @@ export function createCrossing(o: CrossingOptions): Crossing {
     },
     say(lines) {
       if (state !== "arriving") return;
+      if (unopened) unopened.words = lines;
       if (!tunnel) return chamber?.say(lines);
       dropSign();
       words = lines;
     },
     leave(l) {
+      if (unopened) unopened.left = true;
       if (tunnel) {
         protect("shut", [`To ${l.title}`, l.address ?? "", "Your Airlock checks the address next"]);
         return Promise.resolve();
@@ -999,6 +1007,13 @@ export function createCrossing(o: CrossingOptions): Crossing {
       hot = null;
       aimed = false;
       paintCard();
+      const back = unopened;
+      unopened = null;
+      if (back?.left) {
+        made.arrive(back.to);
+        if (back.words) made.say(back.words);
+        return;
+      }
       if (tunnel && state !== "none") {
         protect("arriving");
         return;
