@@ -57,8 +57,6 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
     let close: import("./close-room-stop.js").CloseStop | undefined;
     /** What the guard room opens with, begun before the room is built. */
     let shapes: ReturnType<typeof import("./damage.js").shapesBeside> | undefined, sheets: Promise<void> | undefined;
-    /** The rifle to pick up is on the desk: its files have come. */
-    let onDesk: Promise<void> | undefined;
     return {
       recipe: checked(await response.json()),
       ...(id === "guard" ? {
@@ -74,11 +72,10 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           mood = evening.atmosphereRows(kit, forge, () => close, extras ? light : undefined, light);
           close = walls.closeRows(kit, forge, () => mood, extras ? detail : undefined, shapes && (() => shapes!), detail);
           if (forge.blockout.placeLit) (await import("./room-costs-stop.js")).guardCosts(kit, forge, mood, close);
-          const late = new Promise((done) => setTimeout(done, extrasWithin));
-          if (!extras) return void await Promise.race([onDesk, late]);
+          if (!extras) return;
           // Both are there in the first picture, not a moment after it. What takes too long comes in later by itself.
           mood.frame(); close.frame();
-          await Promise.race([Promise.allSettled([shapes, sheets, onDesk]), late]);
+          await Promise.race([Promise.allSettled([shapes, sheets]), new Promise((done) => setTimeout(done, extrasWithin))]);
           close.frame();
         },
         frame() { shadows?.frame(); mood?.frame(); close?.frame(); },
@@ -90,9 +87,9 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
         }
         if (id === "guard" && forge.fx.models) {
           const desk = await import("./guard-dressing.js");
-          // The one to pick up, where this world offers it (its world.json). Until then, the one that is only looked at.
-          onDesk = desk.rifleOnDesk(kit, forge.group);
-          if (!onDesk) forge.fx.models.previewDressing = desk.guardDressing(await rifle());
+          // The one to pick up, where this world offers it (its world.json). Until its files have come, the one that is only looked at.
+          const offered = desk.rifleOnDesk(kit, forge.group), looked = rifle();
+          desk.dressDesk(forge.fx.models, await looked, offered);
         }
         // Use the visitor's switches, not the measurement overrides. Fine
         // surfaces already respond to the headset frame budget in Forge.

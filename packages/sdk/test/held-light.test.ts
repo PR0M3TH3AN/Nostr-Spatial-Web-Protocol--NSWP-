@@ -237,3 +237,16 @@ it("makes nothing for what lies there without a lamp, or no longer", () => {
   w.frame(60);
   expect([w.light.ready, w.made.length]).toEqual([false, 0]);
 });
+
+it("makes ready for the light going out what came into the world while it shone", () => {
+  const w = world();
+  w.lamps.hold("", lampOn().model);
+  w.lamps.set("", { lamp: true });
+  w.frame(100);
+  const late = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  w.scene.add(late);
+  w.known.set(late.material, { currentProgram: {} });
+  w.made.length = 0;
+  w.frame(300);
+  expect(w.made).toContainEqual({ spots: 0, shadows: false });
+});

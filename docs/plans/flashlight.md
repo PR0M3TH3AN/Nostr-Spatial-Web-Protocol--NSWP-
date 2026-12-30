@@ -56,6 +56,16 @@ slope (the sine of the angle): a centimeter at a slant at 2 m, next to nothing f
 
 **Other people's:** the nearest two, without shadows, as two more spotlights (a set of programs of its own, made only
 when somebody else here has a lamp). Their reach ends behind the wall they point at.
+**Still open there:** only the middle of the cone is looked along (`wallAhead` in `flashlight.ts`), so in a passage their light also falls on what is behind
+its side walls. The shortest of five looks is no way out: one of them always meets the floor some 3 m ahead, and a lamp before a doorway would go dark behind it.
+What would do: four more looks along the cone's edge, up, down and to both sides, and in `fgTorchLight` a light that ends to each side at the plane
+its own look met, softened over some 20 cm. That is one more vec4 for each of the two in every lit program, with the headset at 194 of 224.
+
+**What comes and goes while a lamp shines** has its other programs made as well, for the picture the lamp goes out in, and for somebody else's going on or off. The scene
+is gone through for that only once something new was drawn (`drawnSoFar` in `lit-ready.ts`). As soon as a picture is drawn, the sun and all that was
+lent a shadow are as they were (`undo`), so what the world changes before the next picture stays.
+
+**A photo** taken with the kit's camera is lit as the visitor saw it a moment before, from where their light stood then (`isPhoto`). A mirror's or a thumbnail's picture isn't.
 
 **What isn't lit by three's lights** reads one set of numbers for this visitor's own lamp, with one question a pixel or
 corner while it is off: the sky (the beam before it), water (glint, foam, beam), falling rain and snow, and the puddles,

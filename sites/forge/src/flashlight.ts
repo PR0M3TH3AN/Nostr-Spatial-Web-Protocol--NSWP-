@@ -6,15 +6,15 @@
 // picture has a tile beside it, which is the sun's second view for three's own shadow pass. The pass is cut to that tile, so the
 // sun keeps the picture it has. Where the sun throws no shadow the tile is all there is.
 import * as T from "three";
-import { castingBodies, createLitReady, type HeldLamp, type HeldLamps } from "nswp-sdk/three";
+import { castingBodies, createLitReady, onSceneFrameEnd, type HeldLamp, type HeldLamps } from "nswp-sdk/three";
 import { onComputer } from "./computer.js";
 import { OTHERS, OWN, torch, torchUniforms } from "./flashlight-shader.js";
 import { casterRules, lampStands } from "./flashlight-casters.js";
 import { shadeLayer } from "./shadow-edge.js";
 import type { Glow } from "./wet-floor.js";
 
-/** Which lamps shine: none, this visitor's own, or anybody's. Each has its set of programs. */
-type Kind = "own" | "all";
+/** Which lamps shine: this visitor's own, anybody's, or none. Each has its set of programs. */
+type Kind = "own" | "all" | "off";
 /** What three asks of a light's shadow, view by view. Its published types know less of it. */
 type Shadow = Pick<T.DirectionalLightShadow, "mapSize" | "map" | "needsUpdate" | "autoUpdate"> & {
   getViewportCount(): number; getCamera(i: number): T.Camera; getFrustum(i?: number): T.Frustum; getViewport(i: number): T.Vector4; getFrameExtents(): T.Vector2; updateMatrices(light: T.Light, camera?: T.Camera): void;
@@ -54,18 +54,22 @@ export class Flashlight {
   constructor(private readonly scene: T.Scene, private readonly sun: T.DirectionalLight, /** The Forge's world, whose space its plants stand in. */ private readonly world: T.Object3D) {
     const s = this.shadow = sun.shadow as unknown as Shadow, was = { count: s.getViewportCount, camera: s.getCamera, cone: s.getFrustum, port: s.getViewport, wide: s.getFrameExtents, aim: s.updateMatrices };
     this.eye.userData.farSide = true;
+    // As soon as a picture is drawn all is the world's again: what the world changes until the next one stays changed.
+    onSceneFrameEnd(scene, renderer => this.undo(renderer));
     this.bodies = castingBodies(scene, { ...casterRules, shadow: sun.shadow });
     this.programs = createLitReady<Kind>(scene, (kind, run) => {
       const { renderer } = this, was = [sun.castShadow, renderer?.shadowMap.enabled, this.own.visible, this.others[0]!.visible] as const;
-      for (const l of [this.own, ...this.others]) { if (l.parent !== scene) scene.add(l); l.visible = l === this.own || kind === "all"; }
-      sun.castShadow = true;
-      if (renderer) renderer.shadowMap.enabled = true;
+      for (const l of [this.own, ...this.others]) { if (l.parent !== scene) scene.add(l); l.visible = kind === "all" || kind === "own" && l === this.own; }
+      if (kind !== "off") {
+        sun.castShadow = true;
+        if (renderer) renderer.shadowMap.enabled = true;
+      }
       try { run(); } finally {
         sun.castShadow = was[0]; this.own.visible = was[2];
         for (const l of this.others) l.visible = was[3];
         if (renderer) renderer.shadowMap.enabled = !!was[1];
       }
-    }, () => this.lamps.map(l => l.model), casterRules.depth);
+    }, () => this.lamps.map(l => l.model), casterRules.depth, "off");
     const extents = new T.Vector2(1, 1), port = new T.Vector4();
     const isTile = (i: number) => this.tileToo && i === (this.sunToo ? 1 : 0);
     s.getFrameExtents = () => extents.set(this.widened ? 1 + this.tile / s.mapSize.x : 1, 1);
@@ -113,6 +117,8 @@ export class Flashlight {
 
   private renderer?: T.WebGLRenderer;
   private lamps: readonly HeldLamp[] = [];
+  /** Where this visitor's own stood in their last picture. */
+  private readonly stood = { at: new T.Vector3(), way: new T.Vector3(), known: false };
   /** For a trial: what of making it ready took a millisecond or more. */
   get steps() { return this.programs.slow; }
   /** Whether the light on this visitor's own thing shines in this picture. */
@@ -120,7 +126,7 @@ export class Flashlight {
   /** Whether a press would show at once. */
   get prepared() { return this.programs.has("own"); }
 
-  /** First of all in a picture: the sun is as the last one found it. */
+  /** Once a picture is drawn, and first of all in the next: the sun, and what throws a shadow, are as the last one found them. */
   undo(renderer?: T.WebGLRenderer) {
     this.bodies.back(); this.sunOnly(true);
     const { kept } = this;
@@ -133,29 +139,37 @@ export class Flashlight {
   /**
    * Once a picture, when the sun and its shadow are settled and before anything is drawn. `air`: how much the air throws back, 0 to 1.
    * `main`: the visitor's own picture. `reach`: how far another's light goes before it meets a wall. `stands`: where this visitor's own is.
-   * Without them, everywhere, and at its lens.
+   * Without them, everywhere, and at its lens. `photo`: a picture they take, lit as their own was a moment ago.
    */
-  before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp, eye: T.Matrix4, byEye: boolean) => Pick<HeldLamp, "at" | "way">) {
+  before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp, eye: T.Matrix4, byEye: boolean) => Pick<HeldLamp, "at" | "way">, photo = false) {
     // Where the hands are by now.
     held?.update();
     const lamps = allowed && held ? held.lamps : [], carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
     this.renderer = renderer; this.lamps = lamps;
-    const mine = carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || { at: carried.at, way: carried.way }) };
+    const { stood } = this, seen = main || photo;
+    const mine = carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || (photo && stood.known ? stood : { at: carried.at, way: carried.way })) };
+    if (main && (stood.known = !!mine?.on)) { stood.at.copy(mine!.at); stood.way.copy(mine!.way); }
     // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
     if (!lamps.length && allowed && main && !this.prepared && held?.nearby(across.setFromMatrixPosition(camera.matrixWorld))) this.programs.step(renderer, camera, "own");
-    else if (lamps.length && main) this.programs.step(renderer, camera, mine && !this.programs.has("own") ? "own" : theirs.length ? "all" : "own");
+    else if (lamps.length && main) {
+      const kinds: Kind[] = theirs.length ? ["all"] : [];
+      if (mine) kinds.push("own");
+      // From the last picture: while one shines, what comes into the world is made ready for when none does.
+      if (this.own.visible) kinds.push("off");
+      this.programs.step(renderer, camera, mine && !this.programs.has("own") ? "own" : kinds);
+    }
     else if (!lamps.length) { this.programs.rest(); if (!this.widened) this.free(); }
     if (held) held.ready = this.prepared;
     const shining = theirs.filter(l => l.on), kind: Kind | undefined = shining.length && this.programs.has("all") ? "all" : mine?.on && this.programs.has("own") ? "own" : undefined;
     // A picture for a mirror or a thumbnail keeps the programs, but it isn't lit: what it shows would outlast the light.
-    const own = main && !!kind && !!mine?.on;
+    const own = seen && !!kind && !!mine?.on;
     this.own.visible = !!kind;
     for (const l of this.others) l.visible = kind === "all";
     if (kind) this.place(this.own, mine ?? shining[0]!, own ? this.power : 0, torch.far, own ? air : 0);
     if (kind === "all") {
       const from = across.setFromMatrixPosition(camera.matrixWorld).clone();
       shining.sort((a, b) => a.at.distanceToSquared(from) - b.at.distanceToSquared(from));
-      this.others.forEach((l, i) => { const lamp = main ? shining[i] : undefined; this.place(l, lamp ?? shining[0]!, lamp ? this.power : 0, lamp ? Math.min(torch.far, reach?.(lamp) ?? torch.far) : torch.far, lamp ? air : 0); });
+      this.others.forEach((l, i) => { const lamp = seen ? shining[i] : undefined; this.place(l, lamp ?? shining[0]!, lamp ? this.power : 0, lamp ? Math.min(torch.far, reach?.(lamp) ?? torch.far) : torch.far, lamp ? air : 0); });
     }
     this.widen(!!kind);
     this.tileToo = own;

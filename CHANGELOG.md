@@ -74,6 +74,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   they said it last (`kit.lamps.heard`); your own press shows at once. Muting their items turns their light and laser off for you too. A lamp whose lens lies more than 5 cm
   off its thing, or that glows larger than it, isn't offered. Typing in the chat or a comment turns nothing on. A plain `keydown` listener of a world's own on the window isn't told of F
   while a lamp is in hand: the lamp has the key first.
+- **Turning a flashlight off doesn't stop the picture either**, nor does somebody else's going on or off, for things that came into the world while one shone. While a
+  lamp is only held, the scene is no longer gone through again and again. `createLitReady(…).step` takes several kinds, and `usual` names the one without the light. `isPhoto(camera)` tells a
+  world that makes its light itself that a picture is somebody's photo. In the Forge a photo has their flashlight in it, and the ground keeps its sun shadow over a district's edge.
 - **An item that asks before its maker's code runs names the press you made**: "Press it again to take it.", in a headset "Squeeze the grip again to take it.", and
   Hold only on the Hold button. The question is short enough to be read whole in a headset.
 - **A rifle is held at the shoulder on a flat screen** (`HELD_HOLD_SHOULDER`): twice as large as before, its muzzle just below and right of the middle, its stock

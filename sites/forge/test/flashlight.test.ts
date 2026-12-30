@@ -294,3 +294,92 @@ it("is made ready while one lies near for the taking, and shines in the first pi
   r.frame();
   expect(r.spots()).toBe(1);
 });
+
+it("gives the world its things back as soon as the picture is drawn: what it changes before the next one stays changed", () => {
+  const r = room(), chunk = new T.Mesh(new T.BoxGeometry(), new T.MeshLambertMaterial());
+  // A piece of ground on its way in, as a crossing stages it.
+  chunk.castShadow = false; r.world.add(chunk);
+  r.lamps.hold("", r.model); r.lamps.set("", { lamp: true });
+  r.frame(60);
+  const end = () => (r.scene.onAfterRender as (...a: unknown[]) => void)(r.renderer, r.scene, r.camera);
+  r.pass();
+  expect(chunk.castShadow).toBe(true);
+  end();
+  expect(chunk.castShadow).toBe(false);
+  // It is the ground now, and throws its shadow in the sun.
+  chunk.castShadow = true;
+  for (let i = 0; i < 3; i++) { r.frame(); r.pass(); end(); }
+  expect(chunk.castShadow).toBe(true);
+  r.lamps.set("", { lamp: false }); r.frame();
+  expect(chunk.castShadow).toBe(true);
+});
+
+/** A renderer that makes a material's program for a number of lamps when it is asked to, or in the picture if nobody asked before. */
+function programs(counted: boolean) {
+  const scene = new T.Scene(), sun = new T.DirectionalLight(), world = new T.Group(), camera = new T.PerspectiveCamera(), late: string[] = [];
+  scene.add(sun, world, camera);
+  const made = new Map<unknown, Map<number, object>>(), now = new Map<unknown, object>(), list: { id: number }[] = [], memory = { geometries: 0 }, drawn = new Set<unknown>();
+  let scans = 0;
+  const spots = (s: T.Object3D) => { let n = 0; s.traverseVisible(o => { if ((o as T.SpotLight).isSpotLight) n++; }); return n; };
+  const get = (m: T.Material, n: number, inPicture: boolean) => {
+    const of = made.get(m) ?? new Map<number, object>(); made.set(m, of);
+    if (!of.has(n)) { const p = { id: list.length }; of.set(n, p); list.push(p); if (inPicture) late.push(`${m.name}, ${n} lamps`); }
+    now.set(m, of.get(n)!);
+  };
+  const traverse = scene.traverse.bind(scene); scene.traverse = fn => { scans++; traverse(fn); };
+  const renderer = {
+    ...(counted && { info: { programs: list, memory } }), shadowMap: { enabled: false, autoUpdate: true, needsUpdate: false }, xr: { enabled: false }, properties: { get: (m: unknown) => ({ currentProgram: now.get(m) }) },
+    getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, setRenderTarget() {}, render() {},
+    compile(o: T.Object3D, _: T.Camera, stand: T.Scene) { const n = spots(stand); o.traverse(x => get((x as T.Mesh).material as T.Material, n, false)); },
+  } as unknown as T.WebGLRenderer;
+  const lamps = createHeldLamps({ lights: true }), light = new Flashlight(scene, sun, world);
+  const frame = (times = 1) => { for (let i = 0; i < times; i++) {
+    light.undo(renderer); light.before(renderer, camera, lamps, 0, true, true);
+    const n = spots(scene);
+    world.traverse(o => { const m = o as T.Mesh; if (!m.isMesh) return; if (!drawn.has(m.geometry)) { drawn.add(m.geometry); memory.geometries++; } get(m.material as T.Material, n, true); });
+  } };
+  const add = (name: string) => world.add(new T.Mesh(new T.BoxGeometry(), new T.MeshLambertMaterial({ name })));
+  const hold = (who: string) => { const m = new T.Group(), l = new T.Group(); l.name = "flashlight"; m.add(l); scene.add(m); lamps.hold(who, m); };
+  add("wall");
+  return { lamps, frame, add, hold, late, scans: () => scans };
+}
+it.each([true, false])("makes nothing in the picture its light goes out in, nor in one where somebody else's comes or goes, for what came meanwhile (told what is drawn: %s)", counted => {
+  const r = programs(counted), lit = (who: string, lamp: boolean) => { r.late.length = 0; r.lamps.set(who, { lamp }); r.frame(3); return r.late; };
+  r.hold(""); r.frame(300);
+  expect(lit("", true)).toEqual([]);
+  r.add("tree"); r.frame(300);
+  expect(lit("", false)).toEqual([]);
+  // With somebody else there, each of the three ways may come next.
+  r.hold("p"); r.frame(300);
+  for (const [who, on, name] of [["p", true, "rock"], ["", true, "fern"], ["p", false, "crate"], ["", false, "door"], ["p", true, "sign"], ["p", false, "lamp"]] as const) {
+    expect(lit(who, on), name).toEqual([]);
+    r.add(name); r.frame(400);
+  }
+  expect(lit("", true)).toEqual([]); expect(lit("", false)).toEqual([]);
+});
+it("goes through the world again only once something new was drawn", () => {
+  const r = programs(true);
+  r.hold(""); r.frame(300);
+  const had = r.scans(); r.frame(1000);
+  expect(r.scans()).toBe(had);
+  r.add("tree"); r.frame(200);
+  expect(r.scans()).toBeGreaterThan(had); expect(r.scans()).toBeLessThan(had + 6);
+  r.lamps.set("", { lamp: true }); r.frame(300);
+  const lit = r.scans(); r.frame(1000);
+  expect(r.scans()).toBe(lit);
+});
+
+it("lights a photo as the visitor saw it a moment ago, wherever the camera that takes it stands, and no other picture beside theirs", () => {
+  const r = room(), lit = () => torchUniforms.torchAt.value.w > 0, stands = () => ({ at: new T.Vector3(1, 2, 3), way: new T.Vector3(1, 0, 0) });
+  const picture = (main: boolean, photo: boolean) => { r.light.undo(r.renderer); r.light.before(r.renderer, r.camera, r.lamps, 0, true, main, undefined, stands, photo); };
+  r.lamps.hold("", r.model); r.lamps.set("", { lamp: true });
+  for (let i = 0; i < 60; i++) picture(true, false);
+  expect(lit()).toBe(true);
+  picture(false, false);
+  expect(lit()).toBe(false);
+  picture(false, true);
+  expect([lit(), torchUniforms.torchAt.value.toArray().slice(0, 3), torchUniforms.torchWay.value.x]).toEqual([true, [1, 2, 3], 1]);
+  expect(r.pass().casts.length).toBeGreaterThan(0);
+  r.lamps.set("", { lamp: false }); picture(true, false); picture(false, true);
+  expect(lit()).toBe(false);
+});

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import type { WorldKit } from "../../shared/world.js";
-import { guardDressing, onItsSide, rifleOnDesk } from "../src/guard-dressing.js";
+import { dressDesk, guardDressing, onItsSide, rifleOnDesk } from "../src/guard-dressing.js";
 import { readModel } from "../src/studio-file.js";
 
 const file = readFileSync(new URL("../rifle-trial/rifle.forge-model.json", import.meta.url), "utf8");
@@ -73,6 +73,24 @@ it("lays the item there in its place where the world offers it: on its right sid
   // It points as the one that is only looked at does, within some degrees: its muzzle keeps clear of the radio's knobs.
   const way = at("front").sub(at("base")).normalize();
   expect(way.dot(new THREE.Vector3(-Math.sin((186 * Math.PI) / 180), 0, -Math.cos((186 * Math.PI) / 180)))).toBeGreaterThan(0.99);
+});
+
+it("shows the one that is only looked at until the real one is drawn, and for good where that never comes", async () => {
+  const desk = (real: Promise<void> | undefined) => {
+    const dropped: string[] = [], models: { previewDressing?: (a: never[]) => { hash: string }[]; drop(h: string): void } = { drop: (h) => void dropped.push(h) };
+    dressDesk(models as never, file, real);
+    return { dropped, shown: () => models.previewDressing?.([]).map((a) => a.hash) ?? [] };
+  };
+  const [hash] = guardDressing(file)([]).map((a) => a.hash);
+  let came!: () => void;
+  const real = desk(new Promise<void>((done) => (came = done)));
+  expect([real.shown(), real.dropped]).toEqual([[hash], []]);
+  came(); await Promise.resolve(); await Promise.resolve();
+  expect([real.shown(), real.dropped]).toEqual([[], [hash]]);
+  for (const never of [desk(undefined), desk(new Promise(() => {}))]) {
+    await new Promise((done) => setTimeout(done, 5));
+    expect([never.shown(), never.dropped]).toEqual([[hash], []]);
+  }
 });
 
 it("leaves the desk as it was where the world doesn't offer it", () => {

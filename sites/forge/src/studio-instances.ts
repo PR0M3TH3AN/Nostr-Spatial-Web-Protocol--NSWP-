@@ -497,6 +497,15 @@ export class PlacedModels {
     if (!this.groups.size || !this.sample.moved(eye)) return;
     for (const batch of this.groups.values()) batch.viewer(eye);
   }
+  /** Takes one kind out of the scene now, and its shadow with it. It comes back with the next placing, if it is still asked for. */
+  drop(hash: string) {
+    const batch = this.groups.get(hash);
+    if (!batch) return;
+    batch.dispose();
+    for (const list of [this.stirred, this.moving, this.dynamic]) (list as Set<unknown>).delete(batch);
+    this.groups.delete(hash);
+    this.gone = true;
+  }
   prepare(assets: Asset[] = []) {
     if(this.previewDressing)assets=this.previewDressing(assets);
     const missing = assets.filter(a=>!this.groups.has(a.hash));

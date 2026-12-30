@@ -163,7 +163,7 @@ export interface HeldLightOptions {
   /** A computer: a finer picture of depths. */
   fine?: boolean;
 }
-type Kind = "own" | "all";
+type Kind = "own" | "all" | "off";
 
 /** The lights themselves, made with the first lamp in anyone's hand: a world where nobody holds one has nothing of this. */
 function lights(scene: THREE.Scene, lamps: HeldLamps, fine: boolean) {
@@ -200,13 +200,13 @@ function lights(scene: THREE.Scene, lamps: HeldLamps, fine: boolean) {
   let renderer: THREE.WebGLRenderer | null = null;
   const programs = createLitReady<Kind>(scene, (kind, run) => {
     const { shadowMap } = renderer!, was = [mine.visible, others[0]!.visible, shadowMap.enabled] as const;
-    show(kind);
-    shadowMap.enabled = true;
+    show(kind === "off" ? null : kind);
+    if (kind !== "off") shadowMap.enabled = true;
     try { run(); } finally {
       show(was[0] ? (was[1] ? "all" : "own") : null);
       shadowMap.enabled = was[2];
     }
-  }, () => lamps.lamps.map((l) => l.model));
+  }, () => lamps.lamps.map((l) => l.model), undefined, "off");
   return {
     mine, others, bodies, show, programs,
     on: (r: THREE.WebGLRenderer) => void (renderer = r),
@@ -256,7 +256,7 @@ export function createHeldLight({ scene, lamps, fine = false }: HeldLightOptions
     if (soon) programs.step(renderer, camera, "own");
     else if (!lamps.lamps.length) programs.rest();
     // This visitor's first: another's may come and go.
-    else if (main) programs.step(renderer, camera, own && !programs.has("own") ? "own" : theirs.length ? "all" : "own");
+    else if (main) programs.step(renderer, camera, own && !programs.has("own") ? "own" : [...(theirs.length ? ["all" as const] : []), ...(own ? ["own" as const] : []), ...(mine.visible ? ["off" as const] : [])]);
     lamps.ready = programs.has("own");
     const lit = theirs.filter((l) => l.on);
     const kind: Kind | null = lit.length && programs.has("all") ? "all" : own?.on && programs.has("own") ? "own" : null;

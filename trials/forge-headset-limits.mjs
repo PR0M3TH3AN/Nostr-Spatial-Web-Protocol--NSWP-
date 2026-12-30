@@ -3,7 +3,7 @@
 // After building with --quest-tour: node trials/forge-headset-limits.mjs <dist> <out> desk|headset [place …]. No server, no login.
 // WATER=sky: with "Reflections in water" at "Sky only".
 // LAMP=1 holds a lit flashlight in every place, and lets two other people hold one: a lit program carries more than an unlit one.
-// A place where no lamp shines then fails. Only the empty room has none: it is a page of its own, without the kit.
+// A place where no lamp shines then fails: where no picture is drawn with a program that has the lamp's light in it. Only the empty room has none: it is a page of its own, without the kit.
 // REFUSE=1 makes programs over the limit fail as they do there, so the pictures show what a visitor would see.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
@@ -176,13 +176,23 @@ async function shine(page) {
   await settled(page);
   const failed = faults.get(page).find(t => /world frame:/.test(t));
   if (failed) throw Error("With the flashlights on: " + failed);
-  return from === "map" ? "3 lamps lit, down from the map" : "3 lamps lit";
+  // Three lights in the scene say nothing about what is drawn. So: what the next pictures are drawn with.
+  await page.evaluate(() => window.__limits.fresh());
+  await page.waitForTimeout(2500);
+  const lit = await page.evaluate(() => { const l = window.__limits().filter(r => r.shown); return [l.filter(r => r.torch).length, l.length]; });
+  if (!lit[0]) throw Error("No flashlight was lit: none of the " + lit[1] + " programs the picture is drawn with has its light.");
+  return "lit in " + lit[0] + " of the " + lit[1] + " programs drawn with" + (from === "map" ? ", down from the map" : "");
 }
 async function judge(page, place, name, own = false) {
   const lamps = !process.env.LAMP ? "" : place === EMPTY ? "no lamp: a page without the kit" : await shine(page);
   const list = await page.evaluate(() => window.__limits()), over = list.filter(r => r.over.length), most = k => Math.max(0, ...list.map(r => r[k]));
   if (process.env.SHOTS !== "0") await page.screenshot({ path: join(out, name + ".png") });
-  seen.push({ place, list });
+  // One that the chip refused isn't in the list, and may be the largest of all.
+  const refused = await page.evaluate(() => window.__limits.unlinked()), errors = (faults.get(page) ?? []).filter(t => /Shader Error|WebGLProgram|world frame:/.test(t));
+  if (!process.env.REFUSE) for (const r of refused) { failed++; console.log("FAIL " + (place || "front page") + ": didn't link:", r.name, r.log.replace(/\s+/g, " ").slice(0, 300)); }
+  if (!process.env.REFUSE && errors.length) { failed++; console.log("FAIL " + (place || "front page") + ": in the page:", [...new Set(errors)].slice(0, 3).join(" | ").replace(/\s+/g, " ").slice(0, 600)); }
+  if (!list.length) throw Error("No program was made at all.");
+  seen.push({ place, list, refused });
   // Under the finished light, a headset's walls have a short way for the one lamp that counts (surface-close.ts). Lost once without a word.
   const short = list.filter(r => r.short !== undefined), long = short.filter(r => !r.short).length;
   if (short.length) console.log("      the short way for one lamp:", short.length - long, "of", short.length, "programs");
