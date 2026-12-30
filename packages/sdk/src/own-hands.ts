@@ -14,6 +14,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { drawnOver } from "./held-over.js";
+import { takesItemLight } from "./item-light.js";
 import { ELBOWS, WORN } from "./own-hands-fits.js";
 import { between, holdFor, jointsOf, mirrored, sleeveOf, wristOf, type HandLook, type ItemHold } from "./own-hands-pose.js";
 import { holdUntilWarm, WARM } from "./warm.js";
@@ -154,6 +155,8 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
     const two = { right: tied(file, false), left: tied(file, true) };
     // One copy of the material for both sides (`drawnOver`), over the world as the item in them is, and among its parts.
     const both = new THREE.Group().add(two.right.root, two.left.root);
+    // The place's own light, where a world says it, as the item in them takes it.
+    takesItemLight(both);
     drawnOver(both, true);
     object.add(two.right.root, two.left.root);
     return two;
@@ -187,6 +190,7 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
   const joints = new Map<string, THREE.Matrix4>();
   const [wrist, cuff, arm, inItem, own] = [0, 0, 0, 0, 0].map(() => new THREE.Matrix4()) as [THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4];
   const elbow = new THREE.Vector3();
+  const from = new THREE.Vector3();
 
   return {
     object,
@@ -230,8 +234,9 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
           }
         }
         const [x, y, z] = left ? ELBOWS.front : ELBOWS.main;
-        elbow.set(held.side === "left" ? -x : x, y, z).applyMatrix4(inItem);
+        elbow.set(held.side === "left" ? -x : x, y, z).transformDirection(inItem);
         if (left) elbow.x = -elbow.x;
+        elbow.add(from.setFromMatrixPosition(wrist));
         sleeveOf(wrist, elbow, WORN[hands.look], cuff, arm);
         for (const [name, m] of [["sleeve-cuff", cuff], ["sleeve-forearm", arm]] as const) put(sleeves[side].joints.get(name)!, left ? mirrored(m) : m);
       }

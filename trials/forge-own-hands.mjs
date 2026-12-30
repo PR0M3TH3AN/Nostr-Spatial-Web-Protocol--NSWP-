@@ -105,7 +105,17 @@ async function run(name) {
     await stand(5, 6.5, 270, phone ? -8 : -12); await shot("work-desk");
     if (!phone) {
       await ev(() => window.__nswpTest.sight(true)); await wait(1200); await shot("work-sights"); await ev(() => window.__nswpTest.sight(false)); await wait(800);
-      await page.keyboard.press("f"); await wait(900); await shot("work-flashlight"); await page.keyboard.press("f"); await wait(500);
+      await page.keyboard.press("f"); await wait(900); await shot("work-flashlight");
+      // The flashlight's own shadows: the same picture with their hands and without them is the same where the hands are not.
+      const cast = await ev(() => {
+        const { scene, camera, renderer } = window.__h, gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, half = Math.floor(h * .55), layer = camera.layers.mask;
+        const draw = (mask) => { camera.layers.mask = mask; renderer.setRenderTarget(null); renderer.render(scene, camera); const px = new Uint8Array(w * half * 4); gl.readPixels(0, h - half, w, half, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+        const a = draw(layer), b = draw(layer & ~(1 << 29)); camera.layers.mask = layer;
+        let off = 0, light = 0; for (let i = 0; i < a.length; i++) { off = Math.max(off, Math.abs(a[i] - b[i])); light += a[i]; }
+        return { off, light: light / a.length, lit: window.__nswpTest.lit().lamp };
+      });
+      check(cast.lit && cast.light > 20 && cast.off <= 2, `${name}: with the flashlight on, their hands throw no shadow on the room (${cast.off} of 255 apart)`, cast);
+      await page.keyboard.press("f"); await wait(500);
     }
     const cost = await ev(() => {
       const { scene, camera, renderer, hands, o, model } = window.__h, gl = renderer.getContext(), px = new Uint8Array(4), info = renderer.info;

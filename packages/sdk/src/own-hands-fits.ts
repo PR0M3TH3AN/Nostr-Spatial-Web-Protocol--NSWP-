@@ -6,13 +6,13 @@ export const BENDS = ["index.bend", "index.side", "index.mid", "index.end", "mid
 
 /** How the jacket's sleeve is worn over each hand: slid along the arm (m), its cuff's width, the cuff's share of the arm's turn, the most it turns (degrees). */
 export const WORN: Record<HandLook, Worn> = {
-  work: { slide: 0, wide: 1, cuff: 0.55, most: 50 },
+  work: { slide: -0.006, wide: 0.96, cuff: 0.3, most: 46 },
   bulky: { slide: 0.022, wide: 0.86, cuff: 0.12, most: 34 },
-  bare: { slide: -0.032, wide: 0.84, cuff: 0.35, most: 50 },
+  bare: { slide: -0.032, wide: 0.84, cuff: 0.25, most: 46 },
 };
 
-/** Where the elbows are, from the eye (m), for a thing held at the right. */
-export const ELBOWS = { main: [0.24, -0.46, 0.02], front: [-0.2, -0.44, -0.16] } as const;
+/** The way each arm goes from its wrist to its elbow, before the eye (across, up, back; m), for a thing held at the right. */
+export const ELBOWS = { main: [0.09, -0.3, 0.17], front: [-0.27, -0.24, 0.2] } as const;
 
 /** Every item that hands were fitted to, known by its size and where its description says it is held. */
 export const HOLDS: readonly ItemHold[] = [
