@@ -1,5 +1,7 @@
 # Forge Alpha
 
+**How every world must look:** [the Forge's standard](../../docs/forge-standard.md). Read it before you change light, surfaces, water, sky or plants.
+
 **[Split Falls](kits.md#layered-waterfalls).** Open `/?recipe=/split-falls.json` or select **Split Falls · Layered streams** in Worlds. Try **Water → River & falls → Rocks** and drag a boulder. Switch to **Layer** to draw another stream over it without widening the ravine.
 
 **Preview.** Choose **Game lighting** to see the authored sky and weather, **Neutral lighting** for steady light without the sky, or **LOD wireframe** to see detail change as you move. Mint and blue show the finest terrain, violet and pink the middle bands, orange the coarsest. Grey marks geometry outside the colour bands. These controls also work on the wrist and leave the saved world unchanged.
