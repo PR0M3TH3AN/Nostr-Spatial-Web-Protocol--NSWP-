@@ -29,6 +29,7 @@ function* ground(r:Recipe){
     const box=padsFor([{...b,blend:b.blend||1}])[0]!.box;
     reserve(box[0]!,box[2]!,box[3]!,box[5]!);
   }
+  yield;
   const marks=resolveMouths(channels({...r,studio}),studio?.sea);
   for(const key of bedPages(r,marks)){
     const x=(key%20-10)*32000,z=(Math.floor(key/20)-10)*32000;
@@ -48,7 +49,7 @@ function* ground(r:Recipe){
 type Patch={x:number;z:number;radius:number;fan:number[];far:boolean};
 // Keep every original boundary vertex. Four by four cells become one
 // patch with a fan around the original center, including transition edges.
-type Surface={compact:T.BufferGeometry;update(eye:T.Vector3,pixels:number):T.BufferGeometry};
+type Surface={compact:T.BufferGeometry;adaptive:boolean;update(eye:T.Vector3,pixels:number):T.BufferGeometry};
 export function* surfaceCells(g:T.BufferGeometry,r:Recipe,lift:number):Generator<void,Surface|undefined>{
   const a=g.index!.array,p=g.attributes.position!,channel=g.attributes.channel!;
   const buried=yield* ground(r);
@@ -99,9 +100,9 @@ export function* surfaceCells(g:T.BufferGeometry,r:Recipe,lift:number):Generator
   const index=new T.BufferAttribute(a.slice(),1);
   compact.setIndex(index);
   let fresh=true;
-  return {compact,update(eye:T.Vector3,pixels:number){
+  return {compact,adaptive:patches.length>0,update(eye:T.Vector3,pixels:number){
     // Worst difference between two interpolants of [-lift,+lift].
-    const limit=Math.max(32,4*lift*pixels);
+    const limit=Math.max(32,4*lift*pixels)+1;
     let dirty=fresh;
     for(const patch of patches){
       const far=(eye.x-patch.x)**2+(eye.z-patch.z)**2>(limit+patch.radius)**2;
@@ -129,12 +130,14 @@ export function* surfaceCells(g:T.BufferGeometry,r:Recipe,lift:number):Generator
 // A new drawing, even with an unchanged water level, immediately falls back
 // to the full sheet. Spread the proof over spare fractions of a millisecond.
 export class WaterCells {
+  get preparing(){return !!this.work;}
   private source?:T.BufferGeometry;
   private world?:Recipe;
   private lift=-1;
   private work?:ReturnType<typeof surfaceCells>;
   private result?:Surface;
   private readonly point=new T.Vector3();
+  private readonly other=new T.Vector3();
   private readonly size=new T.Vector2();
   private shown?:T.Mesh;
   private reset=()=>{
@@ -145,7 +148,7 @@ export class WaterCells {
       g.dispose();
     }
     this.source?.removeEventListener("dispose",this.reset);
-    this.source=this.work=this.result=undefined;
+    this.source=this.work=this.result=this.world=undefined;
   };
   begin(sheet:T.Mesh,r:Recipe,lift:number,model:T.Object3D,camera:T.Camera,renderer:T.WebGLRenderer){
     const g=sheet.geometry;
@@ -164,7 +167,13 @@ export class WaterCells {
       }while(performance.now()<until);
     }
     if(!this.result)return;
+    if(!this.result.adaptive){
+      this.shown=sheet;
+      sheet.geometry=this.result.update(this.point,0);
+      return;
+    }
     const eyes=camera instanceof T.ArrayCamera?camera.cameras:[camera];
+    if(!eyes.length)return;
     let pixels=0;
     renderer.getDrawingBufferSize(this.size);
     for(const c of eyes){
@@ -175,6 +184,7 @@ export class WaterCells {
       pixels=Math.max(pixels,scale*(1+((1+Math.abs(e[8]!))/e[0]!)**2+((1+Math.abs(e[9]!))/e[5]!)**2));
     }
     this.point.setFromMatrixPosition(eyes[0]!.matrixWorld);
+    for(const e of eyes)if(this.other.setFromMatrixPosition(e.matrixWorld).distanceToSquared(this.point)>1)return;
     model.worldToLocal(this.point);
     this.shown=sheet;
     sheet.geometry=this.result.update(this.point,pixels);

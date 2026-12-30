@@ -1,4 +1,4 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once]
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside]
 // Same XR animation frame and pose. Compare either pixelWork.fades or
 // full water captures against the room cuts at the same resolution.
 import assert from "node:assert/strict";
@@ -9,11 +9,11 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS } from "./program-limits.mjs";
 
-function install({doors,once}) {
+function install({doors,once,outside}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
-  const plane = doors && f.surroundings.plane, inside = plane?.inside;
-  if (doors && !inside) throw Error("Missing mirror hook");
+  const plane = (doors||outside) && f.surroundings.plane, inside = plane?.inside;
+  if ((doors||outside) && !inside) throw Error("Missing mirror hook");
   if (work.fades !== true) throw Error("Missing default fade branches");
   const source = gl.shaderSource;
   gl.shaderSource = function (shader, text) {
@@ -27,9 +27,10 @@ function install({doors,once}) {
   // Force distinct Three program keys, including on the first comparison against already warmed walls.
   function use(on) {
     if (once) { f.roomView.wallsOnce = on; return; }
-    if (doors) {
+    if (doors||outside) {
       plane.clear();
-      plane.inside = on ? inside : undefined;
+      if(outside) f.roomView.fromOutside=on;
+      plane.inside = outside||on ? inside : undefined;
       plane.measure = "smaller"; // Same XR dimensions, no alternate-frame reuse.
       // Schedule a fresh ground iterator. A second use of the old iterator would omit terrain.
       f.surroundings.reflect(r, f.meshes.values(), f.localEye, 0);
@@ -63,7 +64,7 @@ function install({doors,once}) {
             walls[i].push([o.id,0,r.info.render.triangles-triangles,!!o.wallSource,o.name==="forge-water"]);
             return result;
           }
-          if (doors) { walls[i].push([o.id, 0]); return result; }
+          if (doors||outside) { walls[i].push([o.id, 0]); return result; }
           const variant = sources.get(r.properties.get(m).currentProgram?.fragmentShader);
           if (variant !== undefined) {
             if (variant.joint !== work.fades) throw Error("Stale wall program");
@@ -80,8 +81,9 @@ function install({doors,once}) {
         render.call(r, s, c);
         if (!capture) return;
         if (once) captures.push(walls.map(list=>({
-          triangles:list.reduce((n,a)=>n+a[2],0),compact:list.some(a=>a[3]),water:list.some(a=>a[4]),programs:r.info.programs.length
+          triangles:list.reduce((n,a)=>n+a[2],0),compact:list.some(a=>a[3]),water:list.reduce((n,a)=>n+(a[4]?a[2]:0),0),programs:r.info.programs.length
         })));
+        if(outside)captures.push({eyes:plane.count,calls:plane.calls,triangles:plane.triangles,water:plane.status.water});
         if (doors) {
           if (plane.errors || plane.work || plane.reused || plane.status.water !== -2 || plane.status.share < 1)
             throw Error("Mirror unavailable or unsettled");
@@ -114,7 +116,7 @@ function install({doors,once}) {
         }
         draw(false); draw(true);
         const before = draw(false, true), after = draw(true, true), repeat = draw(false, true);
-        if ((!once && before.ids !== after.ids) || before.ids !== repeat.ids) throw Error("Different wall draws");
+        if ((!once && !outside && before.ids !== after.ids) || before.ids !== repeat.ids) throw Error("Different wall draws");
         const saved = before.lengths.map((n, i) => n - after.lengths[i]);
         if (saved.some(n => n < 0)) throw Error("Longer fragment source");
         const views = r.xr.getCamera().cameras.map(c => c.viewport.toArray());
@@ -139,7 +141,7 @@ function install({doors,once}) {
         r.renderBufferDirect = direct;
         if(door){door.position.z=at;door.updateMatrixWorld();}
         if(b.state!==prior && once && name==="cut"){b.apply(prior);b.viewer(f.localEye);}
-        use(true); render.call(r, s, c); if (doors) plane.measure = undefined; }
+        use(true); render.call(r, s, c); if (doors||outside) plane.measure = undefined; }
     };
   });
   window.png = async name => {
@@ -154,7 +156,7 @@ function install({doors,once}) {
   };
 }
 
-const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways", once = check === "walls-once";
+const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways", once = check === "walls-once", outside=check==="outside";
 assert.ok(dist && out && mode === "headset", "Expected <joined dist> <out> headset");
 mkdirSync(resolve(out), { recursive: true });
 const timeout = setTimeout(() => { console.error("190 s deadline"); process.exit(2); }, 190000);
@@ -180,9 +182,9 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,once});
+  await page.evaluate(install, {doors,once,outside});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
-  const poses = once ? {
+  const poses = outside ? Object.fromEntries(["desk","corridor","control","lab","plant","flooded","yard","road","mountain"].map(id=>[id,{id}])) : once ? {
     desk:{id:"desk"},corridor:{id:"corridor"},control:{},turn:{yaw:105},lab:{id:"lab"},gate:{id:"lab",yaw:90},
     plant:{id:"plant"},flooded:{id:"flooded",pitch:-28},yard:{id:"yard"},road:{id:"road"},mountain:{id:"mountain"},cut:{yaw:0}
   } : doors ? {
@@ -199,7 +201,7 @@ try {
     }, pose);
     await page.waitForFunction(({ x, z }) => {
       const f = window.__forge.theForge();
-      return !f.settling && Math.hypot(f.localEye.x - x, f.localEye.z - z) < .15;
+      return (!f.roomView.preparing) && !f.settling && Math.hypot(f.localEye.x - x, f.localEye.z - z) < .15;
     }, target);
     let pair;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -214,13 +216,15 @@ try {
       assert.deepEqual(pair.captures.map(m => m.eyes), [2, wet ? 2 : 0, 2]);
       assert.ok(pair.captures[0].calls > 0 && pair.captures[1].calls <= pair.captures[0].calls);
     }
+    if(outside && ["yard","road","mountain"].includes(name)&&pair.captures[0].water===-2)
+      assert.equal(pair.captures[1].eyes,0,"Hidden still mirror");
     if (once) for (let i=0;i<2;i++) {
       const [a,b,c]=pair.captures.map(rows=>rows[i]);
       assert.deepEqual(a,c);
       assert.equal(a.compact,false);
       assert.equal(a.programs,b.programs);
       if(name==="control")assert.ok(a.water && !b.water && b.compact && b.triangles<a.triangles);
-      if(name==="flooded")assert.ok(b.water);
+      if(name==="flooded")assert.ok(b.water>0 && b.water<a.water,"Flooded sheet did not shrink");
       if(["yard","road","mountain"].includes(name))assert.ok(b.triangles<=a.triangles);
     }
     assert.equal(pair.results.length, 2);

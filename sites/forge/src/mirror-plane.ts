@@ -146,7 +146,7 @@ export class PlaneMirror {
   }
   // At scene.onBeforeRender Three has just installed the current XR
   // matrices. A one-shot job cannot be replayed by a second render.
-  schedule(r:T.WebGLRenderer,choose:Bank|((visible:Visible)=>Bank|undefined),camera:BankCamera,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>){
+  schedule(r:T.WebGLRenderer,choose:Bank|((visible:Visible)=>Bank|undefined),camera:BankCamera,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,recipe?:import("./voxel/recipe.js").Recipe,prepare?:(bank:Bank)=>void){
     if(!this.restore){
       let root:T.Object3D=model;
       while(root.parent)root=root.parent;
@@ -187,7 +187,7 @@ export class PlaneMirror {
         const area=bank.surface!;
         // Keep selection and fades live. On the first glimpse through an opening
         // take a new picture, even if the camera has barely moved.
-        let water=area.id===-2 && this.measure!=="reference" ? this.inside?.()?.mirrorWindows(model,eyes,b,bank) : undefined;
+        let water=area.id===-2 && this.measure!=="reference" ? this.inside?.()?.mirrorWindows(model,eyes,b,bank,recipe) : undefined;
         if(water){
           if(water.pieces.some(p=>p.length)){
             this.held=bank;this.until=start+100;
@@ -197,6 +197,7 @@ export class PlaneMirror {
             this.unseen++;this.cached=undefined;this.count=0;return;
           }
         }
+        prepare?.(bank);
         const viewport=(eyes[0] as T.PerspectiveCamera).viewport;
         r.getDrawingBufferSize(this.size);
         const xr=r.xr.isPresenting;

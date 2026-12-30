@@ -20,7 +20,8 @@ async function calibration(){
       void main(){
         vec2 v=vec2((gl_VertexID==1||gl_VertexID==2||gl_VertexID==4)?1.:0.,
                     (gl_VertexID==2||gl_VertexID==4||gl_VertexID==5)?1.:0.);
-        gl_Position=vec4((box.xy+v*box.zw)/32.-1.+vec2(3.*float(gl_InstanceID),0.),z,1.);
+        float row=float(gl_InstanceID);
+        gl_Position=vec4((box.xy+v*box.zw)/32.-1.+vec2(box.y<32.?3.*row:0.,0.),box.y<32.?z:z*(1.-2.*row),1.);
       }`],
     [g.FRAGMENT_SHADER,`out vec4 color;uniform int cut;
       void main(){
@@ -49,11 +50,14 @@ async function calibration(){
   box("wall",0,0,24,0); box("hidden",0,0,16,.5); box("half",16,0,16,.5);
   box("leaf",32,0,16,0,1); box("behind",0,16,16,.5); box("glass",0,16,16,0,2);
   box("instances",16,16,16,0,0,3);
+  // Two overlapping instances in a single draw. Same visible area,
+  // twice as many depth successes when the far instance comes first.
+  box("far-first",0,32,16,.5,0,2); box("near-first",16,32,16,-.5,0,2);
   const result=probe.finish(), queries=await probe.verify();
   const got=result.draws.map(d=>[d.triangles,d.inView,d.cover,d.seen]);
-  const expected=[[2,2,384,384],[2,2,256,0],[2,2,256,128],[2,2,128,128],[2,2,256,256],[2,2,256,256],[6,2,256,256]];
+  const expected=[[2,2,384,384],[2,2,256,0],[2,2,256,128],[2,2,128,128],[2,2,256,256],[2,2,256,256],[6,2,256,256],[4,4,256,256],[4,4,256,256]];
   if(!queries||JSON.stringify(got)!==JSON.stringify(expected))throw Error("Calibration failed "+JSON.stringify(got));
-  if(result.draws.some((d,i)=>d.passed!==expected[i][3]))throw Error("Unexpected passing samples");
+  if(result.draws.some((d,i)=>d.passed!==(d.name==="far-first"?512:expected[i][3])))throw Error("Unexpected passing samples");
   return {queries,got};
 }
 
@@ -64,15 +68,16 @@ async function capture(id){
   const gl=r.getContext(), probe=window.x10Probe(gl), session=r.xr.getSession();
   const tick=()=>new Promise(done=>session.requestAnimationFrame(done));
   host.begin();
+  if(window.outsideBaseline)f.roomView.fromOutside=false;
   if(window.wallsBaseline)f.roomView.wallsOnce=false;
   await host.move(spot);
   // Only the tour's pose lock. Release the test's budget override.
   f.frameBudget.release();
   let calm=0;
-  for(let i=0;i<90&&calm<12;i++){
+  for(let i=0;i<240&&calm<12;i++){
     await tick();
     const plants=f.blockout.planting;
-    calm=f.ready&&!f.settling&&!plants.cards.taking&&!plants.generated.taking?calm+1:0;
+    calm=!f.roomView.preparing&&f.ready&&!f.settling&&!plants.cards.taking&&!plants.generated.taking?calm+1:0;
   }
   if(calm<12)throw Error("World did not settle at "+id);
   const layer=r.xr.getBaseLayer(), eyes=r.xr.getCamera().cameras;
@@ -177,7 +182,7 @@ try {
       userAgent:"Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36"});
     try{
       await ctx.routeWebSocket(/^wss?:/,w=>w.close());
-      await ctx.addInitScript({content:"window.wallsBaseline="+(process.env.WALLS_BASELINE==="1")+";window.x10Counts=("+counters.toString()+")();("+install.toString()+")(window.x10Counts);"});
+      await ctx.addInitScript({content:"window.outsideBaseline="+(process.env.OUTSIDE_BASELINE==="1")+";window.wallsBaseline="+(process.env.WALLS_BASELINE==="1")+";window.x10Counts=("+counters.toString()+")();("+install.toString()+")(window.x10Counts);"});
       await headset(ctx);
       await serveForge(ctx,dist);
       const page=await ctx.newPage(), errors=[];

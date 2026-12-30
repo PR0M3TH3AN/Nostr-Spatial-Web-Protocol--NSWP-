@@ -1,5 +1,6 @@
 // From inside a closed room, the land, the woods, the sea and the sky are seen only through its openings. What no door, window, passage
 // or cut can show from where the visitor stands isn't sent to the graphics chip. Where that isn't certain, it is drawn as ever.
+import { OutsideWater } from "./outside-water.js";
 import { WaterCells } from "./water-cells.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { RoomWalls } from "./room-walls.js";
@@ -217,6 +218,9 @@ export class RoomView {
   /** How many things the last picture left out, and in which room the visitor stands. */
   readonly stats = { left: 0, room: -1, openings: 0 };
   wallsOnce=true;
+  fromOutside=true;
+  get preparing(){return this.wallsOnce&&(this.surface.preparing||this.fromOutside&&!this.enclosing&&this.outsideWater.preparing);}
+  private readonly outsideWater=new OutsideWater();
   private readonly surface=new WaterCells();
   private readonly batches=new RoomWalls();
   private rooms?: Rooms;
@@ -241,6 +245,7 @@ export class RoomView {
     this.stats.room = -1;
     this.enclosing = undefined;
     if (!this.enabled || b.groundCutaway) return;
+    const source=b.water?.stillSheet?.geometry;
     if(this.wallsOnce && drawing && b.water?.stillSheet){
       this.restoreBeforeShadows(renderer);
       this.surface.begin(b.water.stillSheet,drawing,b.water.stillLift,model,camera,renderer);
@@ -254,7 +259,19 @@ export class RoomView {
     const cell = this.rooms.at(this.eye.applyMatrix4(this.into.copy(model.matrixWorld).invert()), this.last);
     this.last = cell?.block ?? -1;
     this.enclosing = cell;
-    if (!cell) return;
+    if(!cell){
+      if(this.wallsOnce&&this.fromOutside&&drawing&&source&&!this.surface.preparing&&b.water?.stillSheet){
+        const eyes=camera instanceof T.ArrayCamera?camera.cameras:[camera];
+        const view=camera instanceof T.ArrayCamera?this.views.setFromArrayCamera(camera):
+          this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
+        const sheet=b.water.stillSheet;
+        this.outsideWater.prepare(drawing,sheet,b.water.stillLevel,b.water.mirrorRise-.056,walls,source);
+        if(this.outsideWater.hidden(model,eyes,view)){
+          this.hidden.push(sheet);sheet.visible=false;
+        }
+      }else if(this.fromOutside)this.outsideWater.prepare(undefined,undefined,undefined,0);
+      return;
+    }
     this.restoreBeforeShadows(renderer);
     const plan = walls.plans[cell.block]!, view = (camera as T.ArrayCamera).isArrayCamera ? this.views.setFromArrayCamera(camera as T.ArrayCamera)
       : this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
@@ -314,11 +331,17 @@ export class RoomView {
   private enclosing?: Cell;
   /** The mirror runs before begin(). Reuse only the shape, never last
    * frame's pose, door positions or visibility. Unknown means draw in full. */
-  mirrorWindows(model: T.Group, eyes: T.Camera[], b: Blockout, bank: Bank) {
+  mirrorWindows(model: T.Group, eyes: T.Camera[], b: Blockout, bank: Bank, drawing?:Recipe) {
     const cell = this.enclosing, rooms = this.rooms;
-    if (!this.enabled || !cell || !rooms || b.groundCutaway || !b.solidRoomWalls) return;
+    if (!this.enabled || !rooms || b.groundCutaway || !b.solidRoomWalls) return;
     const walls = b.roomGeometry;
     if (rooms.walls.parts !== walls.parts || rooms.walls.plans !== walls.plans) return;
+    if(!cell){
+      if(this.fromOutside&&this.wallsOnce&&this.outsideWater.current(drawing,b.water,walls)&&this.outsideWater.hidden(model,eyes,{
+        intersectsBox:box=>eyes.some(e=>this.view.setFromProjectionMatrix(this.m.multiplyMatrices(e.projectionMatrix,e.matrixWorldInverse),e.coordinateSystem,e.reversedDepth).intersectsBox(box))
+      },bank))return {pieces:eyes.map(()=>[]),rise:b.water.mirrorRise};
+      return;
+    }
     rooms.may = 1;
     return waterWindows(rooms, cell, model, eyes, bank, b.water.mirrorRise);
   }
