@@ -16,7 +16,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { drawnOver } from "./held-over.js";
 import { takesItemLight } from "./item-light.js";
 import { ELBOWS, WORN } from "./own-hands-fits.js";
-import { armOf, between, holdFor, jointsOf, mirrored, sleeveOf, wristOf, type HandLook, type ItemHold } from "./own-hands-pose.js";
+import { armThatFollows, FEEL, fingerOf, partsOf, type Parts } from "./own-hands-move.js";
+import { armOf, between, holdFor, jointsOf, mirrored, sleeveOf, through, wristOf, type HandLook, type ItemHold } from "./own-hands-pose.js";
 import { handShade, placeShade, shadedByItem } from "./own-hands-shade.js";
 import { holdUntilWarm, WARM } from "./warm.js";
 
@@ -48,8 +49,8 @@ export interface OwnHands {
   wear(look: HandLook): Promise<void>;
   /** The first finger: along the guard (0), on the trigger (1), or between. */
   finger(k: number): void;
-  /** Once a frame, after the item is in its place; null where nothing is held, or in a headset. */
-  place(held: HeldByMe | null): void;
+  /** Once a frame, after the item is in its place and its clips have played; null where nothing is held, or in a headset. */
+  place(held: HeldByMe | null, dt?: number): void;
   dispose(): void;
 }
 
@@ -138,7 +139,7 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
   let hands: { look: HandLook; rest: Map<string, THREE.Matrix4>; right: Tied; left: Tied } | null = null;
   let sleeves: { right: Tied; left: Tied } | null = null;
   /** What the joints were last bent for: worked out again only when one of these changes. */
-  let bent = "";
+  const bent = { right: "", left: "" };
   let item: { of: string; hold: ItemHold | null } = { of: "", hold: null };
 
   /** Its materials' and pictures' memory back, once nothing drawn has them. */
@@ -180,7 +181,7 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
       if (old) [old.right, old.left].forEach(drop);
       else holdUntilWarm(object, { withinMs: WARM.handsWithinMs });
       look = next;
-      bent = "";
+      bent.right = bent.left = "";
       asked = null;
     } catch {
       // The files couldn't be had: what they hold is drawn as before, with no hands or with the ones they have.
@@ -193,9 +194,14 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
     o3.matrixWorldNeedsUpdate = true;
   };
   const joints = new Map<string, THREE.Matrix4>();
-  const [wrist, arm, cuff, sleeve, inItem, own] = Array.from({ length: 6 }, () => new THREE.Matrix4()) as [THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4];
+  const [wrist, arm, cuff, sleeve, inItem, own, moved] = Array.from({ length: 7 }, () => new THREE.Matrix4()) as [THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4];
   /** The way from a wrist to its elbow. */
   const elbow = new THREE.Vector3();
+  const [at, palm] = [new THREE.Vector3(), new THREE.Vector3()];
+  /** The item's parts, found once for each one drawn. */
+  const known = new WeakMap<THREE.Object3D, Parts>();
+  const arms = { right: armThatFollows(), left: armThatFollows() };
+  const first = fingerOf();
 
   return {
     object,
@@ -209,31 +215,45 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
     finger(k) {
       trigger = Math.min(1, Math.max(0, k));
     },
-    place(held) {
+    place(held, dt = 0) {
       const of = held ? `${held.size}|${held.grips.map((g) => g.at)}` : "";
       if (held && of !== item.of) item = { of, hold: holdFor(held.size, held.grips) };
       const hold = held ? item.hold : null;
       // Their files are fetched the first time something they fit is held.
       if (hold && !hands && !asked && !gone) void wear(look);
+      // Known from the first frame it is held, while all of it is at rest.
+      if (hold && !known.has(held!.model)) known.set(held!.model, partsOf(held!.model, hold.parts));
       const on = !!hold && !!hands && !!sleeves && held!.model.visible && held!.model.parent === camera;
       if (object.visible !== on) object.visible = on;
-      if (!on || !hands || !sleeves || !held || !hold) return;
+      if (!on || !hands || !sleeves || !held || !hold) {
+        arms.right.rest();
+        arms.left.rest();
+        return;
+      }
+      const parts = known.get(held.model)!;
+      parts.read();
       held.model.updateMatrix();
       put(object, held.model.matrix);
       object.matrixAutoUpdate = false;
       inItem.copy(held.model.matrix).invert();
-      placeShade(shade, hold.rods, held.model.matrix);
+      placeShade(shade, hold.rods, own.multiplyMatrices(held.model.matrix, parts.body));
       const poses = hold.looks[hands.look];
-      const says = `${hands.look}|${hold.name}|${trigger}`;
-      const fresh = says !== bent;
-      bent = says;
+      const k = first.tend(parts.drawn, trigger, dt);
+      const main = between(through(poses.grip, poses.over, poses.trigger, k), poses.pull, parts.drawn);
       for (const side of ["right", "left"] as const) {
         const left = side === "left";
-        const pose = left ? poses.fore : between(poses.grip, poses.trigger, trigger);
+        const pose = left ? poses.fore : main;
         wristOf(pose, wrist);
-        if (fresh) {
+        // The palm goes with the item to the frame, and the hand gives a little round it.
+        palm.set(...(left ? hold.palms.fore : hold.palms.main));
+        at.setFromMatrixPosition(wrist);
+        moved.copy(parts.body);
+        if (left) mirrored(moved);
+        wrist.premultiply(arms[side].give(palm, at, moved, dt)).premultiply(moved);
+        const says = `${hands.look}|${hold.name}|${pose.bends}`;
+        if (says !== bent[side]) {
+          bent[side] = says;
           jointsOf(pose.bends, hands.rest, joints);
-          put(hands[side].root, left ? mirrored(own.copy(wrist)) : wrist);
           for (const [name, bone] of hands[side].joints) {
             // The arm's joint goes where the elbow says, below.
             if (name === "forearm") continue;
@@ -241,13 +261,23 @@ export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHan
             put(bone, left ? mirrored(own) : own);
           }
         }
+        own.copy(wrist);
+        put(hands[side].root, left ? mirrored(own) : own);
+        // The elbow trails before the eye, where the arm is: a rifle that kicks, or is raised, takes the wrist along first.
         const [x, y, z] = left ? ELBOWS.front : ELBOWS.main;
-        elbow.set(held.side === "left" ? -x : x, y, z).transformDirection(inItem);
+        elbow.set(held.side === "left" ? -x : x, y, z);
+        at.setFromMatrixPosition(own).applyMatrix4(held.model.matrix);
+        const behind = arms[side].trail(at, dt);
+        elbow.setLength(FEEL.elbow.arm);
+        // What the sleeve slides: it is slower than the arm in it.
+        const slid = Math.min(FEEL.cloth.back, Math.max(-FEEL.cloth.forward, (behind.dot(elbow) / FEEL.elbow.arm) * FEEL.cloth.share));
+        elbow.add(behind).transformDirection(inItem);
         if (left) elbow.x = -elbow.x;
         armOf(wrist, elbow, arm);
         own.copy(wrist).invert().multiply(arm);
         put(hands[side].joints.get("forearm")!, left ? mirrored(own) : own);
-        sleeveOf(arm, WORN[hands.look], cuff, sleeve);
+        const { slide, wide } = WORN[hands.look];
+        sleeveOf(arm, { slide: slide + slid, wide }, cuff, sleeve);
         for (const [name, m] of [["sleeve-cuff", cuff], ["sleeve-forearm", sleeve]] as const) put(sleeves[side].joints.get(name)!, left ? mirrored(m) : m);
       }
     },

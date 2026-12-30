@@ -3041,10 +3041,6 @@ export function createPresence(d: PresenceOptions): Presence {
       tendMusic(dt);
       if (d.renderer.xr.isPresenting) tendSwap();
       placeMine(dt);
-      if (typeof __ownHands !== "undefined" && __ownHands && ownHands) {
-        const held = mine && mineModel && hand() < 0 ? d.items?.known(mine) : null;
-        ownHands.place(held ? { model: mineModel!, size: held.size, grips: held.grips ?? [], side: heldSide } : null);
-      }
       // A tracked hand's grip, read from the frame being drawn; and how closed each hand is, said to the room.
       if (d.renderer.xr.isPresenting) {
         ownGrips.tend();
@@ -3152,6 +3148,11 @@ export function createPresence(d: PresenceOptions): Presence {
       tendModels(dt);
       lamps.update();
       play?.update(dt);
+      // After the clips of what they hold have played: a hand on it is never a frame behind it.
+      if (typeof __ownHands !== "undefined" && __ownHands && ownHands) {
+        const held = mine && mineModel && hand() < 0 ? d.items?.known(mine) : null;
+        ownHands.place(held ? { model: mineModel!, size: held.size, grips: held.grips ?? [], side: heldSide } : null, dt);
+      }
     },
     drawn() {
       return [...avatars.values()]

@@ -8,6 +8,7 @@
  */
 import * as THREE from "three";
 import { BENDS, HOLDS, WRIST } from "./own-hands-fits.js";
+import type { PartNames } from "./own-hands-move.js";
 import type { Rod } from "./own-hands-shade.js";
 
 type V3 = readonly [number, number, number];
@@ -21,14 +22,22 @@ export interface HandPose {
   turn: readonly [number, number, number, number];
   bends: readonly number[];
 }
-/** The main hand resting (`grip`) and with its finger on the trigger, and the other hand (`fore`, in the mirror). */
-export type LookHold = Record<"grip" | "trigger" | "fore", HandPose>;
+/**
+ * The main hand resting (`grip`), with its finger on the trigger, half way there (`over`: round the
+ * guard, not through it), and with the trigger drawn (`pull`); and the other
+ * hand, in the mirror: under the item's fore-end, round its magazine and on its handle.
+ */
+export type LookHold = Record<"grip" | "over" | "trigger" | "pull" | "fore" | "magazine" | "handle", HandPose>;
 export interface ItemHold {
   name: string;
   size: V3;
   grips: readonly [V3, V3];
   /** The item told as rods, for what it hides of the light on the hands. */
   rods: readonly Rod[];
+  /** What its moving parts are called in its file. */
+  parts: PartNames;
+  /** Where each palm lies on it: the hand gives round this. The other hand's is in the mirror. */
+  palms: { main: V3; fore: V3 };
   looks: Record<HandLook, LookHold>;
 }
 /** How a sleeve is worn: slid along the arm from where the wrist bends (m), and how wide its cuff is. */
@@ -101,6 +110,14 @@ export function between(a: HandPose, b: HandPose, k: number): HandPose {
   const q = new THREE.Quaternion(...a.turn).slerp(new THREE.Quaternion(...b.turn), k);
   const mix = (x: number, y: number): number => x + (y - x) * k;
   return { at: [mix(a.at[0], b.at[0]), mix(a.at[1], b.at[1]), mix(a.at[2], b.at[2])], turn: [q.x, q.y, q.z, q.w], bends: a.bends.map((v, i) => mix(v, b.bends[i]!)) };
+}
+
+/** From one pose of a hand to another by way of a third, in one curve: only what bends, for a hand that stays where it is. */
+export function through(a: HandPose, over: HandPose, b: HandPose, k: number): HandPose {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const [x, y, z] = [(1 - 2 * k) * (1 - k), 4 * k * (1 - k), k * (2 * k - 1)];
+  return { at: a.at, turn: a.turn, bends: a.bends.map((v, i) => (v === b.bends[i] && v === over.bends[i] ? v : v * x + over.bends[i]! * y + b.bends[i]! * z)) };
 }
 
 /** A place in the mirror across x, here, or the other way: the same sum both ways. */

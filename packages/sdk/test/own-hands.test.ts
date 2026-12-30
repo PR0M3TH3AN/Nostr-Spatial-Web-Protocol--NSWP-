@@ -6,6 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createOwnHands, OWN_HANDS_LAYER, type HeldByMe } from "../src/own-hands.js";
 import { itemLight } from "../src/item-light.js";
 import { BENDS, ELBOWS, HOLDS } from "../src/own-hands-fits.js";
+import { fingerOf, follower } from "../src/own-hands-move.js";
 import { armOf, between, CHAIN, HAND_LOOKS, holdFor, jointsOf, mirrored, wristOf } from "../src/own-hands-pose.js";
 
 /** A file without its pictures: Node has nothing to open them with. */
@@ -210,5 +211,89 @@ describe("a mirror", () => {
     file.traverse((o) => rest.set(o.name, o.matrixWorld.clone()));
     const flat = jointsOf(BENDS.map(() => 0), rest);
     for (const [j] of CHAIN) flat.get(j)!.elements.forEach((v, i) => expect(v).toBeCloseTo(rest.get(j)!.elements[i]!, 5));
+  });
+});
+
+/** The rifle's parts as its file has them, with a shot's and a reload's movement of its body and trigger. */
+function moving() {
+  const h = held();
+  const gun = new THREE.Group();
+  gun.name = "gun";
+  gun.position.set(0.0048, 0.188, 0.435);
+  const trigger = new THREE.Group();
+  trigger.name = "trigger";
+  gun.add(trigger);
+  h.model.add(gun);
+  return { ...h, gun, trigger };
+}
+/** The shot of the rifle's own `fire` clip, `t` seconds in. */
+function shot(m: ReturnType<typeof moving>, t: number): void {
+  const line = (at: number[], v: number[]): number => { let i = 0; while (i < at.length - 2 && t > at[i + 1]!) i++; const k = THREE.MathUtils.clamp((t - at[i]!) / (at[i + 1]! - at[i]!), 0, 1); return v[i]! + (v[i + 1]! - v[i]!) * k; };
+  m.gun.rotation.x = 2 * line([0, 0.03, 0.08, 0.16], [0, 0.013, 0.008, 0]);
+  m.gun.position.z = 0.435 + line([0, 0.03, 0.16], [0, 0.009, 0]);
+  m.trigger.rotation.x = line([0, 0.02, 0.07, 0.13], [0, -0.2446, -0.2446, 0]);
+}
+
+describe("a shot", () => {
+  it("leaves both palms where they lie on the item to the frame, moves nothing of the item, and comes to rest", async () => {
+    const m = moving();
+    const hands = createOwnHands(m.camera, { at: "", load });
+    hands.place(m, 0);
+    await settle();
+    const dt = 1 / 60;
+    for (let i = 0; i < 60; i++) hands.place(m, dt);
+    const all = meshes(hands.object).filter((x) => x.name.includes("glove"));
+    const wristIn = (x: THREE.SkinnedMesh): THREE.Matrix4 => { m.camera.updateMatrixWorld(true); return m.gun.matrixWorld.clone().invert().multiply(x.skeleton.bones.find((b) => b.name === "wrist")!.matrixWorld); };
+    const palms = { right: rifle.palms.main, left: [-rifle.palms.fore[0], rifle.palms.fore[1], rifle.palms.fore[2]] as const };
+    const rest = all.map(wristIn);
+    const gunRest = m.gun.matrixWorld.clone();
+    let gave = 0;
+    for (let i = 0; i <= 90; i++) {
+      shot(m, i * dt);
+      m.model.updateMatrix();
+      const was = [m.model.matrix.clone(), m.gun.position.clone(), m.gun.quaternion.clone()] as const;
+      hands.place(m, dt);
+      expect(m.model.matrix.equals(was[0]) && m.gun.position.equals(was[1]) && m.gun.quaternion.equals(was[2])).toBe(true);
+      all.forEach((x, n) => {
+        const palm = new THREE.Vector3(...palms[x.name.endsWith("left") ? "left" : "right"]).applyMatrix4(m.model.matrixWorld).applyMatrix4(gunRest.clone().invert());
+        const now = palm.clone().applyMatrix4(rest[n]!.clone().invert()).applyMatrix4(wristIn(x));
+        expect(now.distanceTo(palm)).toBeLessThan(1e-5);
+        gave = Math.max(gave, new THREE.Quaternion().setFromRotationMatrix(wristIn(x)).angleTo(new THREE.Quaternion().setFromRotationMatrix(rest[n]!)));
+      });
+    }
+    // It gives, and no more than a hand that holds on does.
+    expect(gave).toBeGreaterThan(0.005);
+    expect(gave).toBeLessThan(0.035);
+    for (let i = 0; i < 60; i++) hands.place(m, dt);
+    all.forEach((x, n) => wristIn(x).elements.forEach((v, i) => expect(v).toBeCloseTo(rest[n]!.elements[i]!, 4)));
+  });
+  it("has the finger on the trigger whenever it is drawn, a while after, and along the item again then", () => {
+    for (const dt of [1 / 144, 1 / 60, 1 / 15]) {
+      const f = fingerOf();
+      expect(f.tend(0, 0, dt)).toBe(0);
+      expect(f.tend(1, 0, dt)).toBe(1);
+      let t = dt;
+      for (; t < 0.44; t += dt) expect(f.tend(0, 0, dt)).toBe(1);
+      for (; t < 0.9; t += dt) f.tend(0, 0, dt);
+      expect(f.k).toBe(0);
+      // Asked for, as for a careful aim: there and staying.
+      for (t = 0; t < 0.2; t += dt) f.tend(0, 1, dt);
+      expect(f.k).toBe(1);
+    }
+  });
+});
+
+describe("what follows", () => {
+  it("is as far behind at any frame rate, and never runs away", () => {
+    const end = [240, 60, 20].map((fps) => {
+      const f = follower(2.6, 0.42);
+      for (let i = 0; i < fps / 10; i++) f.follow(new THREE.Vector3(0, 0, 0.1 / fps), 1 / fps);
+      return f.behind.z;
+    });
+    expect(Math.abs(end[1]! - end[0]!)).toBeLessThan(0.0002);
+    expect(Math.abs(end[2]! - end[0]!)).toBeLessThan(0.0006);
+    const f = follower(6.5, 0.5);
+    for (let i = 0; i < 400; i++) f.follow(new THREE.Vector3(0.05 * (i % 2 ? 1 : -1), 0, 0), i % 3 ? 0.9 : 0.001);
+    expect(f.behind.length()).toBeLessThan(0.2);
   });
 });
