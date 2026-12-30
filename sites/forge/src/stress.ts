@@ -30,7 +30,7 @@ export function stressWorld(){
     const x=20500+i*7300;
     s.blocks.push({type:"room",x,z:i%2?11300:-3100,y:4300,w:5450,h:i%3===0?5400:3250,d:4900,
       door:i%2?"-Z":"+Z",thickness:200,finish:"gray",tint:[0xf5cc96,0xa56549,0xc3ab87][i%3],
-      profile:"timber",trim:true,windows:true,base:900,roof:true,steps:300});
+      profile:"timber",trim:true,windows:true,base:900,roof:true,steps:300,blend:1600});
   }
   s.effects=[];
   for(const [x,z] of [[2200,-2900],[6800,-8500],[13000,-5400],[23200,3100],[38100,3200],[52900,3000],[67700,3100]]){
