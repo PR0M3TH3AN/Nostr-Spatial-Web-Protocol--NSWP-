@@ -1148,11 +1148,9 @@ export function createPresence(d: PresenceOptions): Presence {
   /** In a headset the item is in a hand: the one it was put in (`heldSide`), where there is one, else the right. */
   const hand = (): number => {
     if (!d.renderer.xr.isPresenting || !d.controllers.length) return -1;
-    const sources = [...(d.renderer.xr.getSession()?.inputSources ?? [])];
-    const inSide = sources.findIndex((s) => s.handedness === heldSide);
-    if (inSide >= 0 && inSide < d.controllers.length) return inSide;
-    const right = sources.findIndex((s) => s.handedness === "right");
-    return right >= 0 && right < d.controllers.length ? right : 0;
+    const inSide = ownGrips.slot(heldSide);
+    if (inSide >= 0) return inSide;
+    return Math.max(0, ownGrips.slot("right"));
   };
   let inHand = -2;
   // ---- Where what they hold sits in their view, at a desk or on a phone, and bringing it up to the eye.
@@ -1211,7 +1209,7 @@ export function createPresence(d: PresenceOptions): Presence {
   };
   /** Put what they hold in the hand at slot `i` by its grip, and true; false where that hand's grip isn't known yet. */
   const holdInOwnHand = (i: number, thing: THREE.Object3D, how: Pick<HowHeld, "grips" | "carry">): boolean => {
-    const handed = [...(d.renderer.xr.getSession()?.inputSources ?? [])][i]?.handedness;
+    const handed = ownGrips.source(i)?.handedness;
     const side = handed === "left" || handed === "right" ? handed : null;
     const grip = side ? gripOf(side) : null;
     const ray = d.controllers[i];
@@ -1308,7 +1306,7 @@ export function createPresence(d: PresenceOptions): Presence {
   /** The tag over the holding hand: shown while something that does something is held in a headset (held-tag.ts). */
   const tendHeldTag = (dt: number): void => {
     const i = mine || own ? hand() : -1;
-    const source = i >= 0 ? [...(d.renderer.xr.getSession()?.inputSources ?? [])][i] : undefined;
+    const source = i >= 0 ? ownGrips.source(i) : undefined;
     const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
     // The thumb on B or Y (xr-standard's sixth button), touched or pressed.
     const upper = source?.gamepad?.buttons[5];
@@ -2709,7 +2707,7 @@ export function createPresence(d: PresenceOptions): Presence {
       if (!ownHeld || !mineModel || !described || i < 0) return null;
       const r = (n: number) => Math.round(n * 1000) / 1000;
       const how = howHeld(described);
-      const handed = [...(d.renderer.xr.getSession()?.inputSources ?? [])][i]?.handedness;
+      const handed = ownGrips.source(i)?.handedness;
       const handGrip = handed === "left" ? mirroredGrip(how.grips[0]!) : how.grips[0]!;
       mineModel.updateWorldMatrix(true, false);
       // The controller is the held hand's group's first part, the hand its second (held-hands.ts).

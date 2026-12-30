@@ -12,6 +12,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you
   gave the menu, or Esc where it has none; ~ on the mark in the corner), and goes when the pointer is free. A world in a client's frame says that it holds
   the mouse (`mouse`, NSWP-02), and the client's button shows it. Nothing to do for a world.
+- **What you hold stays in the hand that holds it, whichever controller was picked up last** (`packages/sdk/src/own-grips.ts`, `presence.ts`). In a headset a
+  controller put down and taken up again comes back last in the browser's own list. The kit read by that list which hand holds the item from your Bag, so
+  that item could then be pointed by the other hand. It now goes by what each controller's slot says it is. Nothing to do for a world.
 - **A door shows its picture from behind too** (`packages/sdk/src/door-batch.ts`). Seen from behind, a door showed its glowing veil and no picture, as if the
   picture were missing. It now shows the other half of the same place, what lies the way you look, never the front mirrored. A door with a flat picture keeps
   its veil there, as the picture would stand the wrong way round. Going through a door from behind is as it was. Nothing to do for a world.
