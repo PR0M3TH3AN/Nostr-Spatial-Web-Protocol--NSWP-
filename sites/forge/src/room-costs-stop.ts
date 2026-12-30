@@ -1,3 +1,4 @@
+declare const __x10Try: boolean;
 // "What this room costs" in Travel: one press, and each part of the room goes away in turn and comes back. The list stands in a
 // tab of its own afterwards, and in a headset the figures go to BitPulse in pieces while it runs. Any tour stop can offer it
 // with a room of its own (CostRoom); the guard quarters do (quest-stops.ts).
@@ -90,6 +91,7 @@ export class RoomCosts {
         trip = visit(kit, forge);
         page.hold(true);
         room.lend(true);
+        if (typeof __x10Try !== "undefined" && __x10Try && this.tour?.bare) return c.say("The room turns gray for a few seconds at a time. That is the test. " + this.tourSharing());
         c.say("Measuring all of X10. " + this.tourSharing());
       },
       move: (s, clock) => trip!.move(s, clock),

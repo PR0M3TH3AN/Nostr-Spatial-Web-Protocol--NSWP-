@@ -1,3 +1,4 @@
+declare const __x10Try: boolean;
 // What "What this room costs" sends to BitPulse: a piece after every four parts, so that a crash loses little. Figures and
 // fixed names only, never where somebody stood or looked.
 import type { Drawing } from "./drawn-by.js";
@@ -45,7 +46,12 @@ export function rateOf({ hz: n, hzSource }: Pick<RunHead, "hz" | "hzSource">) {
 export function roomCosts(head: RunHead, first: number, turns: readonly CostTurn[], build = runningBuild(), tells = tellsChanges, tour = tellsTour) {
   const extra = (part: string) => ["plants", "land", "water"].includes(part);
   if (head.changed?.some(extra)) return;
-  if (head.map.startsWith("x10-")) {
+  if (typeof __x10Try !== "undefined" && __x10Try && head.changed?.some(p=>p==="plain" || p==="side-pictures")) return;
+  if (typeof __x10Try !== "undefined" && __x10Try && turns.some(t=>t.name==="plain" || t.name==="side-pictures")) {
+    // Only a complete, symmetric control-room run in a single piece.
+    if (!tour || head.map!=="x10-control" || first!==0 || head.planned!==6 ||
+        turns.map(t=>t.name).join()!=="full,plain,side-pictures,side-pictures,plain,full") return;
+  } else if (head.map.startsWith("x10-")) {
     const spot = x10.find(s => "x10-" + s.id === head.map);
     if (!tour || !spot || turns.some(t => t.name !== "full" && t.name !== "nothing" && !spot.parts.some(p => p === t.name) && (spot.id !== "desk" || extra(t.name)))) return;
   } else if (turns.some(t => extra(t.name))) return;

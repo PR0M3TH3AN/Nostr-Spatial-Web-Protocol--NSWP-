@@ -1,6 +1,8 @@
+declare const __x10Try: boolean;
 // The guard room's switches for "What this room costs": each takes one part of the full room away and puts it back exactly.
 // Shapes are hidden by their layers, which changes no shader and nothing about the rest. The effects go through their own
 // stops, as their rows do. What stands for good in one draw with the room itself (the bunker's other rooms) can't go alone.
+import * as T from "three";
 import { Box3, Color, InstancedMesh, Matrix4, Object3D, Vector3, type Scene } from "three";
 import { guardMap, type CostSpot } from "./x10-spots.js";
 import type { Forge } from "./forge.js";
@@ -50,6 +52,7 @@ export function insideOnly(root: Object3D, room = INSIDE) {
 
 export class GuardCosts implements CostRoom {
   readonly map = guardMap;
+  declare private picture?:BarePicture;
   private now: Away = "full";
   private readonly masks = new Map<Object3D, number>();
   private shade: number | undefined;
@@ -74,6 +77,7 @@ export class GuardCosts implements CostRoom {
   settings() { return this.opening.word; }
   lamps() { return drawnLight(this.forge.blockout.coatings.shade.rooms); }
   lend(on: boolean) {
+    if (typeof __x10Try !== "undefined" && __x10Try && !on) { this.picture?.dispose(); this.picture=undefined; }
     this.opening.lend(on);
     this.mood.lent = on;
     this.without = on && !this.whole();
@@ -101,6 +105,8 @@ export class GuardCosts implements CostRoom {
   parts(): Part[] {
     const m = this.mood.comes, c = this.close.comes;
     const spot = this.spot;
+    // These change the renderer and have no matching object layers.
+    if (typeof __x10Try !== "undefined" && __x10Try && spot?.id==="control" && spot.parts[0]==="plain") return [...spot.parts];
     const here = spot && spot.id !== "desk" && spot.parts.includes("furniture")
       ? new Box3().setFromCenterAndSize(new Vector3(spot.x, spot.y + 1.4, spot.z), new Vector3(7, 3, 7)) : INSIDE;
     this.furniture = insideOnly(this.forge.group, here);
@@ -135,6 +141,11 @@ export class GuardCosts implements CostRoom {
     return what === "evening" ? { ...s, window: "off", tube: "off", spot: "off", dust: "off", flicker: "steady" } : undefined;
   }
   away(what: Away) {
+    if (typeof __x10Try !== "undefined" && __x10Try) {
+      if(this.spot?.id==="control" && (what==="plain" || what==="side-pictures"))
+        this.picture??=new BarePicture(this.forge as Forge,this.scene);
+      this.picture?.away(what);
+    }
     const { contacts } = this.forge.blockout.coatings.shade;
     this.now = what;
     this.close.held = this.closeFor(what);
@@ -184,5 +195,69 @@ export class GuardCosts implements CostRoom {
     let all = this.opening.stands() && (this.now === "nothing") === (this.scene.background === this.dark);
     this.each((o) => { if (this.hides(this.now, o) !== (this.masks.has(o) && o.layers.mask === 0)) all = false; });
     return all;
+  }
+}
+
+// Only the X10 build uses these temporary switches. Keep the scene graph,
+// render lists, material callbacks, layers and all simulation clocks intact.
+class BarePicture {
+  private gray?: T.MeshBasicMaterial;
+  private undo: (() => void)[] = [];
+  constructor(private readonly forge: Forge, private readonly scene: T.Scene) {}
+
+  private replace<O extends object,K extends keyof O>(owner:O, key:K, value:O[K]){
+    const old=Object.getOwnPropertyDescriptor(owner,key);
+    owner[key]=value;
+    this.undo.push(()=>{ if(old)Object.defineProperty(owner,key,old); else delete owner[key]; });
+  }
+  private restore(){
+    while(this.undo.length)this.undo.pop()!();
+  }
+  dispose(){
+    this.restore();
+    this.gray?.dispose();
+    this.gray=undefined;
+  }
+  away(name:Away){
+    this.restore();
+    if(name!=="plain" && name!=="side-pictures")return;
+    const f=this.forge, r=f["renderer"];
+    if(!r)throw Error("The room has no renderer.");
+    try{
+      if(name==="plain"){
+        // Change only the final eye submission. Scene.overrideMaterial would
+        // also replace glass, shadows and the materials used to trim geometry.
+        const gray=this.gray??=new T.MeshBasicMaterial({color:0x888888,fog:false,toneMapped:false});
+        const direct=r.renderBufferDirect;
+        this.replace(r,"renderBufferDirect",(camera,scene,g,m,o,group)=>{
+          const main=r.xr.isPresenting ? r.xr.enabled && r.xr.getCamera().cameras.some(eye=>eye===camera) : !r.getRenderTarget();
+          if(main && scene===this.scene && o instanceof T.Mesh && !m.transparent && m.colorWrite && !(m instanceof T.ShadowMaterial)){
+            gray.side=m.side;
+            gray.depthTest=m.depthTest;
+            gray.depthWrite=m.depthWrite;
+            gray.depthFunc=m.depthFunc;
+            gray.polygonOffset=m.polygonOffset;
+            gray.polygonOffsetFactor=m.polygonOffsetFactor;
+            gray.polygonOffsetUnits=m.polygonOffsetUnits;
+            m=gray;
+          }
+          return direct.call(r,camera,scene,g,m,o,group);
+        });
+        return;
+      }
+      // Stop producers before they advance their target, clear it, swap
+      // buffers or consume a dirty flag. Eye draws still read the last map.
+      const b=f.blockout, shade=b.coatings.shade, sky=b.atmosphere;
+      const sheet=sky["clouds"]?.air["sheet"];
+      if(sheet)this.replace(sheet,"step",()=>sheet["read"].texture);
+      this.replace(sky.rain,"update",()=>{});
+      if(b.water.ripples)this.replace(b.water.ripples,"frame",()=>{});
+      this.replace(shade.rooms,"sharpen",()=>{});
+      this.replace(shade.probes,"render",()=>{});
+      this.replace(f.fx,"roomCapture",()=>{});
+      this.replace(f.fx.probe,"step",()=>{});
+      if(f.surroundings)this.replace(f.surroundings,"step",()=>{});
+      this.replace(r.shadowMap,"render",()=>{});
+    }catch(e){this.restore();throw e;}
   }
 }
