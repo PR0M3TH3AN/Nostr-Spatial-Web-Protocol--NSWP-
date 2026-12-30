@@ -169,30 +169,51 @@ await part("headset", async () => {
   await v.held(20000);
   await v.page.waitForTimeout(4000);
   check("headset: asked for before anything of it was in hand", file.asks.length === 1, file.asks);
-  // The page's own tasks that aren't a picture: a file that comes is read, run and set up in those.
-  const tasks = async (during) => {
+  // The page's own tasks that aren't a picture (a file that comes is read, run and set up in those), and its pictures. `coming`:
+  // those in the half second from the first word of the late file in the browser's own record. The rest is said, not judged: other things run too.
+  const NAME = LATE[0].split("/").at(-1);
+  const ms = (us) => Math.round(us / 100) / 10;
+  const longest = (list) => ms(Math.max(0, ...list.map((t) => t.dur)));
+  const record = async (during) => {
     await browser.startTracing(v.page, { categories: ["toplevel", "v8", "disabled-by-default-devtools.timeline", "devtools.timeline"] });
     await v.page.waitForTimeout(300);
     await during();
     await v.page.waitForTimeout(2500);
     const events = JSON.parse(String(await browser.stopTracing())).traceEvents;
     const main = new Set(events.filter((e) => e.name === "thread_name" && e.args.name === "CrRendererMain").map((e) => `${e.pid}:${e.tid}`));
-    const mine = events.filter((e) => main.has(`${e.pid}:${e.tid}`) && e.ph === "X");
-    const pictures = mine.filter((e) => e.name === "FireAnimationFrame");
-    const run = mine.filter((e) => e.name === "RunTask" || e.name === "ThreadControllerImpl::RunTask");
+    const mine = events.filter((e) => main.has(`${e.pid}:${e.tid}`));
+    const whole = mine.filter((e) => e.ph === "X");
+    const pictures = whole.filter((e) => e.name === "FireAnimationFrame");
+    const run = whole.filter((e) => /^(ThreadControllerImpl::)?RunTask$/.test(e.name));
     const others = run.filter((t) => !pictures.some((p) => p.pid === t.pid && p.ts >= t.ts && p.ts < t.ts + t.dur));
-    // What the longest of them did, by the browser's own names for it: a millisecond or more each, the outer ones first.
-    const long = others.filter((t) => t.dur >= 5000).sort((a, b) => b.dur - a.dur).slice(0, 4);
-    const did = long.map((t) => ({ ms: Math.round(t.dur / 100) / 10, did: mine.filter((e) => e !== t && e.pid === t.pid && e.tid === t.tid && e.dur >= 1000 && e.ts >= t.ts && e.ts + e.dur <= t.ts + t.dur && !/RunTask/.test(e.name)).sort((a, b) => a.ts - b.ts || b.dur - a.dur).slice(0, 24).map((e) => `${e.name} ${Math.round(e.dur / 100) / 10}${e.args?.data?.functionName ? ` ${e.args.data.functionName}` : ""}${e.args?.data?.url ? ` ${String(e.args.data.url).split("/").at(-1)}:${e.args.data.lineNumber ?? ""}:${e.args.data.columnNumber ?? ""}` : ""}`) }));
-    return { did, counted: others.length, pictures: pictures.length, longestMs: Math.round(Math.max(0, ...others.map((t) => t.dur)) / 100) / 10 };
+    // What a task did, by the browser's own names for it: half a millisecond or more each, the outer ones first.
+    const what = (e) => [e.name, ms(e.dur), e.args?.data?.functionName, e.args?.data?.url && `${String(e.args.data.url).split("/").at(-1)}:${e.args.data.lineNumber ?? ""}:${e.args.data.columnNumber ?? ""}`].filter((x) => x || x === 0).join(" ");
+    const did = (t) => ({ ms: ms(t.dur), did: whole.filter((e) => e !== t && e.pid === t.pid && e.tid === t.tid && e.dur >= 500 && e.ts >= t.ts && e.ts + e.dur <= t.ts + t.dur && !/RunTask/.test(e.name)).sort((a, b) => a.ts - b.ts || b.dur - a.dur).slice(0, 24).map(what) });
+    const top = (list, least) => list.filter((t) => t.dur >= least * 1000).sort((a, b) => b.dur - a.dur).slice(0, 4).map(did);
+    const says = mine.filter((e) => JSON.stringify(e.args ?? {}).includes(NAME)).map((e) => e.ts);
+    // From its answer on: it was asked for before this record began.
+    const from = says.length ? Math.min(...says) - 1000 : null;
+    const near = (t) => from !== null && t.ts + t.dur >= from && t.ts <= from + 500_000;
+    const [tasks, drawn] = [others.filter(near), pictures.filter(near)];
+    return {
+      all: { counted: others.length, longestMs: longest(others), pictures: pictures.length, longestPictureMs: longest(pictures) },
+      long: top(others, 5),
+      coming: from === null ? null : { counted: tasks.length, longestMs: longest(tasks), pictures: drawn.length, longestPictureMs: longest(drawn) },
+      itsLongest: top(tasks, 1),
+    };
   };
-  const quiet = await tasks(async () => {});
-  const comes = await tasks(async () => open());
-  const brief = ({ did: _, ...rest }) => rest;
-  said("headset: the longest task that isn't a picture, with nothing coming, and as the file comes", { quiet: brief(quiet), comes: brief(comes) });
-  for (const one of comes.did) said("headset: as it came, a task of 5 ms or more", one);
-  check("headset: tasks and pictures were counted", quiet.counted > 0 && comes.counted > 0 && comes.pictures > 0, { quiet: brief(quiet), comes: brief(comes) });
-  check("headset: as it comes, nothing takes a tenth of a second, nor 30 ms more than without", comes.longestMs < 100 && comes.longestMs < quiet.longestMs + 30, { quiet: brief(quiet), comes: brief(comes) });
+  const quiet = await record(async () => {});
+  const comes = await record(async () => open());
+  said("headset: with nothing coming, the longest task that isn't a picture", quiet.all);
+  for (const one of quiet.long) said("headset: with nothing coming, a task of 5 ms or more", one);
+  said("headset: three seconds with the file coming in them", comes.all);
+  for (const one of comes.long) said("headset: in those, a task of 5 ms or more", one);
+  said("headset: the half second in which it comes", comes.coming);
+  for (const one of comes.itsLongest) said("headset: in that half second, a task of 1 ms or more", one);
+  // A record in which the file isn't seen, or no picture is, has measured nothing.
+  check("headset: the file is seen to come, once, with pictures drawn about it", quiet.coming === null && comes.coming?.counted > 0 && comes.coming?.pictures > 1, { quiet: quiet.coming, comes: comes.coming });
+  check("headset: as it comes, nothing takes 6 ms, the pictures aside", comes.coming?.longestMs < 6, comes.coming);
+  check("headset: and no picture takes 10 ms more than the longest without it", comes.coming?.longestPictureMs < quiet.all.longestPictureMs + 10, { quiet: quiet.all, comes: comes.coming });
   await v.hold();
   const got = await v.held(10000);
   check("headset: taken in hand", got?.ok === true, got);
