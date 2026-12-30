@@ -163,11 +163,9 @@ const land = (grain:boolean) => `
   float grassMix = smoothstep(.01,.55,tuft.r) * smoothstep(.33,.75,vGrassLand.w)
     * (1.-smoothstep(.4,1.1,abs(grassY-vGrassLand.y)));
   ${grain ? stubble : "float grassGrain = 0.;"}
-  // Keep the soil and rock showing through. In dense grass the gaps have
-  // the colour of a bed of small leaves, with a little shade at the roots.
-  float living = smoothstep(-.04,.045,diffuseColor.g-diffuseColor.r);
-  vec3 bedding = mix(diffuseColor.rgb,grassSoil, .24+.42*living);
-  diffuseColor.rgb = mix(diffuseColor.rgb,bedding * (.98-.13*tuft.a+.64*grassGrain),grassMix);
+  // The ground keeps its own colour. In that of the blades a tuft stood on a pale round patch with a rim, seen before the grass itself.
+  // Under it there is only a little shade at the roots, and a fine grain.
+  diffuseColor.rgb *= 1. + grassMix*(.5*grassGrain-.1*tuft.a);
 `;
 
 // A low sun projects the shadow map's 9 cm texels across much of a
@@ -219,13 +217,6 @@ const grassThrough = (amount:string) => `
         * (woodLeaf * through * RECIPROCAL_PI);
     }`;
 
-function lightField(source:string) {
-  const sun = source.indexOf("getDirectionalLightInfo(");
-  if (sun < 0) return source; // Plain construction grid.
-  const end = source.indexOf(";",source.indexOf("RE_Direct(",sun)) + 1;
-  return meadowLight(source.slice(0,end) + "\n    if (grassMix > 0.)" + grassThrough(".34 * grassMix") + source.slice(end),"grassMix");
-}
-
 function toneAt(a: number, b: number) {
   const h = Math.imul(a,73856093) ^ Math.imul(b,19349663);
   return (Math.imul(h ^ (h>>>16), 0x45d9f3b) >>> 0) / 4294967296;
@@ -243,7 +234,7 @@ export class Grass {
   private readonly grounds: T.Material[] = [];
   private readonly uniforms = {
     grassMap: {value: null as T.DataTexture | null}, grassWidth: {value: 1},
-    grassTint: {value: new T.Color()}, grassSoil: {value: new T.Color()},
+    grassTint: {value: new T.Color()},
     grassDry: {value: 0},
   };
   private field?: GrassField;
@@ -275,15 +266,6 @@ export class Grass {
     cover.g *= 1 - .12*autumn;
     cover.b *= 1 - .19*autumn;
     for (const k of ["r","g","b"] as const) cover[k] = T.MathUtils.clamp(cover[k], .025, 1);
-    const soil = this.uniforms.grassSoil.value.copy(cover);
-    // The ground and the plant need the same hue rotation, including
-    // colours near the edge of the gamut.
-    const hue = p.garden?.grass?.hue;
-    if (hue) {
-      const tint = new T.Vector3(cover.r,cover.g,cover.b)
-        .applyAxisAngle(new T.Vector3(1,1,1).normalize(),T.MathUtils.degToRad(hue)).clampScalar(.01,1);
-      soil.setRGB(tint.x,tint.y,tint.z);
-    }
   }
   /** Attach only to the three terrain materials. While off, preserve their original programs. */
   ground(...materials: T.Material[]) {
@@ -294,13 +276,13 @@ export class Grass {
       m.onBeforeCompile = (shader, renderer) => {
         prepare(shader, renderer);
         if (!this.field && !this.work) return;
-        const {grassMap,grassWidth,grassSoil} = this.uniforms;
-        Object.assign(shader.uniforms, {grassMap,grassWidth,grassSoil});
+        const {grassMap,grassWidth} = this.uniforms;
+        Object.assign(shader.uniforms, {grassMap,grassWidth});
         const varying = "varying vec4 vGrassLand;\n";
         shader.vertexShader = varying + shader.vertexShader.replace("#include <begin_vertex>",
           "#include <begin_vertex>\nvGrassLand=vec4(position,normal.y);");
-        shader.fragmentShader = varying + "uniform sampler2D grassMap; uniform float grassWidth; uniform vec3 grassSoil;\n" +
-          lightField(shader.fragmentShader).replace("#include <alphamap_fragment>", land(!!shader.uniforms.coatNoise) + "\n#include <alphamap_fragment>");
+        shader.fragmentShader = varying + "uniform sampler2D grassMap; uniform float grassWidth;\n" +
+          shader.fragmentShader.replace("#include <alphamap_fragment>", land(!!shader.uniforms.coatNoise) + "\n#include <alphamap_fragment>");
       };
     }
   }
