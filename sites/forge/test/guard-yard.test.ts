@@ -37,7 +37,11 @@ it("preserves the interior, every lamp and pose, and the drawing without the wri
   expect({...s,vans:undefined}).toEqual(empty.studio);
   expect(s.vans).toEqual([{x:-3300,z:22100,y:-889,yaw:0}]);
   expect(s.lights).toEqual(old.lights);
-  expect(s.decals!.slice(0,old.decals!.length)).toEqual(old.decals);
+  // Only the three faintest marks on the steps give way: a world holds 48.
+  const kept=old.decals!.filter(d=>!(d.y<=0 && d.z>13500 && [340,355,297].includes(d.size)));
+  expect(kept.length).toBe(old.decals!.length-3);
+  expect(s.decals!.slice(0,kept.length)).toEqual(kept);
+  expect(s.decals!.length).toBe(48);
   expect(models.slice(0,old.models!.length)).toEqual(old.models);
   old.blocks.forEach((b,i)=>{
     if(!(b.type==="floor" && ((b.x===-1610 && b.z===19525)||(b.x===22 && b.z===21400))))expect(s.blocks[i]).toEqual(b);

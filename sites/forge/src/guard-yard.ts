@@ -8,6 +8,20 @@ import { assetId, type Asset } from "./studio-assets.js";
 import { tavern } from "./furniture-tavern.js";
 import { cableReel, loadingPallets, windrow, yardLight } from "./yard-stock.js";
 
+/** Beyond the steps the old poured road is still there: two courses of frost-heaved slabs with staggered joints.
+ * Each bears into the roadbed at its low end. */
+function road(s:Studio,top:(x:number,z:number)=>number) {
+  for(const [side,from,lengths] of [[-1,19525,[2760,2380,3200]],[1,18690,[2710,2900,3110]]] as const){
+    let z:number=from;
+    for(const [k,d] of lengths.entries()){
+      const i=k+6,edge=k?2000:1610,crest=Math.max(top(side*1000,z),top(side*1000,z+d))+i%3*9+38;
+      s.blocks.push({type:"floor",finish:"gray",cladding:"panels",thickness:300,x:side<0?-edge:22,z,w:edge-22,d:d-22,
+        y:Math.round(crest)-360,h:360,tint:[0x706f67,0x77776e,0x656561][(i+side+1)%3]});
+      z+=d;
+    }
+  }
+}
+
 // A broken slab has two traced pieces over a darker continuous bed. The
 // hairline runs out at both edges. No hanging chips or cuts in room walls.
 function fracture(s:Studio,x:number,z:number,cx:number,cz:number,depth:number,wet:boolean) {
@@ -72,21 +86,20 @@ function winter(s:Studio,top:(x:number,z:number)=>number) {
 
 export function guardYard(recipe:Recipe,includeVan=writeVan):Recipe {
   const world=structuredClone(recipe),s=world.studio!,{top}=fieldReader(recipe);
+  road(s,top);
   fracture(s,-1610,19525,-940,20775,29,false);
   fracture(s,22,21400,1020,22650,40,true);
   winter(s,top);
-  // Seven marks remain after fitting out the rooms. Keep the oil stain
+  // A world holds 48 marks. The three faintest on the steps make room for the yard's five. Keep the oil stain
   // even when the survey crew's van isn't in this build.
-  s.decals!.push(
+  s.decals=s.decals!.filter(d=>!(d.size<360 && d.z>13500 && ["Hairline","Scuff","Damp"].includes(d.kind)));
+  s.decals.push(
     ...[-720,720].map((x,i)=>({kind:"Scuff" as const,x,y:0,z:12050,size:1850,angle:i?89:92,
       normal:[0,1000,0] as [number,number,number],opacity:67,tint:0x201f19})),
     {kind:"Splatter",x:-2560,y:Math.round(top(-2560,23450)),z:23450,size:1240,angle:49,
       normal:[0,1000,0],soil:true,opacity:93,tint:0x10160e},
-    {kind:"Damp",x:-3900,y:Math.round(top(-3900,15700)),z:15700,size:1600,angle:91,
-      normal:[0,1000,0],soil:true,opacity:80,tint:0x292617},
     {kind:"Crack",x:6500,y:0,z:11670,size:1980,angle:34,normal:[0,1000,0]},
-    {kind:"Crack",x:-1050,y:-834,z:25700,size:1400,angle:127,normal:[0,1000,0]},
-    {kind:"Damp",x:1000,y:-834,z:25500,size:1410,angle:71,normal:[0,1000,0],opacity:69}
+    {kind:"Crack",x:-1050,y:-834,z:25700,size:1400,angle:127,normal:[0,1000,0]}
   );
   function place(model:Asset["model"],poses:Asset["poses"]){
     s.models!.push({model,poses,hash:assetId(model)});
