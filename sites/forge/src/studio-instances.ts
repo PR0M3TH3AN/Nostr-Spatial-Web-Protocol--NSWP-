@@ -504,6 +504,13 @@ export class PlacedModels {
     });
     this.animate(0, true, () => false);
   }
+  /** Before merging by finish, while each part still has its own axes. */
+  fixedParts(install: (matrix: T.Matrix4, part: T.Mesh) => void) {
+    for (const batch of this.groups.values())
+      for (const copy of batch.copies)
+        if (!copy.body && !copy.motion && copy.pose?.solid === 1)
+          for (const part of batch.parts.meshes) install(copy.matrix, part);
+  }
   movingSurfaces(install: (motion: Motion, scale: number, meshes: T.InstancedMesh[]) => void) {
     for (const batch of this.moving)
       for (const copy of batch.copies)
