@@ -1,8 +1,8 @@
 // A far plant is a picture of the near one, so it can never look like a different plant. The pictures are taken from
 // eight sides at three heights and drawn on one upright card. No graphics card is needed to take them.
 export const sides = 8;
-/** Degrees above level: standing on the ground, on a hill, over the editor's table, and straight down on it. */
-export const heights = [6, 36, 68, 90] as const;
+/** Degrees above level: standing on the ground and looking up at a crown, on a hill, over the editor's table, and straight down on it. */
+export const heights = [-6, 36, 68, 90] as const;
 /** From straight above, every side is the same picture turned. So there is one, and a tree's shows its crown alone. */
 export const turnsAt = (row: number) => (heights[row] === 90 ? 1 : sides);
 /** A grown plant as plain lists, so a worker can take its pictures. */
@@ -32,27 +32,31 @@ const along = (v: number) => (v > 1 ? v % 1 : v);
 /** Someone on foot sees the lowest row, and from close by. So a sharp picture is sharp there, and the two rows from above are plainer. */
 export const tileAt = (tile: number, row: number, above = 128) => (row ? Math.min(tile, above) : tile);
 /** The way from the plant to the eye, and the card's right and up, for one picture. */
-export function facing(side: number, height: number) {
-  const a = (side * 2 * Math.PI) / sides, e = (heights[height] * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+export function facing(side: number, height: number, above: number = heights[height]) {
+  const a = (side * 2 * Math.PI) / sides, e = (above * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
   return { out: [Math.cos(e) * c, Math.sin(e), Math.cos(e) * s], right: [s, 0, -c], up: [-Math.sin(e) * c, Math.cos(e), -Math.sin(e) * s] };
 }
 
-export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, full = 128, { under, fall, light: gain = 1 }: Shade = { under: 0.3, fall: 1 }, above = 128, away = Infinity, tree = false): Card {
-  const count = p.length / 3, low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < p.length; i++) { low[i % 3] = Math.min(low[i % 3], p[i]); high[i % 3] = Math.max(high[i % 3], p[i]); }
-  const centre = low.map((v, i) => (v + high[i]) / 2) as Card["centre"];
+/** A visitor's eyes above the foot of a tree of middling size, in the tree's own metres. */
+const eyes = 1.1;
+export function takePictures({ position: p, color, uv, index }: Shape, leaf?: Leaf, full = 128, { under, fall, light: gain = 1 }: Shade = { under: 0.3, fall: 1 }, above = 128, away = Infinity, tree = false, low = false): Card {
+  const count = p.length / 3, least = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) { least[i % 3] = Math.min(least[i % 3], p[i]); high[i % 3] = Math.max(high[i % 3], p[i]); }
+  const centre = least.map((v, i) => (v + high[i]) / 2) as Card["centre"];
   let radius = 0;
   for (let i = 0; i < p.length; i += 3) radius = Math.max(radius, Math.hypot(p[i] - centre[0], p[i + 1] - centre[1], p[i + 2] - centre[2]));
   // Near branches look bigger than far ones. So the picture is taken from as far away as the plant is when it changes into it.
   if (away < Infinity) radius *= away / Math.sqrt(away * away - radius * radius);
   radius *= 1.03;
+  // The lowest row is seen from where a visitor's eyes are when the plant changes: below the middle of a tree, above that of a low plant.
+  const seen = away < Infinity ? (Math.atan2(eyes - centre[1], away * 0.9) * 180) / Math.PI : low ? 6 : heights[0];
   const cut = leaf ? leaf.cut * 255 : 0, tint = [1, 1, 1];
   const x = new Float32Array(count), y = new Float32Array(count), z = new Float32Array(count);
   const strips = heights.map((_, row) => {
     const tile = tileAt(full, row, above), fine = tile * 2, turns = turnsAt(row), crown = tree && turns === 1, width = tile * turns, data = new Uint8Array(width * tile * 4);
     const depth = new Float32Array(fine * fine), rgb = new Float32Array(fine * fine * 3);
     for (let side = 0; side < turns; side++) {
-      const { out, right, up } = facing(side, row), to = fine / (2 * radius);
+      const { out, right, up } = facing(side, row, row ? undefined : seen), to = fine / (2 * radius);
       for (let i = 0; i < count; i++) {
         const a = p[i * 3] - centre[0], b = p[i * 3 + 1] - centre[1], c = p[i * 3 + 2] - centre[2];
         z[i] = a * out[0] + b * out[1] + c * out[2];

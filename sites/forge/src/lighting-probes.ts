@@ -9,6 +9,8 @@ import { carries } from "./light-programs.js";
 import { spacing, type RGB } from "./probe-grid.js";
 import { airPars, type AirVolume } from "./air-volume.js";
 import { across, high, sites, bytes, byteOf, carryOver, coarse, columnOf, fieldAt, neutral, probeChunk, probePars, siteAt, stepOf, wallSize, type Field, type Light, type ProbeAnswer, type ProbeJob, type Source } from "./probe-field.js";
+import { sameGlass, stainedGlass } from "./stained.js";
+import type { Workshop } from "./fx.js";
 declare const __lightVersion: string;
 
 const rgb = (t: T.Color, power = 1): RGB => [t.r * power, t.g * power, t.b * power];
@@ -16,7 +18,7 @@ const near = (a: number, b: number) => a === b || Math.abs(a - b) <= .05 * Math.
 const alike = (a: RGB, b: RGB) => a.every((v, i) => near(v, b[i]!));
 /** A flame that trembles and a cloud that passes ask for nothing new: only what one would see does. */
 function sameLight(a: Light, b: Light) {
-  return alike(a.sun, b.sun) && alike(a.sky, b.sky) && alike(a.terrain, b.terrain) && a.axis.every((v, i) => Math.abs(v - b.axis[i]!) < .004) &&
+  return alike(a.sun, b.sun) && alike(a.sky, b.sky) && alike(a.terrain, b.terrain) && a.axis.every((v, i) => Math.abs(v - b.axis[i]!) < .004) && sameGlass(a.glass, b.glass) &&
     a.lamps.length === b.lamps.length && a.lamps.every((l, i) => {
       const o = b.lamps[i]!;
       return Math.abs(l.x - o.x) + Math.abs(l.y - o.y) + Math.abs(l.z - o.z) < .15 && near(l.range, o.range) && l.cone === o.cone && alike(l.rgb, o.rgb);
@@ -26,6 +28,15 @@ function sameLight(a: Light, b: Light) {
 const easing = 260;
 /** How far the point around which the field thins out may be from either grid's middle, in its steps. */
 const slack = [1.3, .8] as const;
+
+/** What stands in the light's way beside the walls. */
+type Fittings = Pick<Workshop, "fixtures" | "list">;
+/** How often a shutter that never rests is looked at again, in ms: every look has the worker reckon all places anew. */
+const restless = 3000;
+/** The plain grey that every shutter throws back, linear. */
+const shutterTint = new T.Color(0x988679).toArray();
+/** More panes than this dye nothing. */
+const panesAtMost = 24;
 
 type Asked = { job: ProbeJob; land: number; state: object; at: number };
 
@@ -53,6 +64,10 @@ export class LightingProbes {
   private failures = 0;
   private walls = new Float32Array(0);
   private sent = false;
+  /** Shutters and lifts as the worker has them, where they were at the last look, and when the worker was last told. */
+  private shutters: number[] = [];
+  private seenAt: number[] = [];
+  private toldAt = -Infinity;
   private light?: Light;
   private collect?: Asked;
   private pending?: Asked;
@@ -109,6 +124,7 @@ export class LightingProbes {
     this.ready = this.collect = this.pending = this.goal = this.data = this.light = undefined;
     this.shown = new Float32Array(0);
     this.sent = this.easing = this.pause = false;
+    this.shutters = []; this.seenAt = []; this.toldAt = -Infinity;
     this.next = this.step = 0;
   }
   private fail() {
@@ -212,10 +228,15 @@ export class LightingProbes {
   }
 
   /** All that gives light, as the world has it: not the few lamps nearest just now, nor how far one of them is faded in. */
-  private lights(b: Blockout, group: T.Group): Light {
+  private lights(b: Blockout, group: T.Group, fx?: Fittings): Light {
     const paint = b.state.paint ?? original, grass = paint.finishes?.grass?.color, scale = group.scale.x;
     const light: Light = { lamps: [], sky: [0, 0, 0], sun: [0, 0, 0], axis: [0, 1, 0],
       terrain: grass !== undefined ? rgb(this.color.setHex(grass)) : [paint.grass[0]! / 1000, paint.grass[1]! / 1000, paint.grass[2]! / 1000] };
+    const pane = b.state.paint?.effects?.glass;
+    if (fx && pane?.style === "Stained") {
+      const panes = [...fx.fixtures].filter(([id, m]) => m.visible && fx.list[id]?.kind === "Glass").slice(0, panesAtMost).map(([, m]) => m);
+      if (panes.length) light.glass = stainedGlass(pane, panes);
+    }
     const seen = (o: T.Object3D) => {
       if (!(o instanceof T.PointLight || o instanceof T.SpotLight) || !o.visible) return;
       // A flame says what it gives without its trembling, and where it is without its sway.
@@ -234,9 +255,23 @@ export class LightingProbes {
     if (!b.placeLit) for (const { lamp, position } of b.lampsHere?.() ?? []) light.lamps.push({ x: position.x, y: position.y, z: position.z, rgb: rgb(this.color.setHex(lamp.color), lamp.power), range: lamp.range / 1000 });
     return light;
   }
+  /** Shutters and lifts, where they came to rest. One that moves is told when it stands again, or now and then. */
+  private closed(fx: Fittings | undefined, time: number) {
+    const now: number[] = [];
+    if (fx) for (const [id, { visible, position: p, scale: s, rotation }] of fx.fixtures) {
+      const site = fx.list[id];
+      if (!visible || !site || site.studioBody || site.kind !== "Gate" && site.kind !== "Lift") continue;
+      now.push(p.x, p.y, p.z, s.x * .5, s.y * .5, s.z * .5, Math.cos(rotation.y), Math.sin(rotation.y), ...shutterTint);
+    }
+    const same = (a: number[]) => a.length === now.length && now.every((v, i) => Math.abs(v - a[i]!) < .002), still = same(this.seenAt);
+    this.seenAt = now;
+    if (!same(this.shutters) && (still || now.length !== this.shutters.length || time - this.toldAt >= restless)) { this.shutters = now; this.toldAt = time; }
+    return this.shutters;
+  }
   /** Whether other walls stand than the worker has. */
-  private built(b: Blockout) {
-    const list = b.coatings.shade.contacts.sources, now = new Float32Array(wallSize * list.length);
+  private built(b: Blockout, fx?: Fittings, time = 0) {
+    const list = b.coatings.shade.contacts.sources, closed = this.closed(fx, time), now = new Float32Array(wallSize * list.length + closed.length);
+    now.set(closed, wallSize * list.length);
     list.forEach(({ p, half, cos, sin, tint }, i) => { this.color.setHex(tint); now.set([p.x, p.y, p.z, half.x, half.y, half.z, cos, sin, this.color.r, this.color.g, this.color.b], wallSize * i); });
     if (now.length === this.walls.length && now.every((v, i) => v === this.walls[i])) return false;
     this.walls = now;
@@ -265,7 +300,7 @@ export class LightingProbes {
     }
   }
 
-  render(p: EditorPreview, b: Blockout, group: T.Group, camera: T.Camera, playing: boolean, studio: boolean, focus?: { x: number; z: number }, meshes = 0, renderer?: T.WebGLRenderer) {
+  render(p: EditorPreview, b: Blockout, group: T.Group, camera: T.Camera, playing: boolean, studio: boolean, focus?: { x: number; z: number }, meshes = 0, renderer?: T.WebGLRenderer, fx?: Fittings) {
     if (this.here === false) { if (this.ready || this.worker) this.release(); return; }
     // Another way to look at the world, or none to look at. What was reckoned is kept for when it comes back.
     if (p.mode !== "game" || studio || !group.visible) return this.off();
@@ -290,7 +325,7 @@ export class LightingProbes {
     const other = !had || had.state !== b.state || had.land !== b.terrainRevision || had.at !== meshes || this.step !== p.lightStep;
     if (!this.pause && !this.pending && !this.collect && (moved || other || now >= this.next)) {
       this.next = now + 450;
-      const light = this.lights(b, group), walls = this.built(b), changed = !this.light || !sameLight(this.light, light);
+      const light = this.lights(b, group, fx), walls = this.built(b, fx, now), changed = !this.light || !sameLight(this.light, light);
       if (changed) this.light = light;
       if (moved || other || walls || changed) {
         this.collect = { job: { probes: f, id: ++this.count, heights: new Float32Array(2 * across * across), light: this.light! }, land: b.terrainRevision, state: b.state, at: meshes };
@@ -309,7 +344,7 @@ export class LightingProbes {
   }
 }
 
-export function updateProbes(p: EditorPreview, b: Blockout, group: T.Group, camera: T.Camera, playing: boolean, studio: boolean, focus?: { x: number; z: number }, meshes = 0, renderer?: T.WebGLRenderer) {
-  b.coatings.shade.probes.render(p, b, group, camera, playing, studio, focus, meshes, renderer);
+export function updateProbes(p: EditorPreview, b: Blockout, group: T.Group, camera: T.Camera, playing: boolean, studio: boolean, focus?: { x: number; z: number }, meshes = 0, renderer?: T.WebGLRenderer, fx?: Fittings) {
+  b.coatings.shade.probes.render(p, b, group, camera, playing, studio, focus, meshes, renderer, fx);
 }
 export type { Field, Source };

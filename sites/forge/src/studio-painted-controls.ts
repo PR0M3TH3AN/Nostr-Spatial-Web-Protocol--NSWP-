@@ -1,3 +1,4 @@
+import { precision } from "./ux-precision.js";
 // Bridge for PaintedBench.actions. Register through that bench's guarded row()
 // so import ownership, saving, painting and review rules remain there.
 import type { UiAction } from "nswp-sdk/ui";
@@ -35,9 +36,9 @@ export function paintedControls(
     seen = bench.editVersion();
   }
   const relative = {relative:true, target:()=>selectionVersion()+":"+bench.axis()};
-  const hidden = () => bench.inXR() || bench.painting();
+  const hidden = () => (!precision.enabled && bench.inXR()) || bench.painting();
   const add = ({ id, ...action }: UiAction) => row(id, action);
-  add(studioChoice({ id: "direction", label: "Local axis", hidden },
+  add(studioChoice({ id: "direction", label: "Local axis", hidden:()=>bench.inXR() || bench.painting() },
     ["X", "Y", "Z"], bench.axis, bench.setAxis, true));
   add(studioNumber({
     id: "offset", label: "Move by", hidden: () => hidden() || (bench.pointMode() && !bench.vertexSelected()),

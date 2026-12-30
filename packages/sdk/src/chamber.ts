@@ -38,7 +38,7 @@ import { noteWorld } from "./noted.js";
 import { prefersReducedMotion } from "./reduced-motion.js";
 import type { DoorSurface } from "./portal-threshold.js";
 import { eyesAt, wormhole } from "./wormhole.js";
-import { CROSSING_SIGN, crossingGround, drawCrossingSign } from "./crossing-sign.js";
+import { CROSSING_SIGN, crossingGround, drawCrossingSign, unableToOpen } from "./crossing-sign.js";
 import { hypot } from "@nswp/core";
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard } from "./press-boxes.js";
@@ -129,7 +129,7 @@ export function laySign(measure: (text: string, font: string) => number, lines: 
     const titleRows = rowsOf(title, tp, true, 1);
     for (const ap of SIGN.address) {
       const addressRows = rowsOf(address, ap, false, 0.82);
-      const all = [...titleRows, ...addressRows, ...rowsOf(note, SIGN.note, false, 0.7)];
+      const all = [...titleRows, ...addressRows, ...rowsOf(note, Math.max(SIGN.note, ap), false, 0.7)];
       if (tall(all) <= room) {
         rows = all;
         break search;
@@ -349,6 +349,8 @@ export interface CrossingOptions {
   keep?: THREE.Object3D[];
   /** Show the visitor's controls for an explicit prompt during a hold, never just to warm a scene. */
   showControls?: () => boolean;
+  /** What the button that leads home is called on the visitor's menu now (`HOME_ROW`), if there is one. The sign of a place that can't be opened names it. */
+  homeRow?: () => string | undefined;
   /** The card's colours, as the visitor's menu is drawn (`controls.theme`). Left out, the kit's own. */
   look?: () => { accent: string; ink: string; glass: string; warn: string };
   /** The headset's session, for the thumbsticks that scroll the card while a ray rests on it. */
@@ -462,6 +464,8 @@ export function createCrossing(o: CrossingOptions): Crossing {
   let prepared: (() => void) | undefined;
   let probeWhileHeld = false;
   let failure = false;
+  /** What the sign of a failure calls the way home. */
+  let homeNow: string | undefined;
   let sign: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null = null;
   let words: string[] = [];
   /** How the sign was made: over a card that asks or stops, under the far end on a screen, or the headset's own. */
@@ -511,9 +515,14 @@ export function createCrossing(o: CrossingOptions): Crossing {
       usual.clear();
     }
   };
+  /** The arrival whose doors haven't opened yet, and what its sign says. Whoever leaves it and then stays is back at them. */
+  let unopened: { to: ArriveOptions; words?: string[]; left?: boolean } | null = null;
   const enter = (next: CrossingState) => {
     // The doors of the arrival room open on the world: how long after the page began.
-    if (state === "arriving" && (next === "opening" || next === "none")) noteWorld("open", { step: "entrance", result: "ok", ms: performance.now() });
+    if (state === "arriving" && (next === "opening" || next === "none")) {
+      noteWorld("open", { step: "entrance", result: "ok", ms: performance.now() });
+      unopened = null;
+    }
     state = next;
     since = 0;
     if (!tunnel) keepInSight(next !== "none");
@@ -543,11 +552,12 @@ export function createCrossing(o: CrossingOptions): Crossing {
     enter(next);
   };
   const fail = (error: unknown) => {
-    protect("shut", ["Unable to open this place", "", "Use Back to return"]);
+    homeNow = o.homeRow?.();
+    protect("shut", unableToOpen(homeNow));
     failure = true;
     noteWorld("open", { step: "entrance", result: "failed", ms: performance.now() });
     // Offer recovery only after installing the fallback. An error in the caller must not skip the clear.
-    try { o.onFailure?.(error); } catch { /* remain covered with the Back instruction */ }
+    try { o.onFailure?.(error); } catch { /* remain covered, with the way back on the sign */ }
   };
   const frameMode = () => {
     if (!tunnel) return "world";
@@ -837,6 +847,11 @@ export function createCrossing(o: CrossingOptions): Crossing {
     },
     renderFrame(renderer, drawWorld) {
       const mode = frameMode();
+      if (failure && homeNow !== o.homeRow?.()) {
+        homeNow = o.homeRow?.();
+        dropSign();
+        words = unableToOpen(homeNow);
+      }
       if (!tunnel) return drawWorld();
       if (mode === "world") return tunnel.world(renderer, drawWorld, streaming(), fieldStep);
       const id = generation;
@@ -872,6 +887,7 @@ export function createCrossing(o: CrossingOptions): Crossing {
       return state;
     },
     arrive(a) {
+      unopened = { to: a };
       if (tunnel) {
         protect("arriving", [a.title, a.address ?? "", "Arriving…"]);
         const id = generation;
@@ -899,11 +915,13 @@ export function createCrossing(o: CrossingOptions): Crossing {
     },
     say(lines) {
       if (state !== "arriving") return;
+      if (unopened) unopened.words = lines;
       if (!tunnel) return chamber?.say(lines);
       dropSign();
       words = lines;
     },
     leave(l) {
+      if (unopened) unopened.left = true;
       if (tunnel) {
         protect("shut", [`To ${l.title}`, l.address ?? "", "Your Airlock checks the address next"]);
         return Promise.resolve();
@@ -1001,6 +1019,13 @@ export function createCrossing(o: CrossingOptions): Crossing {
       hot = null;
       aimed = false;
       paintCard();
+      const back = unopened;
+      unopened = null;
+      if (back?.left) {
+        made.arrive(back.to);
+        if (back.words) made.say(back.words);
+        return;
+      }
       if (tunnel && state !== "none") {
         protect("arriving");
         return;

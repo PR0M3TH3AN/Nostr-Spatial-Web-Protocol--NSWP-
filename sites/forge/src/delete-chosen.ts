@@ -74,6 +74,7 @@ export function chosen(f: Forge): { name: string; row?: string } | undefined {
   if (b.tool === "zone") return b.state.zones?.some((z) => z.id === b.zoneSelection) ? { name: "volume", row: "fg-zone-delete" } : undefined;
   if (b.tool === "sign") return f.displays.selected ? { name: "sign", row: "fg-sign-delete" } : undefined;
   if (b.tool === "effect") return f.fx.selected >= 0 ? { name: f.fx.current.studioBody ? "physics" : f.fx.current.kind.toLowerCase(), row: "fg-fx-remove" } : undefined;
+  if (b.tool === "land" && b.layer === "road" && !b.pickingRoad && b.selectedRoad) return { name: "road" };
   if (b.tool === "land") return b.pickedRock ? { name: "rock", row: "fg-water-remove" } : undefined;
   if (b.tool === "plant") return b.selectedPlant ? { name: isSlot(b.selectedPlant.kind) ? treeName(b.selectedPlant.kind, b.selectedPlant.form) : b.selectedPlant.kind } : undefined;
   if (b.selectedCopy) return { name: b.copy!.hash === VAN ? "van" : "model" };
@@ -121,7 +122,13 @@ export function deleteRow(f: Forge, rows: UiAction[], change: (edit: (s: Studio)
       if (it.row) await rows.find((r) => r.id === it.row)?.act();
       else {
         const spot = b.specimen, copy = b.selectedCopy && b.copy;
+        const road = it.name === "road" && b.selectedRoad ? before.marks!.indexOf(b.selectedRoad) : -1;
         await change((s) => {
+          if (road >= 0) {
+            s.marks!.splice(road, 1);
+            if (!s.marks!.length) delete s.marks;
+            return;
+          }
           if (copy && copy.hash === VAN) {
             s.vans!.splice(copy.copy, 1);
             if (!s.vans!.length) delete s.vans;

@@ -1,0 +1,980 @@
+{
+  "update": 75,
+  "options": [
+    "--with-runner",
+    "--library",
+    "--library-furniture",
+    "--any-height",
+    "--cast",
+    "--read-survey-van"
+  ],
+  "pieces": [
+    {
+      "name": "Room for saved worlds",
+      "gives": "Make space before storage fills",
+      "where": ["branch:76b56dcc7433"],
+      "missing": "Check the storage warning",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Shared kit changes",
+      "gives": "Keep the latest arrival and menu fixes",
+      "where": ["branch:2de4fea2e1a9", "branch:792579b8373a"],
+      "missing": "Compare this checkout with the joined build",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Windows and tabs",
+      "gives": "Keep the right page open on a computer or headset",
+      "where": ["branch:46e599143bdc", "branch:669250319aea", "branch:71445d2ee30b", "branch:09ffcc1b1366", "branch:e25743c70e16"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Home lighting and visits",
+      "gives": "See changes to a shared home and its lamps",
+      "where": ["branch:de6303ad2b0c", "branch:8dc1cd3971ef", "branch:5fb72b459470", "branch:a684952b3aaa", "branch:9bb313a7830e", "branch:d0b45354a2f1"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Keys and wrist buttons",
+      "gives": "Keep the right buttons readable and responsive",
+      "where": ["branch:42fa20ccc8a1", "branch:00c9bf939f04", "branch:76ab5c664cc4", "branch:dda7c7f6c976", "branch:c2f316b4c668", "branch:d97923c00903", "branch:7122dd6c7ae3", "branch:fdbeda59321b", "branch:1439db00bc65", "branch:948885a9e0cb", "branch:547f1d7f8b84", "branch:7cfdb607720d"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Payment messages",
+      "gives": "See when a purchase finishes or is refused",
+      "where": ["branch:58c2f4f0a698", "branch:1c57ff1123b0", "branch:3e5283590f45", "branch:f2d3994bb2ca", "branch:7cf2c16ec751", "branch:0e4023fab2f9", "branch:17191be9630d"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Late replies",
+      "gives": "Know when a message or room is still waiting",
+      "where": ["branch:cc530ee6da04", "branch:29320122c341", "branch:56a39381384d", "branch:8a4d67145233", "branch:f39f860a3c3a", "branch:91011e78f111"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Moving between rooms",
+      "gives": "Carry the right room and microphone choices",
+      "where": ["branch:6476612dfd0f", "branch:e36c23864ab3", "branch:6751944ec159", "branch:c689ad0bc289", "branch:99d5ce98eea7"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Keeping changes",
+      "gives": "Recover work across devices and interrupted saves",
+      "where": ["branch:2e1f78ea92ef", "branch:b70df18b31f1", "branch:4ae99f2aacd4", "branch:1138dbee64ea", "branch:239f028c6f78", "branch:13991e8cf912", "branch:117fadfc7547", "branch:200f610c03de", "branch:a6f8d630a9ae"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Drawing time",
+      "gives": "See where slow frames and ground strokes take time",
+      "where": ["branch:18f34a23ed08", "branch:35ab6a8c8a78", "branch:bef3775f683a", "branch:59c23ea30fd4", "branch:7f0009d2a55b", "branch:fee46188158c", "branch:200d4203d62d", "branch:4e7d6ef7eeae", "branch:f8587ca739fe", "branch:63bd9eb81343", "work:87074cb462d3"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Water and reflections",
+      "gives": "See the water surface respond to waves and light",
+      "where": ["branch:09098f897a5b", "branch:73836fc70c81", "branch:51e61a0fff33", "branch:2b58e4744a07", "branch:468d1792abbd", "branch:032ef3b8e1c2", "branch:cdc8fcb78c91", "branch:229e755638fe", "branch:abe25cbb78c7", "branch:d338f120d075", "branch:c7228fb59471"],
+      "missing": "Compare earlier versions with current water and ripples",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Agent sessions",
+      "gives": "Continue an authorized local task",
+      "where": ["branch:f5f7974c6c00", "branch:462a58ee8c94", "branch:c06cfd852d63", "branch:86165c7e964a"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Instruments",
+      "gives": "Hear more parts without overwhelming the mix",
+      "where": ["branch:924a3ea4eb2d", "branch:fc6024c1af89", "branch:57e7296b09d0"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "World tour",
+      "gives": "Visit example worlds and meet characters",
+      "where": ["branch:800675c93524", "branch:9ea418c43dfa", "branch:90628a23f8ca", "branch:a3325a3d511d", "branch:3bee9eb1cd5e", "branch:ef5208af6e1b", "branch:5039de4b7140"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Attached pieces",
+      "gives": "Keep fittings on a building when it moves",
+      "where": ["branch:fe3f3c23b4ef"],
+      "missing": "Bring the placement behavior to the current saved form",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Rooms and openings",
+      "gives": "Build thick walls, arches, slopes and doors",
+      "where": ["branch:8e5b196a93d6", "branch:924ba668fe03", "branch:41913df6c226", "branch:d10f87cd2014", "branch:87380e1a9ff8", "branch:db381dfe4707", "branch:c9754c30135e", "branch:a6dce285abd0", "branch:3008b54dbfeb"],
+      "missing": "Check the joined building tools and their pictures",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Lower floors",
+      "gives": "Use stairs between two landings",
+      "where": ["branch:07b0f5143c29", "branch:4d650002efad", "branch:4410f580298c"],
+      "missing": "Compare with current floors and stairs",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Individual finishes",
+      "gives": "Give a wall or path its own material settings",
+      "where": ["branch:ce62b6577961", "branch:dcfcb8de5cc4", "branch:0a62b27d5baf"],
+      "missing": "Join the editor and check saved worlds",
+      "who": "to be checked by the Orchestrator",
+      "due": 76
+    },
+    {
+      "name": "Ground after reopening",
+      "gives": "Get the same hills and surface back",
+      "where": ["branch:3aad24b0efea", "branch:64bd8ac8a53b", "branch:8ddc52ba9869", "branch:970c4c962253", "branch:82870cd56044", "branch:4ccdb77f113a", "work:c340035f4e3e", "branch:09be3d444410", "branch:026e00802cb2", "branch:24b3727c121a", "branch:554d9ae9c0cf", "branch:55ab919b1924", "branch:978929254e42", "branch:00784eb01c2a", "work:ea5c5de115f2"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Comments",
+      "gives": "Find notes and marks where they were made",
+      "where": ["branch:214070569755", "branch:c5514dda2813", "branch:89cf57aa55de", "branch:03b949644816", "branch:9f92c0b9435c", "branch:b040778a120e", "branch:74644511a38b"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Permanent deletion",
+      "gives": "Remove a world for good",
+      "where": ["branch:3446cef56448"],
+      "missing": "Check which deletion choices remain",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Standing in a world",
+      "gives": "Meet people at the right height and position",
+      "where": ["branch:335456668f3d", "branch:c6da043c6e90", "branch:fb8d76471db3", "branch:041a7e3b7ce2", "branch:a306b1a33b67", "branch:7e87839a7713"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Trees and grass",
+      "gives": "Grow full-size foliage and bare winter trees",
+      "where": ["branch:ba0d1ebd6e20", "branch:296884ef3449", "branch:a2c669a8708e", "branch:f99921d0f7e9", "branch:cf6c0aec244b"],
+      "missing": "Check all worlds and the remaining forest recipes",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Terrain rebuilding",
+      "gives": "Keep sculpting while the ground updates",
+      "where": ["branch:ddf5b1cda471", "branch:1dc897672637", "branch:82905ec451a8", "branch:e596401ede5d", "branch:e80c52eadcde"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Publishing",
+      "gives": "Share a world in one step",
+      "where": ["branch:9557c8c0605b", "branch:d2d229fcd1a2"],
+      "missing": "Compare the earlier flow with current publishing",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Piece selection",
+      "gives": "Place and adjust construction pieces on a grid",
+      "where": ["branch:79dde92c19b1", "branch:85070b28dbea", "branch:cfd47d40bee6", "branch:8b725d8581e1", "branch:134fbb22848c"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Entering in a headset",
+      "gives": "Open a world with less waiting",
+      "where": ["branch:ded89282570e", "branch:cfae1df0f1c4", "branch:2fe187735da3", "branch:6e44da199ccf", "branch:dba966706c47", "branch:6bb20965c673", "branch:4c73280cc137"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Ground strokes",
+      "gives": "Get a continuous stroke while dragging",
+      "where": ["branch:c36ac310bbd2", "branch:2a83c15e6371"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Sun and room light",
+      "gives": "Keep light and shadows together when a lamp moves",
+      "where": ["branch:8d51bfee28fd", "branch:ffdf88f0123f", "branch:94794bf4ac96", "branch:52c644bc1b92"],
+      "missing": "Compare lamp movement with current room lighting",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Changing worlds",
+      "gives": "Open another world without losing the first",
+      "where": ["branch:3e78411380ee", "branch:99c50aeada4a", "branch:0719ca01c387"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Handheld light",
+      "gives": "Aim a beam and a sight together",
+      "where": ["branch:beef118f70c3", "branch:e2c5fe0a6c07", "branch:ef09b21b1339", "branch:fc6012364ff7", "branch:64bf447725bc", "branch:4e386dbcbe51", "work:ef7def8b9500"],
+      "missing": "Check the final held model in each view",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Building by request",
+      "gives": "Ask an agent to plan, build and take back a job",
+      "where": ["branch:113ed6a2503a", "branch:60641f453c9c", "work:6d34f1c361d3"],
+      "missing": "Join the commands and check Undo",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Cloud shade",
+      "gives": "See soft shadows move over the land",
+      "where": ["branch:fe177ac3f5fe", "branch:4e218c1bc180", "branch:e6b7a0c06714", "work:e78bed572ff8"],
+      "missing": "Check the sun edge and drawing time",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Weathered concrete",
+      "gives": "Give old concrete stains and worn edges",
+      "where": ["branch:7522035315b0", "branch:706adcf2c171", "branch:17b2b79241c8", "work:581264a8129a"],
+      "missing": "Join the finish",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Distant characters",
+      "gives": "Keep people visible far away",
+      "where": ["switch:--far", "branch:4bbe83936a11", "branch:e9ff71c148a2", "work:26b0601a8272"],
+      "missing": "Measure headset drawing time",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Landscape tools",
+      "gives": "Reuse plant designs and paint groups of rocks",
+      "where": ["branch:178d1e12bf27"],
+      "missing": "Compare with current plant and rock tools",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Sky in every world",
+      "gives": "See the sky in worlds that still lack it",
+      "where": ["branch:8b3fc71bb1e1"],
+      "missing": "Check each world",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Model editing",
+      "gives": "Shape and paint imported models in the Studio",
+      "where": ["branch:528eb21a3d31", "branch:5284a83ea855", "branch:32a907e22b25", "branch:bf8168ba8f19", "work:902cbaba595b"],
+      "missing": "Compare the editing tools and their controls",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Close surface detail",
+      "gives": "Keep detail when standing next to a material",
+      "where": ["branch:68934ef43c6a"],
+      "missing": "Check every world and headset",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Game rules",
+      "gives": "Set the first rules for a world",
+      "where": ["branch:5cb3770151f8", "branch:6ebe45294821"],
+      "missing": "Compare the rules with character behavior",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Driving",
+      "gives": "Place and drive a vehicle",
+      "where": ["branch:5073036f5bfe", "branch:99f303120d55"],
+      "missing": "Join the Library card after the reader",
+      "who": "to be checked by the Orchestrator",
+      "due": 76
+    },
+    {
+      "name": "Lamp placement",
+      "gives": "Light the same spot in every view",
+      "where": ["branch:8a7102d57cd5"],
+      "missing": "Check both demonstrations",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Cracks and marks",
+      "gives": "See depth in worn surfaces",
+      "where": ["branch:92bedd918f7f", "work:8ff7fd296416"],
+      "missing": "Check asphalt and walls",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Reference pictures",
+      "gives": "Use a picture as a modeling guide",
+      "where": ["branch:1b9b6b0c3ac5", "branch:429928aea9ce"],
+      "missing": "Check pictures on a plane",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Rain",
+      "gives": "See rain on roofs, windows and in light",
+      "where": ["branch:8fc4a91048ea", "branch:ecf0277a624d"],
+      "missing": "Check the appearance in a room",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Road edges",
+      "gives": "Shape a rocky bank beside a road",
+      "where": ["branch:3b8a64c94fdb"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Stars",
+      "gives": "See sharp points in the night sky",
+      "where": ["branch:510aa8fd1ff3", "branch:1648f9d368be"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Speed checks",
+      "gives": "Stop a running performance test",
+      "where": ["branch:1759f7fa1dd6", "work:2a4a3f3ae976"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Streams",
+      "gives": "Choose the shape of flowing water",
+      "where": ["branch:490f05f1c0f6", "branch:775fb8a3cff7", "branch:778d43965f49"],
+      "missing": "Compare the stream recipes",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Editing controls",
+      "gives": "Use clearer labels and more predictable controls",
+      "where": ["branch:6f2b51a3c6f0", "branch:e0665e0e528b", "work:fc4546844b8e"],
+      "missing": "Check remaining interaction tests",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Valley",
+      "gives": "Build fields beside roads and rails",
+      "where": ["branch:94678a73bb4b", "branch:2da1bac0a953", "branch:80b53814ff6a"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Shared edits",
+      "gives": "Keep character and effect edits together",
+      "where": ["branch:cd388e330d95"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Doors",
+      "gives": "Read destinations and cross in the intended direction",
+      "where": ["branch:0cc43320dc81", "branch:5ecdb28c081a", "branch:05cc8e453c47", "branch:a5d3b76ec824", "branch:abc6e29df92e", "branch:1254b30a53f7", "branch:31b8ebbdb593", "branch:b3b434bd22d5", "branch:a30da504c9b1", "branch:91205b2db449", "branch:005864163877", "branch:1da7e13109ca", "branch:652d8eef1da4", "branch:5f6592bfddcb", "branch:4ef431534bdb", "branch:06e9f0479b1e", "branch:847dc819d37c", "branch:86165cc6657e"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Conversations",
+      "gives": "Let characters speak to each other",
+      "where": ["branch:92b740b7c2e9", "branch:2d2bd15bdabb", "branch:0431f600af82"],
+      "missing": "Join the conversation controls",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "World details",
+      "gives": "See what a world offers before entering",
+      "where": ["branch:bd825dd529ca", "branch:1404050dc0f4", "branch:d990870dfaa1", "branch:20f56233e115", "branch:0aa18d06394e", "branch:33928f262545", "branch:03b562deb8ee"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Carried objects",
+      "gives": "Hold, put away and retrieve objects",
+      "where": ["branch:6a71f0f61c69", "branch:a243c2bf0db4", "branch:4463e1f12b69", "branch:634d6759ef4f", "branch:0d0c889b20c4", "branch:052c469ac248", "branch:3906719fdc93", "branch:8fe728e64f72", "branch:f5d576b102ee", "branch:bcf72a6c4292", "branch:b12f13802dce", "work:12dba7c54905"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Visitor appearance",
+      "gives": "Use the right identity and look in a world",
+      "where": ["branch:193df04e2b00", "branch:a1d33f521aea", "branch:1479eab9b433", "branch:327978164327", "branch:a7d824eebc33", "branch:980a37e46036", "branch:bb522ba83c04", "branch:e195901165ad", "branch:56c2270c95d3"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Menus and typing",
+      "gives": "Keep the chosen tab and keyboard in reach",
+      "where": ["branch:25217daa37f6", "branch:f7af03f91479", "branch:ad631af9b7ca", "branch:a92545247463", "branch:d8613abd36b7", "branch:d37752953eb1", "branch:ba4cafcfae8f", "branch:691d456d0246"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Display speed",
+      "gives": "Draw labels and menus with less repeated work",
+      "where": ["branch:3e78d00df5af", "branch:f82be506ef6f", "branch:6c9dc402cb71", "branch:e45314087eb6", "branch:9897a9844d00", "branch:b097070ac4c2", "branch:b46639e096c6"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Hands and aiming",
+      "gives": "See both hands and point with either one",
+      "where": ["branch:669aaa0aaa27", "branch:332ae24b4d0d", "branch:8b61463254a2"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Loading recovery",
+      "gives": "Go home or try again after a failed opening",
+      "where": ["branch:ea224653039b", "branch:b19dc3a966f6", "branch:8b09a0a39508"],
+      "missing": "Check both choices",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Clothing",
+      "gives": "See cloth and fur on characters",
+      "where": ["branch:35ebc9dd8c06"],
+      "missing": "Check the pictures",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Indoor lighting",
+      "gives": "Bring finished room lighting, beams and dust to more worlds",
+      "where": ["branch:9baabf3077d6"],
+      "missing": "Check each room",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Sleeves and gloves",
+      "gives": "See covered hands while holding an item",
+      "where": ["branch:53af7642e32c"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Trees at a distance",
+      "gives": "See detail blend smoothly in both directions",
+      "where": ["branch:098b4c1ff4a0", "branch:4151949099ae", "work:dd287728b087"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Free shapes",
+      "gives": "Build at any angle",
+      "where": ["branch:df7954c64303", "branch:8ec1d8dca77f", "branch:35a4ed69f63a"],
+      "missing": "Bring over after arches and slopes",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Room drawing limits",
+      "gives": "See which parts of a room slow it down",
+      "where": ["branch:fa1455b5c925"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Shared objects",
+      "gives": "Keep the right item visible to visitors",
+      "where": ["branch:e44eedf2aa38", "branch:706497d4aeb1"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Speech",
+      "gives": "Try local voice input",
+      "where": ["branch:2743edea4ba8"],
+      "missing": "Compare the remaining lines with the release",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Picture preparation",
+      "gives": "Prepare a build for taking pictures",
+      "where": ["switch:--before-pictures"],
+      "missing": "Keep separate from the playable build",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Preview",
+      "gives": "See work before release",
+      "where": ["switch:--preview"],
+      "missing": "Check which preview features still need joining",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Room fittings",
+      "gives": "Fit pieces into rooms",
+      "where": ["switch:--fittings"],
+      "missing": "Compare with current room editing",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Openings",
+      "gives": "Cut a shape into a face",
+      "where": ["switch:--face-cuts"],
+      "missing": "Compare with current openings",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Original model shelf",
+      "gives": "Choose a piece of furniture",
+      "where": ["switch:--store"],
+      "missing": "Replaced",
+      "who": "to be checked by the Orchestrator",
+      "due": 75,
+      "replacedBy": "Library furniture cards"
+    },
+    {
+      "name": "Painting study",
+      "gives": "Paint directly on an imported model",
+      "where": ["switch:--painted-models"],
+      "missing": "Check freehand editing separately from loading a model",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Tour without the runner",
+      "gives": "Visit sample worlds",
+      "where": ["switch:--quest-tour"],
+      "missing": "The regular build also enables the tour",
+      "who": "to be checked by the Orchestrator",
+      "due": 75,
+      "replacedBy": "Tour included with the runner"
+    },
+    {
+      "name": "Ground layers",
+      "gives": "Paint layers of material on terrain",
+      "where": ["switch:--layers"],
+      "missing": "Check the saved form",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Vehicle placement",
+      "gives": "Put a van in a world",
+      "where": ["switch:--survey-van"],
+      "missing": "Enable writing after reading",
+      "who": "to be checked by the Orchestrator",
+      "due": 76
+    },
+    {
+      "name": "Far scenery",
+      "gives": "Add a distant backdrop",
+      "where": ["switch:--far-scenery"],
+      "missing": "Turn on after headset checks",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "World destinations",
+      "gives": "Open developer worlds from the Library",
+      "where": ["switch:--library-destination"],
+      "missing": "Check the destination list",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Reflections on objects",
+      "gives": "See reflections on glass and metal",
+      "where": ["switch:--thing-mirrors"],
+      "missing": "Check all devices",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Tree designs",
+      "gives": "Create and reuse a tree",
+      "where": ["switch:--tree-gen"],
+      "missing": "Check the editor and saving",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Character examples",
+      "gives": "Try sample characters",
+      "where": ["switch:--characters"],
+      "missing": "Compare with placing characters from the Library",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Studio selection",
+      "gives": "Select several parts together",
+      "where": ["switch:--studio-select"],
+      "missing": "Check headset and agent controls",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Build mode",
+      "gives": "Edit a building in the world",
+      "where": ["switch:--build-mode"],
+      "missing": "Check switching modes and Undo",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Drawing limits",
+      "gives": "See how changes affect a world",
+      "where": ["switch:--cost-changes"],
+      "missing": "Check the limits",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Terrain materials",
+      "gives": "Choose surfaces by slope and height",
+      "where": ["switch:--terrain-materials"],
+      "missing": "Check the panel and the automatic rules",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Repeat parts",
+      "gives": "Make a row of matching parts",
+      "where": ["switch:--studio-repeat"],
+      "missing": "Check the fittings prerequisite",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Editor error reports",
+      "gives": "Report an editor failure",
+      "where": ["switch:FORGE_EDITOR_ERRORS"],
+      "missing": "Check the release setting",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Turntable",
+      "gives": "Place a rotating platform from the pump house",
+      "where": ["model:pump.ts:model"],
+      "missing": "No Library card",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Rifle",
+      "gives": "Hold a rifle",
+      "where": ["model:file:a997ae0461b3"],
+      "missing": "No Library card",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "River rock",
+      "gives": "Add a stone beside a path",
+      "where": ["model:agent-camp.ts:stone"],
+      "missing": "No Library card",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Oak seat",
+      "gives": "Add a simple seat",
+      "where": ["model:agent-camp.ts:seat"],
+      "missing": "Replaced",
+      "who": "to be checked by the Orchestrator",
+      "due": 75,
+      "replacedBy": "Spindle chair"
+    },
+    {
+      "name": "Oak counter",
+      "gives": "Serve from a wooden counter",
+      "where": ["model:agent-tavern.ts:counter"],
+      "missing": "Replaced",
+      "who": "to be checked by the Orchestrator",
+      "due": 75,
+      "replacedBy": "Bar counter"
+    },
+    {
+      "name": "Stone fireplace",
+      "gives": "Add a hearth to a room",
+      "where": ["model:agent-tavern.ts:hearth"],
+      "missing": "No Library card",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Chimney",
+      "gives": "Fit a flue to a fireplace",
+      "where": ["model:agent-tavern.ts:flue"],
+      "missing": "No Library card",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Small trestle table",
+      "gives": "Set a table in a room",
+      "where": ["model:agent-tavern.ts:table"],
+      "missing": "Replaced",
+      "who": "to be checked by the Orchestrator",
+      "due": 75,
+      "replacedBy": "Trestle table"
+    },
+    {
+      "name": "Roof edge",
+      "gives": "Finish the edge of a roof",
+      "where": ["model:agent-tavern.ts:eaves"],
+      "missing": "No Library card",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Starter lantern",
+      "gives": "Add a portable lantern",
+      "where": ["model:studio-model.ts:lantern"],
+      "missing": "Replaced",
+      "who": "to be checked by the Orchestrator",
+      "due": 75,
+      "replacedBy": "Oil lamp and wall lantern"
+    },
+    {
+      "name": "Survey van",
+      "gives": "Choose a vehicle from the Library",
+      "where": ["model:vehicle:van"],
+      "missing": "No Library card",
+      "who": "to be checked by the Orchestrator",
+      "due": 76
+    },
+    {
+      "name": "Clear",
+      "gives": "Put away the active tool",
+      "where": ["tool:world:Clear"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Model shelf",
+      "gives": "Select models from the earlier shelf",
+      "where": ["tool:world:Store"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75,
+      "replacedBy": "Library search"
+    },
+    {
+      "name": "Path",
+      "gives": "Lay a path",
+      "where": ["tool:world:Path"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Shaping land",
+      "gives": "Raise, dig, smooth and erode ground",
+      "where": ["tool:world:Raise", "tool:world:Dig", "tool:world:Smooth", "tool:world:Erode"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Water",
+      "gives": "Draw ponds and streams",
+      "where": ["tool:world:Water"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Landscape painting",
+      "gives": "Paint terrain and arrange nature",
+      "where": ["tool:world:Paint", "tool:world:Nature"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Height maps",
+      "gives": "Bring in terrain heights",
+      "where": ["tool:world:Heightmap"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Surface finishes",
+      "gives": "Choose finishes and materials",
+      "where": ["tool:world:Surfaces", "tool:world:Materials"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Sky",
+      "gives": "Change daylight and weather",
+      "where": ["tool:world:Sky"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Scene tools",
+      "gives": "Place entrances, volumes and decals",
+      "where": ["tool:world:Entities", "tool:world:Volumes", "tool:world:Decal"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Kits",
+      "gives": "Use a matching set of parts",
+      "where": ["tool:world:Kits"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "World settings",
+      "gives": "Adjust how a world behaves",
+      "where": ["tool:world:Settings"],
+      "missing": "headset, agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Starter shapes",
+      "gives": "Add a shape in the Studio",
+      "where": ["tool:studio:new-Box", "tool:studio:new-Cylinder", "tool:studio:new-Sphere", "tool:studio:new-Cone", "tool:studio:new-Shade", "tool:studio:new-Ring", "tool:studio:new-Plane"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Capsule",
+      "gives": "Add a rounded cylinder",
+      "where": ["tool:studio:new-Capsule"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Parts",
+      "gives": "Copy, remove and ungroup parts",
+      "where": ["tool:studio:copy", "tool:studio:delete", "tool:studio:group-split"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Grouping",
+      "gives": "Move parts together",
+      "where": ["tool:studio:group-make"],
+      "missing": "headset, agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Solid shapes",
+      "gives": "Join parts and cut one from another",
+      "where": ["tool:studio:solid-Union", "tool:studio:solid-Subtract", "tool:studio:solid-Intersect"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Mesh editing",
+      "gives": "Shape faces and edges",
+      "where": ["tool:studio:mesh-Extrude", "tool:studio:mesh-Inset", "tool:studio:mesh-Bevel", "tool:studio:mesh-cut", "tool:studio:mesh-merge", "tool:studio:mesh-last", "tool:studio:mesh-chamfer", "tool:studio:mesh-flip", "tool:studio:mesh-delete", "tool:studio:mesh-reset"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Clay brushes",
+      "gives": "Sculpt a soft form",
+      "where": ["tool:clay:grab", "tool:clay:smooth", "tool:clay:inflate", "tool:clay:pinch", "tool:clay:crease"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "Clay details",
+      "gives": "Adjust faces, edges and points",
+      "where": ["tool:clay:face", "tool:clay:extrude", "tool:clay:cut", "tool:clay:edge", "tool:clay:point"],
+      "missing": "agent",
+      "who": "to be checked by the Orchestrator",
+      "due": 75
+    }
+  ]
+}

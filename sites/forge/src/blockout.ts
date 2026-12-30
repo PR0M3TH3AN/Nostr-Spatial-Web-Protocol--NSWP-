@@ -3,6 +3,7 @@ import { canonical } from "./voxel/canonical.js";
 import { highlightPair } from "./build-openings.js";
 import { clearVans } from "./van-placement.js";
 import { posesOf } from "./van-choice.js";
+import { uxFixes } from "./ux-fixes.js";
 import { waiting } from "./first-shaders.js";
 import { landscapeWriter } from "./landscape-writer.js";
 import {isSlot} from "./tree-slots.js";
@@ -21,7 +22,7 @@ import type { ChosenWater } from "./water-choice.js";
 import { ceiling, flora, isLow, realScale, species } from "./flora.js";
 import { rootStride } from "./prepared-roots.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
-import {parseKey} from "./voxel/field.js";
+import { nearCrowns, StrokeProbes, type Touched } from "./stroke-probes.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { touchedGround } from "./voxel/touched.js";
 import { drawnPond, untangle } from "./voxel/pond.js";
@@ -263,6 +264,11 @@ class PlantGrid {
 const spot = (v: THREE.Vector3): Spot => [v.x, v.y, v.z];
 /** How far before a wall a lamp stands that is pressed onto it, m. From 5 cm on the blocks go, at 10 none are left. */
 const offWall = .1;
+type StrokeStep = () => StrokeStep | void;
+
+/** A lamp put more than this many metres away in one go glides there, in so many ms. A shorter step is taken at once.
+ * However slow the pictures come, each one takes it only so many ms further: it takes longer then, and never jumps. */
+const lampStep=.1, lampGlide=950, glideStep=20;
 export class Blockout {
   halfExtent=32000;
   maxHeightM=24;
@@ -436,6 +442,16 @@ export class Blockout {
   /** The chosen water while its own settings are shown. */
   get ownWater(){return this.oneWater ? this.chosenWater : undefined;}
   get isWet(){return !!this.plan?.wet;}
+  /** On a miss with Select, check the water surface before the riverbed.
+   * A shallow viewing angle can put the terrain hit on the opposite bank. */
+  pointsAtWater(at:THREE.Vector3) {
+    const {origin,direction}=this.ray;
+    const point=this.water.hit(origin,direction,origin.distanceTo(at));
+    if(point)return this.water.which(point.x*1000,point.y*1000,point.z*1000);
+    // The final fraction of the ray may be shorter than a water sample.
+    // Only a submerged bed counts here, without the Water tool's tolerance.
+    return this.water.which(at.x*1000,at.y*1000,at.z*1000,true);
+  }
   chooseWater(at:THREE.Vector3){
     const found=this.water.which(at.x*1000,at.y*1000,at.z*1000);
     if(found){this.chosenWater=found;this.oneWater=true;}
@@ -647,7 +663,8 @@ export class Blockout {
   private plantChanged=false;
   private visiblePlants:Plant[]=[];
   private roadVersion=-1;
-  private plantHeights=new Map<number,number>();
+  private plantHeights=new StrokeProbes();
+  private decisionHeight=0;
   private completeProbes=false;
   private supportsAllRoots=false;
   private decisions:Tried[]=[];
@@ -655,7 +672,7 @@ export class Blockout {
    * The places in `decisions` where the new ground answers differently: none, and all plants only move with it. Undefined where
    * that alone doesn't say what stands, and everything has to be planted again.
    */
-  private turned(changed:ReadonlyMap<number,number>):number[]|undefined{
+  private turned(changed:ReadonlyMap<number,number>, water?:ReadonlySet<number>):number[]|undefined{
     // A foundation can change density before a candidate reaches the
     // filter. Repeat scatter whenever its altitude gate could have changed.
     if(!this.plan || !this.supportsAllRoots)return;
@@ -664,9 +681,12 @@ export class Blockout {
       if(padWeight(pad,x,key-x*1048576))return;
     }
     const allow=plantFilter(this.plan,this.state,this.rootGround,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM),turned:number[]=[];
-    for(const [i,{p,accepted}] of this.decisions.entries()){
+    for(let i=0;i<this.decisions.length;i++){
+      const {p,accepted}=this.decisions[i];
       const key=p.x*1048576+p.z;
-      if(!this.waterDirty && !changed.has(key)){
+      // A recut only affects waterHeight on replaced channel pages.
+      // Keep the global recheck if the world's ceiling changed too.
+      if((!this.waterDirty || (water && this.decisionHeight===this.maxHeightM && !water.has(this.plan.waterPage(p.x,p.z)))) && !changed.has(key)){
         if(small(p))continue;
         const reach=rootReach(p);
         if(!changed.has(key+reach)&&!changed.has(key-reach)&&
@@ -690,18 +710,22 @@ export class Blockout {
     return value;
   };
   private get handPlaced(){return this.state.motion?.ground===false?[]:this.draftPlants??this.state.plants??[];}
-  /** Takes out and puts in only the plants that the new ground turned, with their neighbours, and moves the others. False: plant all again. */
-  private swapPlants(turned:number[],changed:ReadonlyMap<number,number>){
+  private prepareSwap(turned:number[]){
     const plan=this.plan!,clear=(x:number,y:number,z:number,h:number)=>this.clear(x,y,z,h);
-    const next=plan.replant(this.land??this.state,this.handPlaced,this.decisions,turned,plantFilter(plan,this.state,this.rootGround,clear,this.maxHeightM),this.rootGround);
-    if(!next)return false;
+    return plan.replant(this.land??this.state,this.handPlaced,this.decisions,turned,plantFilter(plan,this.state,this.rootGround,clear,this.maxHeightM),this.rootGround);
+  }
+  /** Install the new instances and their shade together. */
+  private swapPlants(turned:number[],changed:ReadonlyMap<number,number>,next:ReturnType<Landscape["replant"]>,water?:ReadonlySet<number>){
+    if(!turned.length || !next)return false;
+    const plan=this.plan!,clear=(x:number,y:number,z:number,h:number)=>this.clear(x,y,z,h);
     const old=this.visiblePlants,now=next.tried.filter(e=>e.accepted).map(e=>e.p),{gone,came}=next;
     if(!this.planting.swap(old,now,gone,came,changed,this.rootGround,this.state.paint??original,clear,this.maxHeightM,2*this.halfExtent/1000))return false;
     this.decisions=next.tried;
     this.visiblePlants=now;
     const crown=(p:Plant):[number,number,number]=>[p.x/1000,p.z/1000,plantHeight(p,this.state.paint?.garden)*.55],trees=now.filter(p=>!small(p));
-    this.cladding.shade.recanopy([...gone,...came].filter(p=>!small(p)).map(crown),trees.map(crown));
-    if(plan.mulch([...gone,...came],trees,this.waterDirty)&&!this.waterDirty)this.bindLandscape();
+    const changedTrees=[...gone,...came].filter(p=>!small(p));
+    this.cladding.shade.recanopy(changedTrees.map(crown),nearCrowns(trees,changedTrees).map(crown));
+    if(plan.mulch([...gone,...came],trees,water)&&!this.waterDirty)this.bindLandscape();
     return true;
   }
   /** The next stroke plants everything afresh. */
@@ -712,7 +736,12 @@ export class Blockout {
    * `touched`: where the ground can have changed at all (voxel/touched.ts). The others keep the height they have.
    */
   plantPlaces(keys:string[],span:number,touched?:Touched):number[]{
-    return this.knowsPlants && this.state.motion?.ground!==false ? [...probesNear(this.plantHeights,keys,span,touched)].flatMap(([key,x,z])=>[x,z]) : [];
+    const places:number[]=[];
+    if(this.knowsPlants && this.state.motion?.ground!==false)for(const key of this.plantHeights.near(keys,span,touched)){
+      const x=Math.round(key/1048576);
+      places.push(x,key-x*1048576);
+    }
+    return places;
   }
   /**
    * The world whose ground the plants stand on. Whoever has just refreshed them says so. Everything that refreshes them
@@ -723,25 +752,56 @@ export class Blockout {
   touchedBy(r:Recipe):Touched|undefined{return this.planted&&touchedGround(this.planted,r);}
   /**
    * `read`: heights somebody read beforehand in the new ground. What is missing there is read here.
-   * `later`: the water may come in another picture. Where it changed, and the plants are done, the answer is what is left to do.
+   * `later`: water may follow the plants. With beforeInstall, the editor
+   * can also keep the preview through a costly root check or scatter.
+   * Run returned steps in order until one returns nothing.
    */
-  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched,later=false):(()=>void)|undefined{
-    if(!this.knowsPlants)return void this.refreshPlants(true,false,keys);
-    const pack=this.waterDirty?this.plan?.refreshChannels(this.land??this.state):undefined;
-    if(this.waterDirty && !pack)return void this.refreshPlants(true,false,keys);
-    // A surface edit cannot change a placement decision unless one of
-    // its inputs changed. Include rejected candidates, pad and root probes.
-    const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read,touched);
-    const turned=!this.waterDirty && !changed.size ? [] : this.turned(changed), swapped=!!turned?.length && this.swapPlants(turned,changed);
-    const keep=swapped || turned?.length===0;
-    if(keep && !swapped){
-      pack?.();
-      if(changed.size)this.planting.lift(changed,2*this.halfExtent/1000);
+  refreshStroke(keys:string[],span:number,read?:ReadonlyMap<number,number>,touched?:Touched,later=false,beforeInstall?:()=>void):StrokeStep|undefined{
+    let start=later && beforeInstall ? performance.now() : 0;
+    const known=this.knowsPlants;
+    const pack=known && this.waterDirty ? this.plan?.refreshChannels(this.land??this.state) : undefined;
+    if(!known || (this.waterDirty && !pack)){
+      beforeInstall?.();
+      return void this.refreshPlants(true,false,keys);
     }
-    const rest=()=>this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
-    if(!later || !keep || !this.waterDirty)return void rest();
-    this.planted=undefined;
-    return rest;
+    const changed=refreshGroundProbes(this.plantHeights,keys,span,this.terrain!,read,touched);
+    const turned=!this.waterDirty && !changed.size ? [] : this.turned(changed,pack?.dirty);
+    let next:ReturnType<Landscape["replant"]>;
+    // Whatever planted anew between two steps (a painted plant, a layer) made
+    // another list. What was worked out for the one before doesn't fit it.
+    const asked=this.decisions,anew=()=>this.decisions!==asked || !this.knowsPlants;
+    const again=()=>{
+      beforeInstall?.();
+      return void this.refreshPlants(true,false,keys);
+    };
+    const install=()=>{
+      if(anew())return again();
+      beforeInstall?.();
+      const swapped=!!turned?.length && this.swapPlants(turned,changed,next,pack?.dirty);
+      const keep=swapped || turned?.length===0;
+      if(keep && !swapped){
+        pack?.();
+        if(changed.size)this.planting.lift(changed,2*this.halfExtent/1000);
+      }
+      const rest=()=>this.refreshPlants(true,false,keys,false,undefined,undefined,keep?"retain":"resettle");
+      if(!later || !keep || !this.waterDirty)return void rest();
+      this.planted=undefined;
+      return rest;
+    };
+    // Never yield halfway through a live instance or shadow update.
+    const afterBudget=(step:StrokeStep):StrokeStep|undefined=>{
+      if(later && beforeInstall && performance.now()-start>=8){
+        this.planted=undefined;
+        return ()=>{start=performance.now();return step();};
+      }
+      return step() || undefined;
+    };
+    if(!turned?.length)return changed.size || this.waterDirty ? afterBudget(install) : install();
+    return afterBudget(()=>{
+      if(anew())return again();
+      next=this.prepareSwap(turned);
+      return afterBudget(install);
+    });
   }
   resettlePlants(bounds: readonly number[][]) {
     const touches=(x:number,z:number,r=2000)=>bounds.some(([a,b,c,d])=>x>=a-r&&x<=c+r&&z>=b-r&&z<=d+r);
@@ -763,7 +823,7 @@ export class Blockout {
   }
   *stagePlants(prepared:RegionCover,s:Studio){
     if(!prepared.roots)return;
-    const heights=new Map<number,number>();
+    const heights=new StrokeProbes();
     for(let i=0;i<prepared.plants.length;i++){
       if(i && i%256===0)yield;
       const p=prepared.plants[i];
@@ -782,7 +842,7 @@ export class Blockout {
     }
     const install=yield* this.planting.stagePlants(prepared.roots,s.paint??original,true,this.halfExtent/500);
     return ()=>{
-      this.plantHeights=heights;install();
+      this.plantHeights=heights;this.decisionHeight=this.maxHeightM;install();
       this.completeProbes=!!probes?.whole && this.halfExtent>32000 && decisions.length<probeLimit;
       this.decisions=this.completeProbes?decisions:[];
       this.supportsAllRoots=this.completeProbes && prepared.roots!.rows.length/rootStride===prepared.plants.length;
@@ -846,6 +906,7 @@ export class Blockout {
       }
     }
     this.decisions=[];
+    this.decisionHeight=this.maxHeightM;
     this.supportsAllRoots=false;
     const filter=plantFilter(this.plan!,this.state,sample,(x,y,z,h)=>this.clear(x,y,z,h),this.maxHeightM);
     const allow=(p:Plant,at?:number)=>{
@@ -1169,6 +1230,8 @@ export class Blockout {
     if(this.penFace.editing||this.penFace.selected)return this.penFace.size;
     const p = this.pending;
     if (this.traceError) return this.traceError;
+    if (uxFixes.open && p?.type === "room" && this.tool === "room" && !p.sketch && (p.w < 3000 || p.d < 3000))
+      return (p.w/1000)+" × "+(p.d/1000)+" m · Drag to at least 3 × 3 m";
     if(this.draftZone)return [this.draftZone.w,this.draftZone.d,this.draftZone.h].map(n=>n/1000).join(" × ")+" m";
     if (this.draftSpawn) return "Main entrance";
     if(this.draftMark&&this.roadActive)return "Road · "+this.radius/500+" m wide";
@@ -1632,6 +1695,19 @@ export class Blockout {
   private arriving=0;
   /** Somebody lands somewhere else: the lamps there are lit at once, not faded in one by one. */
   arrive(){this.arriving=3;}
+  /** Lamps on their way to where they were put, by an undo or a jump of the hand: their light goes there, and its shadow keeps up with it. */
+  private readonly glides=new Map<number,{from:THREE.Vector3;gone:number;seen:number}>();
+  private readonly hung=new THREE.Vector3();
+  private readonly glide=new THREE.Vector3();
+  private glided(index:number,to:THREE.Vector3){
+    const g=this.glides.get(index);
+    if(!g)return to;
+    const now=performance.now();
+    g.gone+=Math.min(glideStep,now-g.seen);g.seen=now;
+    const t=g.gone/lampGlide;
+    if(t>=1){this.glides.delete(index);return to;}
+    return this.glide.lerpVectors(g.from,to,THREE.MathUtils.smoothstep(t,0,1));
+  }
   private assignLights(eye?:THREE.Vector3,overview=false,initial=false){
     const wanted=this.nearest, scores=this.lightScores, scale=this.model.scale.x;
     const count=this.lights.length;
@@ -1659,7 +1735,7 @@ export class Blockout {
       let owner=this.ownersLight[i];
       if(!multiple)owner=i<this.bulbs.length?i:-1;
       else if(!wanted.includes(owner)){
-        if(owner>=0 && !overview && this.gains[i]>.1){
+        if(owner>=0 && !overview && !initial && this.gains[i]>.1){
           this.gains[i]-=.1;
           light.intensity=this.gains[i]*this.renderLamps[owner].power*scale*scale;
           continue;
@@ -1672,7 +1748,7 @@ export class Blockout {
       if(owner<0){light.intensity=0;continue;}
       const b=this.bulbs[owner], l=this.renderLamps[owner];
       light.visible=this.halfExtent===320000 || b.visible;
-      light.position.copy(b.position);
+      light.position.copy(this.glided(owner,b.position));
       light.color.setHex(l.color);
       light.distance=l.range*.001*scale;
       const gain=!b.visible?0:!eye||overview?1:lightGain(eye.distanceTo(b.position),l.range*.001);
@@ -1702,17 +1778,31 @@ export class Blockout {
       this.lights.push(light);
       this.model.add(light);
     }
+    const before=this.renderLamps.length;
     this.renderLamps=[...s.lights,...this.details.lamps];
+    // The same lamps in the same building: somebody moves or turns one.
+    const edited=!changed && !region && before===this.renderLamps.length;
     this.bulbs.length=this.renderLamps.length;
     this.renderLamps.forEach((l, index) => {
       const light = this.bulbs[index]??={position:new THREE.Vector3(),visible:false};
+      const was=this.hung.copy(light.position), hanging=edited && light.visible;
       const h=l.aboveSoil===undefined?l.y:(this.soil?.(l.x,l.z)??NaN)+l.aboveSoil;
       light.visible=Number.isFinite(h);
       light.position.set(l.x, light.visible?h:0, l.z).multiplyScalar(0.001);
+      if(!hanging || !light.visible)this.glides.delete(index);
+      else if(!was.equals(light.position)){
+        // From where its light is now, so a second push on the way doesn't throw it back.
+        const from=this.glided(index,was).clone();
+        if(from.distanceTo(light.position)>lampStep)this.glides.set(index,{from,gone:0,seen:performance.now()});
+        else this.glides.delete(index);
+      }
     });
+    for(const index of this.glides.keys())if(index>=this.bulbs.length)this.glides.delete(index);
     this.lightGuides.update(s.lights,this.bulbs.slice(0,s.lights.length));
     this.selectLightGuide();
-    this.ownersLight.fill(-1);
+    // Each keeps the slot it has. Handed out anew, two lamps that were as near as each other changed places when one was
+    // moved, and both were dark until their shadows had been drawn again.
+    if(!edited)this.ownersLight.fill(-1);
     this.assignLights(region||count<this.renderLamps.length?this.lightEye:undefined,this.lastOverview,true);
     if(changed){
       const m=this.boxes;
@@ -1963,7 +2053,7 @@ export class Blockout {
   private readonly aimFrom=new THREE.Vector3();
   get surfaceSlot(){return this.hover ? this.state.blocks[this.hover.index]?.finish ?? "gray" : "ground";}
   get onSoil(){return !this.hover;}
-  aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean) {
+  aim(o: THREE.Vector3, d: THREE.Vector3, terrain: THREE.Vector3 | null, landing: boolean, selectReach=1000) {
     if(!landing && this.tool==="land" && this.layer==="river" && this.riverMode!=="channel"){
       if(this.rockMode && this.start && Math.abs(d.y)>.001){
         // Hold the grab height so the first movement doesn't jump through the rock.
@@ -2077,6 +2167,12 @@ export class Blockout {
           this.hoverCopy = undefined;
           hit = this.at.copy(p);
         }
+      }
+      // A shallow ray can leave the map before reaching the riverbed.
+      // Only try water after every ordinary Select target has missed.
+      if(uxFixes.open && !hit && d.y<0 && !this.penFace.mode && !this.fitOpening){
+        const water=this.water.hit(o,d,Math.min(1000,selectReach));
+        if(water)return this.at.set(water.x,water.y,water.z);
       }
     }
     if(!landing && this.fitOpening?.preview){
@@ -3100,23 +3196,10 @@ export class Blockout {
 // Lantern Tarn alone looks at 71,498.
 export const probeLimit=2*(5*largeLimits.trees+largeLimits.grass);
 
-// Dirty voxel keys use signed chunk coordinates. Check neighbouring
-// columns too for boundary interpolation and probes at the outer edge.
-type Touched=(x:number,z:number)=>boolean;
-function* probesNear(heights:ReadonlyMap<number,number>,keys:string[],span:number,touched?:Touched):Generator<[key:number,x:number,z:number,height:number]>{
-  const columns=new Set<number>();
-  for(const key of keys){
-    const {cx,cz}=parseKey(key);
-    for(let i=cx-1;i<=cx+1;i++)for(let j=cz-1;j<=cz+1;j++)columns.add(i*1048576+j);
-  }
-  for(const [key,height] of heights){
-    const x=Math.round(key/1048576),z=key-x*1048576;
-    if(columns.has(Math.floor(x/span)*1048576+Math.floor(z/span)) && (!touched || touched(x,z)))yield [key,x,z,height];
-  }
-}
-function refreshGroundProbes(heights:Map<number,number>,keys:string[],span:number,sample:Ground,read?:ReadonlyMap<number,number>,touched?:Touched){
+function refreshGroundProbes(heights:StrokeProbes,keys:string[],span:number,sample:Ground,read?:ReadonlyMap<number,number>,touched?:Touched){
   const changed=new Map<number,number>();
-  for(const [key,x,z,height] of probesNear(heights,keys,span,touched)){
+  for(const key of heights.near(keys,span,touched)){
+    const x=Math.round(key/1048576),z=key-x*1048576,height=heights.get(key);
     const next=read?.get(key)??sample(x,z)??0;
     if(!Object.is(next,height)){changed.set(key,next);heights.set(key,next);}
   }

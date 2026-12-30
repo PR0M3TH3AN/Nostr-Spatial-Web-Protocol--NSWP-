@@ -26,7 +26,12 @@ export function chosenModel(f: Pick<Forge, "blockout">): { asset: Asset; name: s
   return { asset, name: names.get(copy)! };
 }
 
-/** Takes the chosen model to the Studio. False: none is chosen. */
+export function copyScope(f: Pick<Forge, "blockout">) {
+  const n = chosenModel(f)?.asset.poses.length;
+  return !n ? "" : n === 1 ? "Save over 1 copy" : "Save over all " + n + " copies";
+}
+
+/** Takes the chosen model to the Studio. False when none is chosen. */
 export function editChosen(f: Pick<Forge, "blockout" | "editModel">): boolean {
   const it = chosenModel(f);
   if (it) f.editModel?.(it.asset);

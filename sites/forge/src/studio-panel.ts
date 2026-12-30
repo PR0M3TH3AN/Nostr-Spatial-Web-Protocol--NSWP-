@@ -1,3 +1,4 @@
+import { precision, precisionWords } from "./ux-precision.js";
 import type { UiItemView } from "nswp-sdk/ui";
 import { letGo } from "./list-keys.js";
 import { MIXED, numberGesture, scrubNumber, studioSlider } from "./studio-controls.js";
@@ -26,6 +27,13 @@ export const studioStyle = `
 .studio-choice select{background:#323232;color:inherit;border:1px solid #555;text-align:left;color-scheme:dark}
 .studio-choice select:focus-visible{outline:2px solid white}
 .studio-number{flex-wrap:wrap}
+.studio-readout{display:grid;align-items:center;cursor:ew-resize}
+.studio-readout>span,.studio-readout>input[type=number]{grid-area:1/1}
+.studio-number .studio-readout input[type=number]{width:10ch;cursor:ew-resize;touch-action:pan-y}
+.studio-readout span{pointer-events:none;text-align:right;padding:0 5px;white-space:nowrap;font-size:13px}
+.studio-readout:not(:focus-within) input,.studio-number[data-drag] .studio-readout input{color:transparent;caret-color:transparent}
+.studio-number:not([data-drag]) .studio-readout:focus-within span{visibility:hidden}
+.studio-number:not([data-drag]) .studio-readout:focus-within input{cursor:text}
 .studio-number label{flex:1;min-width:36px;margin:0;padding:7px 2px;color:#eee;cursor:ew-resize;user-select:none;touch-action:pan-y}
 .studio-number label::after{content:" ↔";color:#aaa}
 .studio-number input[type=number]{width:7ch;padding-inline:2px;text-align:right;appearance:textfield;touch-action:pan-y;font-variant-numeric:tabular-nums}
@@ -229,11 +237,27 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
     input.value = String(gesture.value);
     input.setAttribute("aria-label",title);
     input.title = min+" to "+max+spec.unit + (spec.relative ? " per edit" : "");
-    box.append(label,input,unit);
+    const formatted=precision.enabled && /^(mm|°|%)$/.test(spec.unit.trim());
+    const display=formatted?document.createElement("span"):null;
+    const describe=()=>{
+      const n=gesture.value;
+      if(display){
+        display.textContent=precisionWords(n,spec.unit);
+        input.title=n===min?"Minimum":n===max?"Maximum":"Drag or tap to type";
+        unit.textContent=n===min?"min":n===max?"max":"";
+      }
+    };
+    if(display){
+      const cell=document.createElement("span");
+      cell.className="studio-readout";
+      display.setAttribute("aria-hidden","true");
+      cell.append(input,display);
+      box.append(label,cell,unit);
+    }else box.append(label,input,unit);
 
     // Long distances use relative scrubbing. Short bounded properties also
     // get an absolute track for jumping to a location with one tap.
-    const range = !spec.relative && !row.id.startsWith("fg-studio-adjust-") ? document.createElement("input") : null;
+    const range = !(precision.enabled && (axis || spec.unit.trim()==="mm")) && !spec.relative && !row.id.startsWith("fg-studio-adjust-") ? document.createElement("input") : null;
     let pointer: number | undefined, origin = 0;
     let scrub: ReturnType<typeof scrubNumber> | undefined;
     let frame = 0, previewed = false;
@@ -241,6 +265,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
     const show = () => {
       input.value = String(gesture.value);
       input.removeAttribute("aria-invalid");
+      describe();
       if (range) {
         range.value = input.value;
         range.setAttribute("aria-valuetext",input.value+spec.unit);
@@ -287,7 +312,8 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
     };
     // Native number entry (including spinner/keyboard repeats) stays pending
     // until submission or blur. Never convert a blank field to zero.
-    input.onfocus = begin;
+    describe();
+    input.onfocus = () => { begin(); if(display)unit.textContent=spec.unit; };
     input.oninput = () => {
       begin();
       const valid = input.validity.valid && Number.isSafeInteger(input.valueAsNumber);
@@ -311,6 +337,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
       if (cancel === abort && pointer === undefined) typed();
     };
     input.onkeydown = e => {
+      if (precision.enabled && e.key === "Escape"){e.stopPropagation();abort();return;}
       if (e.key === "Enter") {
         e.preventDefault();
         if (!input.value && !input.reportValidity()) return;
@@ -323,6 +350,8 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
     for (const target of [label,input]) {
       target.onpointerdown = e => {
         if (!e.isPrimary || e.button !== 0 || pointer !== undefined) return;
+        if (display && target===input && cancel===abort && pointer===undefined)return;
+        if(display)e.preventDefault();
         if (cancel !== abort) leaveField();
         begin();
         pointer = e.pointerId;
@@ -332,7 +361,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
       };
       target.onpointermove = e => {
         if (pointer !== e.pointerId || !scrub) return;
-        if (Math.abs(e.clientX - origin) < 3 && !box.hasAttribute("data-drag")) return;
+        if (Math.abs(e.clientX - origin) < (display ? 1 : 3) && !box.hasAttribute("data-drag")) return;
         box.setAttribute("data-drag","");
         move(scrub(e.clientX,e.shiftKey));
       };
@@ -340,7 +369,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
         if (pointer !== e.pointerId) return;
         pointer = undefined;
         if (box.hasAttribute("data-drag")) finish();
-        else input.focus();
+        else {input.focus();if(display)input.select();}
       };
       target.onlostpointercapture = target.onpointercancel = e => {
         if (pointer === e.pointerId) abort();
@@ -353,7 +382,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
       reset.type = "button";
       reset.dataset.id = row.id+"-reset";
       reset.textContent = "↺";
-      reset.title = "Reset "+row.label+" to "+n+spec.unit;
+      reset.title = "Reset "+row.label+" to "+(display?precisionWords(n,spec.unit):n+spec.unit);
       reset.setAttribute("aria-label",reset.title);
       // A reset replaces unfinished typing. Do not commit it on blur first.
       reset.onpointerdown = e => { if (e.isPrimary && e.button === 0 && cancel === abort) abort(); };

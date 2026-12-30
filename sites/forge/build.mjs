@@ -113,7 +113,7 @@ const common = {
   // Reflections of trees and shore on water. --water-mirror=off builds without them, for a comparison. Those in
   // walls, glass, metal and puddles are only in a build with --thing-mirrors.
   // Ripples round whoever wades, and sunlight on the bed: --water-ripples=off and --bed-light=off build without them.
-  define: { __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
+  define: { __forgeFar: JSON.stringify(process.argv.includes("--far")), __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
     __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __libraryShelf: JSON.stringify(libraryShelf),
     __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")),
     __waterMirror: JSON.stringify(!process.argv.includes("--water-mirror=off")), __anyHeight: JSON.stringify(process.argv.includes("--any-height")),
@@ -237,6 +237,14 @@ writeFileSync(
 </html>
 `,
 );
+// Live Studio and cast pictures, plus the standalone comparison.
+if (process.argv.includes("--far")) {
+  await build({...common,entryPoints:["far-page","far-worker","far-live-worker"].map(name=>join(dir,"src",name+".ts")),outdir:out});
+  cpSync(join(dir,"field-party-07"),join(out,"field-party-07"),{recursive:true,filter:path=>!path.includes("/near-")});
+  const html=join(out,"index.html"),ordinary=vehicle?"vehicle-entry":"app";
+  writeFileSync(join(out,"far-entry.js"),`import(location.pathname==="/" && location.search==="?far=1" ? "./far-page.js" : "./${ordinary}.js");`);
+  writeFileSync(html,readFileSync(html,"utf8").replace(`src="./${ordinary}.js?`, 'src="./far-entry.js?'));
+}
 // The mark as the page's icon, in the Forge's own accent, as every world's (scripts/build-sites.mjs): the kit's
 // `markSvg`, bundled from its source, and the kit's tile for a phone's home screen.
 const markModule = await build({

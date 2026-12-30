@@ -317,19 +317,28 @@ export class Landscape {
   refreshChannels(s:Studio){
     if(this.compiledPages)return;
     const before=new Map(this.channels),sea=this.seaMask;
+    const dirty=new Set<number>();
     this.waterField(s);
     for(const [key,p] of before){
       if(this.channels.get(key)===p)continue;
+      dirty.add(key);
       const page=this.cover.get(key);
       if(!page)continue;
       if(page.rgba===sea)this.cover.delete(key);
       else for(let i=3;i<page.rgba.length;i+=4)page.rgba[i]=0;
     }
     for(const [key,p] of this.channels)if(before.get(key)!==p){
+      dirty.add(key);
       this.stampWater(key,p);
       this.cover.get(key)?.releaseScratch();
     }
-    return ()=>this.pack();
+    // Replaced pages include the full channel halo. A change in atlas
+    // layout still forces pack to rewrite every tile.
+    return Object.assign(()=>this.pack(dirty),{dirty});
+  }
+  waterPage(x:number,z:number){
+    const i=index(x,z,this.side);
+    return i<0 ? -1 : this.key(i%this.side,Math.floor(i/this.side));
   }
   private stampWater(key:number,p:ChannelPage){
     if(p.sea!==undefined&&!this.cover.has(key)){
@@ -385,7 +394,7 @@ export class Landscape {
   }
   /** The tiles of the last picture, and for each page those its marks touch. */
   private packed?:{touch:[Map<number,number[]>,Map<number,number[]>];tiles:string;atlas:Uint8Array};
-  /** `dirty`: only the mulch of these pages is another one. Without it everything is looked at again. */
+  /** `dirty`: pages with changed mulch or water. Without it everything is looked at again. */
   private pack(dirty?:ReadonlySet<number>){
     if(this.row===1){
       const p=this.cover.get(0),size=N*N*4,length=p?.pigments?2*size:size;
@@ -460,7 +469,7 @@ export class Landscape {
           if(p&&data){
             const q=4*p.at(col,z);
             dst.set(data.subarray(q,q+(x===0?span:1)*4),start+x*4);
-          }
+          } else if(same) dst.fill(0,start+x*4,start+x*4+(x===0?span:1)*4);
         }
       }
     });
@@ -710,12 +719,13 @@ export class Landscape {
     return {tried:last.some(at=>at<Infinity)?tried.filter(({p,at})=>at!<=last[Number(small(p))]!):tried,gone,came};
   }
   /** The mulch under trees that went or came, and under all that share a page of it. `trees`: those that stand now. */
-  mulch(changed:Iterable<Plant>,trees:Iterable<Plant>,water=false){
+  mulch(changed:Iterable<Plant>,trees:Iterable<Plant>,water?:ReadonlySet<number>){
     const dirty=new Set<number>();
     for(const p of changed)if(!small(p))this.litter(p,dirty,true);
     this.wipe(dirty);
     if(dirty.size)for(const p of trees)if(!small(p))this.litter(p,dirty);
-    if(water||dirty.size)this.pack(water?undefined:dirty);
+    if(water)for(const key of water)dirty.add(key);
+    if(dirty.size)this.pack(dirty);
     return dirty.size>0;
   }
   private scatter(s: Studio, manual: Plant[], allow: Allow, ground?:(x:number,z:number)=>number, skyline=false,previous?:Plant[]) {

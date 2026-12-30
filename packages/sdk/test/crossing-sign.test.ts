@@ -26,6 +26,11 @@ describe("its words", () => {
     }
   });
 
+  it("say how it stands as large as the address", () => {
+    const { rows } = layCrossingSign(measure, ["The Pump House", "forge.bitblocks.network", "Still getting ready\u2026"]);
+    expect(rows[2]!.px).toBeGreaterThanOrEqual(rows[1]!.px);
+  });
+
   it("are on a card of one size, the name on the same line, unless there is more than it holds", () => {
     const a = layCrossingSign(measure, ["Arriving at The Grove", "grove.example"], 44);
     const b = layCrossingSign(measure, ["To The Grove", "grove.example", "Your Airlock checks the address next"]);

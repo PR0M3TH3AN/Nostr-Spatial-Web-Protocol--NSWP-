@@ -1,3 +1,6 @@
+import { precision, worldTransform } from "./ux-precision.js";
+import type { StudioSlider } from "./studio-controls.js";
+import { uxFixes } from "./ux-fixes.js";
 // Every slider in the Forge's menus is dragged for a rough value and typed for an exact one. The arrows that stood at both ends are
 // gone (the owner, 27 December 2026: "never show these kinds of tedious and pointless buttons in any menu that can be easily replaced
 // by a movement or some other type of widget tool"). On a desk the number stands beside the slider's name and is typed into. In a
@@ -5,7 +8,15 @@
 import type { UiAction } from "nswp-sdk/ui";
 
 export const EXACT_ROW = "-exact";
-export const isExactRow = (id: string) => id.endsWith(EXACT_ROW);
+type Partner = {kind?:string; slider?:unknown};
+/** Only collapse a number when this same view offers its slider. */
+export function isExactRow(id:string, item?: Partner, lookup?: (parent:string)=>Partner|undefined) {
+  if (!id.endsWith(EXACT_ROW)) return false;
+  if (!uxFixes.open) return true;
+  if (item?.kind !== "field") return false;
+  const parent = lookup?.(id.slice(0,-EXACT_ROW.length));
+  return parent?.kind === "slider" && !!parent.slider;
+}
 
 /** About a twentieth of a slider's range, rounded to 1, 2 or 5 of a power of ten, and never below one unit. */
 export function niceStep(range: number): number {
@@ -78,17 +89,37 @@ const read = (v: string | (() => string)) => (typeof v === "function" ? v() : v)
  */
 export function withTypedRows(rows: UiAction[], shown: () => boolean): UiAction[] {
   return rows.flatMap((row) => {
-    const s = row.kind === "slider" ? row.slider : undefined;
+    let s = row.kind === "slider" ? row.slider : undefined;
     if (!s) return [row];
-    const show = () => showing(row.id, s), words = () => s.text?.() ?? show()(s.value());
+    if(worldTransform(row.id)){
+      const raw=s, unit=/-turn$|-yaw$/.test(row.id)?"°":row.id==="fg-skin-scale"?"%":" mm";
+      const spec={
+        get min(){
+          const words=raw.text!();
+          const n=numberIn(words);
+          return Math.round(/ m$/.test(words)?n*1000:n)-raw.value();
+        },
+        unit, pending:undefined as number|undefined
+      };
+      const adapted:StudioSlider={...raw,studio:spec,text:()=>(spec.pending ?? (raw.value()+spec.min))+unit};
+      s=adapted;
+      row={...row,slider:adapted};
+    }
+    const slider=s;
+    const show = () => worldTransform(row.id)
+      ? (v:number)=>v+(slider as StudioSlider).studio!.min+(slider as StudioSlider).studio!.unit
+      : showing(row.id, slider);
+    const words = () => slider.text?.() ?? show()(slider.value());
+    // The readout can show meters, but the number pad edits whole millimeters.
+    const mm = precision.enabled && (slider as StudioSlider).studio?.unit.trim()==="mm";
     return [row, {
-      id: row.id + EXACT_ROW, section: row.section, kind: "field", holds: () => parts(words()).value, label: () => read(row.label), short: "123",
-      hidden: () => !shown() || !!row.hidden?.() || !typable(show(), 0, s.max()),
+      id: row.id + EXACT_ROW, section: row.section, kind: "field", holds: () => parts(words()).value, label: () => read(row.label) + (mm ? " (mm)" : ""), short: "123",
+      hidden: () => !shown() || !!row.hidden?.() || !typable(show(), 0, slider.max()),
       // The number keys have no colon.
       get fits() { return words().includes(":") ? "plain" as const : "number" as const; },
       act(typed) {
-        const next = typed === undefined ? undefined : typedValue(typed, show(), 0, s.max());
-        if (next !== undefined && next !== s.value()) return row.act(String(next));
+        const next = typed === undefined ? undefined : typedValue(typed, show(), 0, slider.max());
+        if (next !== undefined && next !== slider.value()) return row.act(String(next));
       },
     } satisfies UiAction];
   });

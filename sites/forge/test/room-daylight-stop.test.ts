@@ -12,11 +12,13 @@ import {sampleRoom} from "./room-sample.js";
 
 afterEach(()=>vi.unstubAllGlobals());
 
-function windowSeat(){
+/** `quiet`: somebody has the light of rooms and the probes off, so that what runs is the stop's own. */
+function windowSeat(quiet=true){
   const model=new T.Group(), b=new Blockout(new T.Scene(),model,groundMaterial());
   const s=checked(roomDaylight(75,true)).studio!;
   b.apply(s);
   const rooms=b.coatings.shade.rooms;
+  if(quiet)b.coatings.shade.probes.here=rooms.enabled=rooms.bounce=false;
   const fx={fixtures:new Map(),list:[]} as unknown as Workshop;
   const eye=new T.Vector3(1,1.7,1);
   const jobs:RoomJob[]=[];
@@ -125,6 +127,26 @@ it("takes one press at a time, waits for a slow device and ignores work from an 
   stop.reset();
   expect(counts()).toEqual([2,2]);
   expect(rooms.testing).toBe(false);
+});
+
+it("ends its worker where the light is on by itself, and leaves the world the one that is its own",()=>{
+  const {rooms,stop,frame,worker,counts}=windowSeat(false);
+  const alive=()=>counts()[0]-counts()[1];
+  for(let visit=0;visit<4;visit++){
+    expect(stop.toggle()).toBe("pending");
+    for(let i=0;i<30;i++)frame();
+    expect(alive()).toBe(1);
+    const before=worker();
+    stop.reset();
+    // Its own is over, and the ordinary light goes on with one of its own.
+    expect(rooms.testing).toBe(false);
+    expect(rooms.running).toBe(true);
+    expect(worker()).not.toBe(before);
+    for(let i=0;i<30;i++)frame();
+    expect(alive()).toBe(1);
+  }
+  rooms.enabled=rooms.bounce=false;
+  expect(alive()).toBe(0);
 });
 
 it("returns a borrowed preview and leaves a replacement level's sky alone",()=>{

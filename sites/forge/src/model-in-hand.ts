@@ -50,7 +50,7 @@ export class ModelInHand {
   /** One that stands in the level once more, with its size, its turn and all else that was set on it. */
   again(model: Model, like: Pose, loose = false): boolean {
     const f = this.f;
-    f.placeModel(model, like.yaw, like.scale, loose, true);
+    f.placeModel(model, like.yaw, like.scale, loose, true, true);
     if (f.placing?.model !== model) return false;
     f.placing.like = like;
     f.modelInHand = this;

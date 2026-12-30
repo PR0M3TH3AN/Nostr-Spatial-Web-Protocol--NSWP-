@@ -1,3 +1,4 @@
+import { uxFixes } from "./ux-fixes.js";
 // Which of the Forge's rows take a press just beside them in a headset. A held-out hand sways, so the kit gives a press
 // up to 1.5° off to the nearest button, but only to a row that says `careful: false`. Here are the rows that may: each
 // only opens or shows something, picks a tool or a setting, or makes a change the same press or Undo puts back.
@@ -44,7 +45,7 @@ const STILL = new Set(["arm-clear", "fg-form-reset", "fg-road-apply", "fg-room-w
 /** Whether a press just beside this row may count as a press on it. */
 export function pressBeside(id: string): boolean {
   // The box beside a slider only opens the number keys.
-  if (id.endsWith(EXACT_ROW)) return true;
+  if (id.endsWith(EXACT_ROW)) return !uxFixes.open || id !== "fg-exact";
   return STILL.has(id) || (BESIDE.test(id) && !EXACT.test(id));
 }
 

@@ -1,3 +1,4 @@
+import { precision } from "./ux-precision.js";
 import { zoomed, type Steer } from "./view-steer.js";
 import { selecting } from "./studio-select.js";
 import { finishTitle, MIXED, studioChoice, studioNumber } from "./studio-controls.js";
@@ -715,10 +716,10 @@ export class Workbench {
       try { d.transform(pose); this.update(); }
       catch (error) { this.f.warning((error as Error).message); }
     };
-    // The original press actions remain available on the wrist and to clients.
-    for(const ratio of [.9,1.1])button("group-scale-"+(ratio<1?"down":"up"),()=>scope()+(ratio<1?" −10%":" +10%"),
+    // The wrist and inspector share the relative Scale by field.
+    if(!precision.enabled)for(const ratio of [.9,1.1])button("group-scale-"+(ratio<1?"down":"up"),()=>scope()+(ratio<1?" −10%":" +10%"),
       ()=>d.transform(scaled(ratio)),()=>this.edit.editing);
-    add(studioNumber({id:"fg-studio-adjust-uniform",label:"Scale by",hidden:()=>wrist() || this.edit.editing || !!this.repeat?.active},
+    add(studioNumber({id:"fg-studio-adjust-uniform",label:"Scale by",hidden:()=>this.edit.editing || !!this.repeat?.active},
       10,400,"%",()=>100,n=>transform(scaled(n/100)),{ relative:true, target:()=>d.selectionKey,
         preview:n=>this.previewNumber(n===null ? null : scaled(n/100)) }));
     line("solid-info",()=>d.part.recipe?"Live "+d.part.recipe[0]+" · Expand to edit faces":"Mark a cutter. Select another closed, axis-aligned box mesh.");

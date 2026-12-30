@@ -1,4 +1,5 @@
 import * as T from "three";
+import { prepareStars, starField } from "./star-field.js";
 import type { Day } from "./environment.js";
 
 export function packGlobe(pixels: Uint8ClampedArray) {
@@ -35,44 +36,45 @@ function filtered(map: T.DataTexture) {
   return map;
 }
 
-// One shared, mip-filtered sky atlas. Scatter stars uniformly in direction,
-// then project them onto the octahedron used by the dome shader.
-let atlas: T.DataTexture | undefined;
-function starField() {
-  if (atlas) return atlas;
-  const n = 1024, data = new Uint8Array(n*n);
-  let seed = 321357;
-  const rand = () => ((seed = (Math.imul(1664525,seed) + 1013904223) >>> 0) / 4294967296);
-  for (let k = 0; k < 7200; k++) {
-    const a = rand() * Math.PI * 2, y = rand()*2 - 1, r = Math.sqrt(1-y*y);
-    const x = Math.sin(a)*r, z = Math.cos(a)*r;
-    const norm = Math.abs(x) + Math.abs(z) + Math.abs(y);
-    const u = y < 0 ? Math.sign(x)*(1-Math.abs(z)/norm) : x/norm;
-    const v = y < 0 ? Math.sign(z)*(1-Math.abs(x)/norm) : z/norm;
-    const i = Math.floor((u+1)*n*.5) + Math.floor((v+1)*n*.5)*n;
-    data[i] = 12 + 243*rand()**4;
-  }
-  return atlas = filtered(new T.DataTexture(data, n, n, T.RedFormat));
-}
-
 export const celestialShader = `
-uniform sampler2D starAtlas,globeMap;
+uniform samplerCube starAtlas;
+uniform sampler2D globeMap;
 uniform float starPower,bodyRadius;
 uniform bool airless,giant,ringed,customMap;
 uniform vec3 poleAxis,eastAxis,northAxis,phaseLight;
 
 vec3 astronomy(vec3 c, vec3 d, float lit) {
+  // begin stars
+  vec3 behind=c;
   float visibility = airless ? 1. : (1.-lit)*smoothstep(.0,.16,d.y);
-  if(visibility<=0.) return c;
   if(starPower>0.){
-    vec2 uv=d.xz/dot(abs(d),vec3(1.));
-    if(d.y<0.) uv=(1.-abs(uv.yx))*sign(uv);
-    // Tighter cores keep the octahedral projection from turning the
-    // bright stars into broad diamonds near the horizon.
-    float star=texture2D(starAtlas,.5+.5*uv).r;
-    star*=.38+1.2*smoothstep(.03,.54,star);
-    c+=vec3(.79,.88,1.)*star*starPower*visibility;
+    // Measure angles in reference pixels before differentiating. In a
+    // 1760-high, 90 degree eye, half a focal length off axis gives
+    // 880 * (1 + .5*.5)^.75 = 1040 pixels/radian by solid angle.
+    highp vec3 ray=d*1040.;
+    highp vec3 dx=dFdx(ray), dy=dFdy(ray);
+    if(visibility>0.){
+      highp vec4 s=textureLod(starAtlas,d,0.);
+      if(s.a>0.){
+        highp vec3 turn=cross(ray,s.xyz);
+        highp float tone=dot(d,s.xyz);
+        // Solid angle per pixel relative to the reference. Invert the
+        // full pixel basis so the core stays round at the edge of an eye.
+        highp float area=abs(dot(cross(dx,dy),d));
+        highp float inv=1./max(area*tone,.0001);
+        highp vec2 offset=vec2(dot(turn,dy),dot(turn,dx))*inv;
+        // Limit gain to 6 and peak light to 4 before exposure. Spread
+        // any excess over a wider core to keep the star's total light.
+        highp float gain=1./max(area,max(1./6.,s.a*.25));
+        highp float r2=dot(offset,offset)*(area*gain);
+        float light=s.a*exp2(-2.32*r2);
+        vec3 tint=vec3(.74,.86,1.)+(tone-.5)*vec3(.26,.06,-.27);
+        c+=tint*(gain*light*starPower*visibility);
+      }
+    }
   }
+  if(visibility<=0.) return c;
+  // end stars
   if(bodyRadius<=0. || dot(d,poleAxis)<=0.) return c;
   vec2 p=vec2(dot(d,eastAxis),dot(d,northAxis))/bodyRadius;
   float radius=length(p);
@@ -94,7 +96,8 @@ vec3 astronomy(vec3 c, vec3 d, float lit) {
         surface=vec3(.83,.91,1.)*(.49+.45*grain.r+.22*grain.g);
       }
     }
-    c=mix(c,surface*glare*(.012+light*1.38),edge*visibility);
+    // Twilight fades the body into the sky, never into the stars behind it.
+    c=c*(1.-edge)+edge*mix(behind,surface*glare*(.012+light*1.38),visibility);
   }
   if(ringed){
     vec2 plane=mat2(.96,-.28,.28,.96)*p;
@@ -109,8 +112,9 @@ vec3 astronomy(vec3 c, vec3 d, float lit) {
 }`;
 
 export class Celestial {
+  static prepareStars = prepareStars;
   readonly uniforms = {
-    starAtlas: { value: null as T.DataTexture | null }, globeMap: { value: null as T.DataTexture | null },
+    starAtlas: { value: null as T.CubeTexture<T.DataTexture> | null }, globeMap: { value: null as T.DataTexture | null },
     starPower: { value: 0 }, bodyRadius: { value: 0 },
     airless: { value: false }, giant: { value: false },
     ringed: { value: false }, customMap: { value: false },
@@ -132,7 +136,7 @@ export class Celestial {
     }
     u.customMap.value = !!encoded;
     u.airless.value = !!day?.space;
-    u.starPower.value = day && lit < 1 ? (day.stars ?? 70)*.021*glare : 0;
+    u.starPower.value = day && (day.space || lit < 1) ? (day.stars ?? 70)*.021*glare : 0;
     if (u.starPower.value) u.starAtlas.value = starField();
     u.giant.value = day?.body === "Planet";
     u.ringed.value = u.giant.value && !!day?.rings;
