@@ -26,6 +26,9 @@ light is worked out itself, name the worlds to make again: the keys can't know o
 - **Outer walls have the live sun, sky and bounced light.** `fgPlaceIn` says of every point: in a room, under the open sky (-1), or indoors without a picture (-2). `shade.ts` knows what is
   indoors only from a map seen from above, a meter or so to a sample, which spills over the walls. For a point under the open sky that map no longer counts. If somebody builds
   another roof, "under the open sky" isn't certain any more, and the map counts again.
+- **A wall that goes on past its room takes each side's own light.** The room is found once for a whole face, by its middle. A wall of one house that runs on into the open from
+  inside the next, or a door's leaf that stands back in its wall, belongs to two. The corners then send both rooms in the two whole numbers they send anyway (`fgPlacePast`), and each
+  pixel asks the first room's box (`fgPlaceHere`, before any other chunk). No uniform, varying or picture more; every other face skips it with one comparison.
 - **Beams along a stairway** are boxes that lie level in the list the live light uses. `leaning` in `place-job.ts` takes them out and has them block light as they really lean.
 - **A file that takes longer than 8 s** still comes in: somebody enters with the live lamps, the walls' programs are made in the background, the lamps go down and the finished light comes up
   (`arrive`, `come` and `risen` in `place-light.ts`).

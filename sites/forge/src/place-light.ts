@@ -14,6 +14,8 @@ import { without } from "./light-programs.js";
 export const placeSoft = .62;
 /** Rooms this near to each other, in metres, have a wall between them and no open air. */
 const gap = .7;
+/** So far in front of a wall's face it is asked where that face is. Sideways it is more than the 6 cm a door's leaf stands back in its wall. */
+const before = "vec3(.1,.06,.1)";
 /** A light that comes late: so long the live lamps go down, and as long it comes up, ms. */
 const turning = 700;
 const wide = 256, slots = 256, bodies = 16, noSheet = 1e9;
@@ -70,9 +72,11 @@ void fgPlanePlaced(vec3 p,vec3 n){
   // looks at the same places in the same order. Each pixel then takes its own side (fgPlaceHere).
   vec3 reach=abs(p-c);
   for(int i=0;i<7&&fgPlacePast==-2;i++){
-    vec3 e=c+n*.06;
+    vec3 e=c+n*${before};
     if(i>0){int k=(i-1)/2;if(reach[k]<.1)continue;e[k]+=(i%2==0?1.:-1.)*(reach[k]-.05);}
     int at=fgPlaceIn(e);
+    // Straight ahead only the open air counts: a cupboard's back is close to the next room, too.
+    if(i==0&&(abs(n.y)>.5||at>=0&&at<fgPlaceInner))continue;
     if(at!=room&&at!=-2&&room!=-2&&!((at<0||at>=fgPlaceInner)&&(room<0||room>=fgPlaceInner)))fgPlacePast=at;
   }
   // The room is the one whose box is asked, whichever of the two the middle lies in.
@@ -158,10 +162,10 @@ uniform vec3 fgPlaceWide,fgPlacePiece,fgPlaceDeep;
 uniform highp sampler2D fgPlaceBook;
 vec4 fgPlaceRow(int kind,int i){return texelFetch(fgPlaceBook,ivec2(kind*${tableWide}+i,0),0);}
 // First of all in every pixel: which room this is. Only a wall that goes on past its room has to ask.
-void fgPlaceHere(vec3 p){
+void fgPlaceHere(vec3 p,vec3 n){
   fgPlaceK=fgPlaceKs;fgPlaceRoom=fgPlaceRooms;
   if(fgPlaceRooms<32)return;
-  fgPlaceK&=31;fgPlaceRoom&=31;
+  fgPlaceK&=31;fgPlaceRoom&=31;p+=n*${before};
   if(all(greaterThanEqual(p,fgPlaceRow(0,fgPlaceRoom).xyz))&&all(lessThanEqual(p,fgPlaceRow(1,fgPlaceRoom).xyz)))return;
   fgPlaceK=(fgPlaceKs>>5)-2;fgPlaceRoom=(fgPlaceRooms>>5)-2;
 }
@@ -281,10 +285,10 @@ export const placeChunk = (lights: string) => {
   return "fgPlaceRead(fgRoomP,fgRoomN);\n" + lights.replace(lamp, "if (!(fgPlaceHit && pointLight.decay>2.0005) && any(notEqual(pointLight.color,vec3(0.))) &&") + placeWalls;
 };
 
-/** Before anything else in a pixel, for whichever chunk asks first. `air`: a place just in front of the surface. */
-export const placeFirst = (fragment: string, air: string) => {
+/** Before anything else in a pixel, for whichever chunk asks first. `at`: the place on the surface, and which way it faces. */
+export const placeFirst = (fragment: string, at: string) => {
   if (!fragment.includes("void main() {")) throw Error("The shader's start has changed.");
-  return fragment.replace("void main() {", "void main() {\n  fgPlaceHere(" + air + ");");
+  return fragment.replace("void main() {", "void main() {\n  fgPlaceHere(" + at + ");");
 };
 
 export const placeFill = `

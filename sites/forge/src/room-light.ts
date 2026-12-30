@@ -366,7 +366,7 @@ if(fgLit){
 `;
 /** For the vertex shader of whatever the lamps' shares were baked for. */
 export const roomShares=(way:RoomWay)=>way==="finished"?placeVertex:way==="oldShadows"?roomShareVertex:"";
-export const roomLightFirst=(way:RoomWay,fragment:string,air:string)=>way==="finished"?placeFirst(fragment,air):fragment;
+export const roomLightFirst=(way:RoomWay,fragment:string,at:string)=>way==="finished"?placeFirst(fragment,at):fragment;
 export const roomLightPars=(way:RoomWay)=>way==="finished"?placePars:livePars+(way==="oldShadows"?"\n#define FG_ROOM_MASK\n"+roomMaskPars:"")+lampPars;
 export function roomLightChunk(lights:string,way:RoomWay) {
   if(way==="finished")return placeChunk(lights);

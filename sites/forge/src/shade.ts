@@ -166,7 +166,7 @@ export class Shade {
       fgRoomP=(instanceMatrix*vec4(position,1.)).xyz;
       fgRoomN=normalize(mat3(instanceMatrix)*normal);
       fgCeiling=step(normal.y,-.99);${shares?"\n      fgSharePlane(fgRoomP,fgRoomN);":""}`);
-    shader.fragmentShader = vary + (probes ? airPars + probePars : "") + lamps + roomLightPars(way) + "uniform vec3 roomShade;\n" + roomRadiancePars(way,probes) + roomLightFirst(way,shader.fragmentShader,"fgRoomP+fgRoomN*.06")
+    shader.fragmentShader = vary + (probes ? airPars + probePars : "") + lamps + roomLightPars(way) + "uniform vec3 roomShade;\n" + roomRadiancePars(way,probes) + roomLightFirst(way,shader.fragmentShader,"fgRoomP,fgRoomN")
       .replace("#include <lights_fragment_begin>",roomLightChunk(forgeLighting,way))
       .replace("#include <aomap_fragment>",`
         if((fgRoomOn||fgRoomIndirect) && fgCeiling>.5){
@@ -284,7 +284,7 @@ export class Shade {
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
     shader.fragmentShader = (receiver === "loose" ? "#define FG_LOOSE\n" : solid) + airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars(way) : "") +
       "varying vec3 roomP,contactP;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
-      (rooms ? roomRadiancePars(way,probes) : "") + (rooms ? roomLightFirst(way,shader.fragmentShader,"contactP-normalize(contactP-roomP)*.26") : shader.fragmentShader)
+      (rooms ? roomRadiancePars(way,probes) : "") + (rooms ? roomLightFirst(way,shader.fragmentShader,"contactP-normalize(contactP-roomP)*.32,normalize(contactP-roomP)") : shader.fragmentShader)
         .replace(
           "#include <lights_fragment_begin>",
           `
