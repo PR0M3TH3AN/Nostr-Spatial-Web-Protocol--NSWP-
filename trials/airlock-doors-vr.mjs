@@ -283,7 +283,7 @@ try {
     check("no page errors during recovery, persistent=" + persistent, !v.errors.length, v.errors);
     await v.ctx.close();
   }
-  if (process.env.FORGE_EDITOR === "1" && runs("F")) for (const [name, words, ms] of [["calm", "Still getting ready\u2026", 30_000], ["lost", "Use Back to return", 100_000]]) {
+  if (process.env.FORGE_EDITOR === "1" && runs("F")) for (const [name, words, ms] of [["calm", "Still getting ready\u2026", 30_000], ["lost", "Press Go home on your menu", 100_000]]) {
     const v = await visit({ immersive: true, terrain: { never: true, requests: [] } });
     // The room's words are drawn: heard as they are.
     const said = await v.until(() => v.ev((w) => window.__drawn?.includes(w), words), ms);

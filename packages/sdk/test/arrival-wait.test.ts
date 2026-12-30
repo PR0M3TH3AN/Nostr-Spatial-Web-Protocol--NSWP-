@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { arrivalWait, type WaitWords } from "../../../sites/shared/arrival-wait.js";
-import { createCrossing } from "../src/chamber.js";
+import { createCrossing, laySign } from "../src/chamber.js";
+import { CROSSING_SIGN, HOME_ROW, layCrossingSign, unableToOpen } from "../src/crossing-sign.js";
 
 const signs: string[] = [];
 beforeEach(() => {
@@ -106,4 +109,27 @@ it("the time somebody takes to press Launch doesn't count", () => {
   expect(said).toEqual([]);
   seconds = 45; wait.hold();
   expect(said).toEqual(["waiting"]);
+});
+it("a place that can't be opened names the row that leads back as the menu does, and only where the menu has it", () => {
+  const world = readFileSync(join(import.meta.dirname, "../../../sites/shared/world.ts"), "utf8");
+  expect(world).toMatch(/id: "home",\s+section: "travel",[^}]*\blabel: HOME_ROW,/);
+  expect(HOME_ROW).toBe("Go home");
+  expect(unableToOpen(true)[2]).toBe("Press Go home on your menu");
+  expect(unableToOpen(false)[2]).toBe("Use Back to return");
+  for (const homeRow of [true, false]) {
+    signs.length = 0;
+    const scene = new THREE.Scene(), crossing = createCrossing({ scene, camera: new THREE.PerspectiveCamera(), accent: "#fff", style: "wormhole", homeRow: () => homeRow });
+    const view = { autoClear: true, shadowMap: { enabled: true }, xr: { isPresenting: false, getFrame: () => null }, getClearColor: (v: THREE.Color) => v, getClearAlpha: () => 0, getScissorTest: () => false, setScissorTest() {}, setClearColor() {}, clear() {}, getContext: () => ({ isContextLost: () => false }), render() {} } as unknown as THREE.WebGLRenderer;
+    crossing.arrive({ title: "Pump House" });
+    crossing.renderFrame(view, () => { throw Error("no ground"); });
+    crossing.renderFrame(view, () => {});
+    expect(signs).toContain(unableToOpen(homeRow)[2]);
+  }
+});
+it("and it fits on one line, on both signs, no smaller than an address", () => {
+  const measure = (s: string, f: string) => s.length * Number(/(\d+)px/.exec(f)![1]) * 0.6;
+  const headset = layCrossingSign(measure, unableToOpen(true)).rows, flat = laySign(measure, unableToOpen(true));
+  expect([headset.at(-1)!.text, flat.at(-1)!.text]).toEqual([unableToOpen(true)[2], unableToOpen(true)[2]]);
+  expect(headset.at(-1)!.px).toBe(CROSSING_SIGN.address[0]);
+  expect(flat.at(-1)!.px).toBeGreaterThanOrEqual(laySign(measure, ["Pump House", "forge.test"])[1]!.px);
 });

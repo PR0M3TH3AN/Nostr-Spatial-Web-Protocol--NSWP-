@@ -53,6 +53,9 @@ including the first concealed draw. Resolve arrival readiness only after safe pl
 and input readiness. A rejected promise or failed draw keeps coverage and offers recovery.
 Use `probeWhileHeld` for scenes that need a frame to complete preparation.
 
+A place that can't be opened says so and how to leave. Pass `homeRow` to `createCrossing`: whether the visitor's menu has the row `HOME_ROW` ("Go home") now. The
+sign then says "Press Go home on your menu". Label your row with `HOME_ROW`, so that both have the same name. Without it the sign says "Use Back to return".
+
 In reference worlds `?crossing=legacy` selects the old chamber and proximity check.
 `?crossing=static` holds the streaks still, for comparing. Verify warm and cold routes on Quest 3S, including twenty
 consecutive trips. Compare missed intervals, application and display cadence, time
