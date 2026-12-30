@@ -136,8 +136,8 @@ describe("keeping a version", () => {
     await pass();
     expect(sent("own-put")).toHaveLength(1);
     saved(sent("own-put")[0]!.id, bytesOf("1"));
-    await pass();
-    expect(sent("own-put")).toHaveLength(2);
+    // The next one's fingerprint is made outside the page's clock, and takes as long as it takes on a busy machine.
+    await vi.waitFor(() => expect(sent("own-put")).toHaveLength(2), { timeout: 4000 });
     state({ pubkey: other });
     expect([(await first).is, await second, await third]).toEqual(["saved", { is: "unknown" }, { is: "refused", why: "signed-out" }]);
     expect(sent("own-put")).toHaveLength(2);
