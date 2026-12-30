@@ -1,4 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3, type Mesh } from "three";
+import { triangleBands, firstIndex, endIndex } from "./triangle-bands.js";
 import type { Place } from "./damage.js";
 
 /** Keep a contiguous part of the existing index list. Nothing is moved or
@@ -9,8 +10,12 @@ export class DamageWindow {
   private readonly view = new Frustum();
   private readonly active: number[] = [];
   private readonly starts: number[] = [];
-  constructor(mesh: Mesh, places: readonly Place[], kind: "index"|"lid"|"stain"|"far", indices: Uint32Array) {
+  constructor(mesh: Mesh, places: readonly Place[], kind: "index"|"lid"|"stain"|"far", indices: Uint32Array, refine=false) {
     const {position, dmgWall, dmgLift} = mesh.geometry.attributes, point = new Vector3(), normal = new Vector3();
+    const bands = refine ? places.map(place => {
+      const [start,count]=place[kind];
+      return count>192 ? triangleBands(position!.array,indices,start,count,dmgWall?.array,dmgLift?.array) : undefined;
+    }) : undefined;
     this.bounds = places.map(place => {
       const [start,count] = place[kind], box = new Box3();
       for (let i=start; i<start+count; i++) {
@@ -30,8 +35,15 @@ export class DamageWindow {
       let i=0, j=this.active.length-1;
       while (i<=j && this.outside(this.active[i]!)) i++;
       while (i<j && this.outside(this.active[j]!)) j--;
-      const start=this.starts[i]??saved;
-      mesh.geometry.setDrawRange(start,(this.starts[j+1]??saved)-start);
+      let start=this.starts[i]??saved, end=this.starts[j+1]??saved;
+      if (bands && i<=j) {
+        // Bounds use each place's original order. Draw offsets follow the
+        // active list, which can change whenever a place fades or returns.
+        const first=bands[this.active[i]!], last=bands[this.active[j]!];
+        if (first) start+=firstIndex(this.view.planes,first,(this.starts[i+1]??saved)-start);
+        if (last && start<end) end=this.starts[j]!+endIndex(this.view.planes,last,end-this.starts[j]!);
+      }
+      mesh.geometry.setDrawRange(start,Math.max(0,end-start));
     };
     mesh.onAfterRender = () => mesh.geometry.setDrawRange(0,saved);
   }

@@ -268,6 +268,7 @@ async function make(job: number, recipe: Recipe, key: string, field: Field, dige
         bounds[k+3] = Math.max(bounds[k+3]!, v);
       }
       mesh = { bounds, paint, positions: m.positions, normals: m.normals, wear, worn: !!f?.wear && wear.some(v => v > 0), ...levels, fullCount: m.indices.length };
+      if (levels.bands) transfer.push(levels.bands.buffer);
       transfer.push(m.positions.buffer, m.normals.buffer, wear.buffer, levels.indices.buffer);
     }
     const t2=performance.now();

@@ -1,12 +1,18 @@
 // Render-only worker output. Soil, collision and brush support always index
 // the untouched full-resolution prefix. The other ranges share its vertices.
 import { MeshoptSimplifier as reducer } from "three/examples/jsm/libs/meshopt_simplifier.module.js";
+import { triangleBands } from "../triangle-bands.js";
 import type { ChunkMesh } from "./mc.js";
 
 const ready = reducer.supported ? reducer.ready.then(() => true, () => false) : Promise.resolve(false);
 
-export type Levels = { indices: ChunkMesh["indices"]; horizon?: number; errors?: [number,number]; cutVertices?: [number,number] };
+export type Levels = { bands?: Float32Array; indices: ChunkMesh["indices"]; horizon?: number; errors?: [number,number]; cutVertices?: [number,number] };
 export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wide=true): Promise<Levels> {
+  const levels = await reduceLevels(m,paint,span,wide);
+  if (m.indices.length >= 1152) levels.bands = triangleBands(m.positions,m.indices);
+  return levels;
+}
+async function reduceLevels(m: ChunkMesh, paint: Uint8Array, span: number, wide: boolean): Promise<Levels> {
   const { indices, positions, normals, wear } = m;
   if (indices.length < 600 || indices.length > 60000 || !(await ready)) return { indices };
   try {
@@ -63,5 +69,5 @@ export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wid
 }
 
 export async function distantIndices(m: ChunkMesh, paint: Uint8Array, span=8) {
-  return (await terrainLevels(m,paint,span,false)).indices;
+  return (await reduceLevels(m,paint,span,false)).indices;
 }

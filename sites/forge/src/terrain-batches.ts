@@ -1,6 +1,7 @@
 // Render-only aggregation for adaptive terrain. Original chunks still serve
 // collision, support, brush previews, editing and shadow refreshes.
 import * as T from "three";
+import { firstIndex, endIndex } from "./triangle-bands.js";
 import { wireBand } from "./editor-preview.js";
 import { TerrainMesh } from "./visibility.js";
 import { parseKey } from "./voxel/field.js";
@@ -40,7 +41,36 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
   const cell=Math.max(64,span*2);
   m.userData.cluster=cell+":"+Math.round(cx*span/cell)+":"+Math.round(cz*span/cell);
   m.name = `chunk ${key}`;
+  if (data.bands) trimGround(m,data.bands,data.fullCount);
   return m;
+}
+
+const clip = new T.Matrix4(), view = new T.Frustum();
+function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
+  const g=mesh.geometry, index=g.index!, position=g.attributes.position as T.BufferAttribute;
+  let changed=false;
+  mesh.onBeforeRender = (renderer,scene,camera,geometry,material) => {
+    // Full, unedited terrain only. Leave alternate levels, bake passes,
+    // wire overlays and auxiliary cameras with their original ranges.
+    if (geometry!==g || g.drawRange.start || g.drawRange.count!==full ||
+        index!==g.index || index.version || position!==g.attributes.position || position.version ||
+        scene.overrideMaterial || "isArrayCamera" in camera || !("isPerspectiveCamera" in camera) ||
+        ("wireframe" in material && material.wireframe) || ("displacementMap" in material && material.displacementMap)) return;
+    const target=renderer.getRenderTarget?.();
+    if (target && !("isXRRenderTarget" in target && target.isXRRenderTarget)) return;
+    clip.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld).premultiply(camera.projectionMatrix);
+    view.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+    const start=firstIndex(view.planes,boxes,full);
+    const end=start===full ? full : endIndex(view.planes,boxes,full);
+    if (start || end!==full) {
+      g.setDrawRange(start,end-start);
+      changed=true;
+    }
+  };
+  mesh.onAfterRender = () => {
+    if (changed) g.setDrawRange(0,full);
+    changed=false;
+  };
 }
 
 type Member = { mesh:T.Mesh; start:number; count:number; base:number };

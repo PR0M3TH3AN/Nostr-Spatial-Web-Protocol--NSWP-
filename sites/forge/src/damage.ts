@@ -270,7 +270,8 @@ export class RoomDamage {
       mesh.geometry.setIndex(own); mesh.geometry.setDrawRange(0, 0); mesh.geometry.computeBoundingSphere();
       mesh.raycast = () => {}; mesh.userData.nswpNoHit = true;
       this.group.add(mesh);
-      const window = typeof __guardCull !== "undefined" && __guardCull ? new DamageWindow(mesh, this.places, kind, all) : undefined;
+      const window = kind === "index" || (typeof __guardCull !== "undefined" && __guardCull)
+        ? new DamageWindow(mesh, this.places, kind, all, kind === "index") : undefined;
       return { mesh, all, window };
     };
     this.meshes = { index: kept(broken, all.index, "index"), lid: kept(lid, all.lidIndex, "lid"), stain: kept(stain, all.stainIndex, "stain"), far: kept(far, all.far.index, "far") };
