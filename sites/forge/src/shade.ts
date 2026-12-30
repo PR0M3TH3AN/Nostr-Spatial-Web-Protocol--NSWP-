@@ -320,11 +320,11 @@ export class Shade {
          bounce=mix(roomShade.z,1.,daylight)*(1.-field.a*roomShade.y*.15);
        }
        ${rooms ? `
-       // Undo the two normal offsets on a box. A traced wall already
-       // supplies its unshifted surface in roomP. In a world with shapes one mesh
-       // holds both: a shape stands in a box's wall and is lit like it.
-       vec3 fgRoomP=${receiver==="traced" ? "roomP" : receiver==="laid" ? "contactP-.32*normalize(contactP-roomP)" : "2.*roomP-contactP"};
-       vec3 fgRoomN=normalize(contactP-roomP);
+       // The surface itself, to the millimetre: from a point off it no lamp is known again, and then nothing shades it, so that skirtings and
+       // cornices shone. contactP is 32 cm off every surface. roomP is 16 cm off a box and what is loose, and on the surface of any other mesh.
+       vec3 fgOff=contactP-roomP;
+       vec3 fgRoomP=${receiver==="traced" ? "roomP" : "dot(fgOff,fgOff)<.0576 ? roomP-fgOff : roomP"};
+       vec3 fgRoomN=normalize(fgOff);
        if((fgRoomOn||fgRoomIndirect) && roomInside<1. && fgRoomUnder(roomP)){
          roomInside=mix(roomInside,1.,fgRoomFade);
          float covered=fgRoomCanopy*(1.-roomShade.x)*(1.-roomShade.x);

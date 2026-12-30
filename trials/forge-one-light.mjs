@@ -9,7 +9,7 @@
 //   node --import tsx trials/forge-one-light.mjs moves <dist> <out> [level …]        does anything jump while a lamp moves, dims and the sun goes along
 //   node --import tsx trials/forge-one-light.mjs table <dist> <out> [stop …]        what lights what in each level, and how strongly
 // HEADSET=1: the page takes itself for a Quest's own browser (flat). HOURS=720,1050,0. TIME=1 also times A,B,B,A. PART=probes|shadows|both.
-// POINTS=2048: the sun's shadow with so many points across, in "opened".
+// REACH=30: that shadow covers so many metres each way, in "opened". POINTS=2048: the sun's shadow with so many points across, in "opened".
 // FURNITURE=<a build made with --library-furniture>: where the pieces for "ferry" come from, if <dist> has none itself.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -49,7 +49,7 @@ const open = { room: [0, 0], half: [3, 2.5] }, roofed = { room: [11, 0], half: [
 const levels = {
   garage: { path: "/?example=pump-dusk", recipe: () => garageAtNight(), views: { inside: from([-2.4, -5.6], [1.4, 1], -4), yard: from([-2.2, 8.6], [1.2, 0], -2) } },
   cabin: { path: "/?tour=cabin" }, lantern: { path: "/?tour=lantern" }, guard: { path: "/?tour=guard" }, "pump-dusk": { path: "/?tour=pump-dusk" },
-  woodland: { path: "/?tour=woodland" }, orchard: { path: "/?tour=orchard" }, "lantern-tarn": { path: "/?tour=lantern-tarn" }, daylight: { path: "/?tour=daylight" }, crowded: { path: "/?tour=crowded-1" },
+  woodland: { path: "/?tour=woodland" }, orchard: { path: "/?tour=orchard", views: { outside: null, inside: from([0, -8.4], [0, -15]) } }, "lantern-tarn": { path: "/?tour=lantern-tarn" }, daylight: { path: "/?tour=daylight" }, crowded: { path: "/?tour=crowded-1" },
   // An ordinary level with six pieces of our own furniture put into its room. Needs a build with --library-furniture as well.
   ferry: { path: "/", furnish: { pieces: ["armchair", "table", "locker", "barrel", "crate", "lamp"], row: [0, -11.2], spread: .85 }, eye: [0, -8.4], views: { room: [0, -8.4, 0, -14] } },
   // The guard quarters as a world of somebody's own, so without their finished light.
@@ -240,6 +240,7 @@ try {
     if (furnish) await furnished(l, name, furnish, eye);
     await l.ev(() => { const f = window.__forge.theForge(); if (!f.playing) window.__nswpTest.controls.run("fg-explore"); });
     if (process.env.POINTS) await l.ev((n) => { const b = window.__forge.theForge().blockout, s = b.sun.shadow; s.mapSize.set(n, n); s.map?.dispose(); s.map = null; b.atmosphere.place(); b.atmosphere.invalidate(); }, Number(process.env.POINTS));
+    if (process.env.REACH) await l.ev((n) => { const b = window.__forge.theForge().blockout, s = b.sun.shadow; Object.assign(s.camera, { left: -n, right: n, top: n, bottom: -n }); s.camera.updateProjectionMatrix(); b.atmosphere.invalidate(); }, Number(process.env.REACH));
     const sky = await l.ev(() => !!window.__forge.theForge().blockout.state.atmosphere), hours = own ?? (process.env.HOURS && sky ? HOURS : [null]);
     for (const [view, at] of Object.entries(views)) for (const hour of hours) {
       if (hour !== null) await l.ev((m) => window.__one.hour(m), hour);

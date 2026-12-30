@@ -22,6 +22,7 @@ import { finish, wheel, wheelMaterial } from "./glazing.js";
 import { defaults, glazing, lighting, site, type Site, type Surface, type Effects } from "./fx-data.js";
 import { styleOf, usualHaze, usualLight, type FullEffect } from "./effect-style.js";
 import { Births, flicker } from "./effect-births.js";
+import { shadeLayer } from "./shadow-edge.js";
 const pos = (s: Site) => new T.Vector3(s.x, s.y, s.z).multiplyScalar(0.001);
 const up = new T.Vector3(0, 1, 0);
 export class Workshop {
@@ -571,6 +572,7 @@ export class Workshop {
         lamp.shadow.needsUpdate = true;
         lamp.shadow.bias = -0.0006;
         lamp.shadow.normalBias = 0.025;
+        lamp.shadow.camera.layers.enable(shadeLayer);
         this.root.add(lamp, lamp.target);
       } else if (s.kind === "Probe") {
         const box = new T.Box3Helper(

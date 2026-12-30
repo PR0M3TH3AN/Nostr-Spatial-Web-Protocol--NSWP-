@@ -134,3 +134,21 @@ it("never asks the shadow map for a wall that is turned away from the sun, and c
   expect([wall.castShadow, depth.side]).toEqual([true, T.DoubleSide]);
   expect(T.ShaderChunk.shadowmap_vertex).toContain("directionalLightShadows[ i ].shadowNormalBias * SUN_OFFSET"); expect(() => solidOffset("void main(){}")).toThrow();
 });
+
+it("gives every placed model one shadow of its own, on a layer no eye has, and leaves out what is too small", async () => {
+  const { PlacedModels } = await import("../src/studio-instances.js"), { shadeLayer, worthShade } = await import("../src/shadow-edge.js");
+  const part = (id: number, finish: string, height: number) => ({ id, shape: "Box", finish, tint: 0xffffff, name: "p" + id, width: 500, height, depth: 500, x: 0, y: height / 2, z: 0, yaw: 0, pitch: 0, roll: 0 });
+  const model = { version: 1, next: 3, parts: [part(1, "Oak", 900), part(2, "Iron", 400)] } as never, group = new T.Group(), models = new PlacedModels(group);
+  const pose = (x: number, scale = 100) => ({ x, y: 0, z: 0, yaw: 0, scale }), at = new T.Vector3();
+  models.apply([{ hash: "a", model, poses: [pose(0), pose(2000), pose(3000, 5), pose(200000)] }] as never, () => 0);
+  let asked = 0; models.shades(at, () => { asked++; return true; });
+  const shade = group.children.find((o) => o.name === "forge-shade-a") as T.InstancedMesh;
+  // Two finishes, one draw. The tiny one and the one out of reach are not in it.
+  expect([shade.count, shade.castShadow, asked, shade.layers.isEnabled(0), shade.layers.isEnabled(shadeLayer)]).toEqual([2, true, 1, false, true]);
+  const sun = new T.DirectionalLight(); new Atmosphere(new T.Scene(), new T.Group(), sun, new T.HemisphereLight());
+  expect(sun.shadow.camera.layers.isEnabled(shadeLayer) && sun.shadow.camera.layers.isEnabled(0)).toBe(true);
+  models.shades(at, () => { asked++; return true; }); expect(asked).toBe(1);
+  // Taken away, its shadow goes too.
+  models.apply([], () => 0); models.shades(at, () => { asked++; return true; }); expect([shade.parent, asked]).toEqual([null, 2]);
+  expect([worthShade(.06, 1), worthShade(.5, 20), worthShade(.15, 45)]).toEqual([false, true, false]);
+});

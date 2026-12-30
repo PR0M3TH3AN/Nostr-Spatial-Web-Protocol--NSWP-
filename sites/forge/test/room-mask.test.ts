@@ -105,7 +105,7 @@ it("lights a room by what it has, whatever page it stands on", async () => {
     expect(roomLightPars("finished")).toBe(placePars);
     expect([roomLightPars("live"), roomLightPars("oldShadows")].map((t) => t.includes("fgMaskMap"))).toEqual([false, true]);
     expect(roomLightPars("live")).toContain("#define FG_TOUR_LIGHT");
-    return JSON.stringify([roomLightPars("live"), roomShares("live"), { ...limits, onShelf: 0 }]);
+    return JSON.stringify([roomLightPars("live"), roomShares("live"), { ...limits, onShelf: 0, closeUp: limits.closeUp() }]);
   };
   const plain = await all("");
   for (const search of ["?tour=guard", "?tour=guard&light=old", "?tour=cabin", "?tour=daylight", "?example=pump-dusk"]) expect(await all(search)).toBe(plain);

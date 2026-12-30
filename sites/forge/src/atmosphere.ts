@@ -11,7 +11,7 @@ import { castsShadows, resolveSky } from "./solar.js";
 import type { SkyEffect } from "./sky-air.js";
 import type { CloudShadows } from "./sky-shadows.js";
 import type { WoodShade } from "./wood-shade.js";
-import { onShadowPoints, shadowReach } from "./shadow-edge.js";
+import { onShadowPoints, shadeLayer, shadowReach } from "./shadow-edge.js";
 export { daylight } from "./solar.js";
 
 export class Atmosphere {
@@ -159,6 +159,7 @@ export class Atmosphere {
     const s = sun.shadow;
     Object.assign(s.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 0.2, far: 195 });
     s.camera.updateProjectionMatrix();
+    s.camera.layers.enable(shadeLayer);
     // A flat beam on a wall is as thin as one point of the small map: its shadow comes out ragged there, and whole in the large one.
     const points = this.computer ? 2048 : 1024; s.mapSize.set(points, points);
     s.bias = -0.00032;
@@ -385,6 +386,16 @@ export class Atmosphere {
   }
   invalidate() {
     this.sun.shadow.needsUpdate = true;
+  }
+  /** The middle of what the sun's shadow covers. */
+  get shadeAt(): Readonly<T.Vector3> { return this.stood; }
+  private stirred = -Infinity;
+  /** Something solid has moved, which may be so in every picture. A computer draws the shadow along with it, anything else ten times a second. */
+  stirs(now = performance.now()) {
+    if (!this.computer && now - this.stirred < 100) return false;
+    this.stirred = now;
+    this.invalidate();
+    return true;
   }
   update(dt: number, motion: boolean, overview: boolean, submerged: boolean, fog=0,tint=0x8797af,
     active=this.weatherActive, wind?:T.Vector4) {

@@ -8,6 +8,7 @@ import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
+import { shadeOf, worthShade } from "./shadow-edge.js";
 import { BEFORE_WALLS } from "./before-ground.js";
 
 const turnScale = new T.Vector3();
@@ -36,6 +37,8 @@ class Batch {
   /** The ends of a long bulb in it, if it is a lamp with one. */
   tube?: [T.Vector3, T.Vector3];
   private levels: T.InstancedMesh[][] = [[], [], []];
+  /** All of it as one, for the sun's map alone. */
+  private shade?: T.InstancedMesh;
   private bounds = new T.Sphere();
   readonly half=new T.Vector3();
   private miniature = false;
@@ -74,6 +77,9 @@ class Batch {
         this.levels[detail].push(draw);
       }
     }
+    // The middle tier's round legs are round enough for a shadow.
+    this.shade = shadeOf(this.levels[1].length ? this.levels[1] : this.levels[2], 64);
+    if (this.shade) this.shade.name = "forge-shade-" + asset.hash;
     if (this.levels[2].length > 1 && !this.parts.meshes.some(m => m.material.transparent)) {
       const { geometry, material } = this.parts.miniature();
       const draw = new ViewInstances(geometry, material, 64);
@@ -150,6 +156,7 @@ class Batch {
       changed = true;
     }
     if (changed) this.draw();
+    return changed;
   }
   syncBodies() {
     let dirty = false;
@@ -167,6 +174,7 @@ class Batch {
       dirty = true;
     }
     if (dirty) this.draw();
+    return dirty;
   }
   /** Solid pieces near the eye first, then the walls they hide. Only the turn changes, never what is drawn. */
   private order(eye: T.Vector3) {
@@ -239,7 +247,25 @@ class Batch {
       }
     }
   }
+  /** Which copies the sun's map gets, seen from the middle of what it covers. Answers whether there are any, or were. */
+  cast(from: T.Vector3) {
+    const { shade } = this;
+    if (!shade) return false;
+    const had = shade.count;
+    shade.count = 0;
+    for (const copy of this.copies) if (!copy.hidden && worthShade(copy.radius, copy.center.distanceTo(from))) shade.setMatrixAt(shade.count++, copy.matrix);
+    if (!shade.count) shade.removeFromParent();
+    else {
+      if (!shade.parent) this.parent.add(shade);
+      shade.instanceMatrix.needsUpdate = true;
+      shade.computeBoundingSphere();
+    }
+    return !!(had || shade.count);
+  }
   dispose() {
+    this.shade?.removeFromParent();
+    this.shade?.geometry.dispose();
+    this.shade?.dispose();
     for (const level of this.levels) {
       for (const mesh of level) {
         mesh.removeFromParent();
@@ -396,7 +422,26 @@ export class PlacedModels {
     this.contacts.refresh();
   }
   syncBodies() {
-    for (const batch of this.dynamic) batch.syncBodies();
+    for (const batch of this.dynamic) if (batch.syncBodies()) this.stirred.add(batch);
+  }
+  private readonly shadeFrom = new T.Vector3(Infinity, 0, 0);
+  private stirred = new Set<Batch>();
+  /** Before each picture, once the sun's map is where it belongs. `stirs`: something moved, and whether the map is to be drawn again for it now. */
+  shades(from: Readonly<T.Vector3>, stirs: () => boolean) {
+    if (!this.shadeFrom.equals(from)) {
+      // Later the map itself is drawn again because it moved.
+      const first = this.shadeFrom.x === Infinity;
+      this.shadeFrom.copy(from);
+      for (const batch of this.groups.values()) first ? this.stirred.add(batch) : batch.cast(this.shadeFrom);
+      if (!first) this.stirred.clear();
+    }
+    if (this.stirred.size || this.gone) {
+      let any = this.gone;
+      for (const batch of this.stirred) if (batch.cast(this.shadeFrom)) any = true;
+      if (any && !stirs()) return;
+    }
+    this.stirred.clear();
+    this.gone = false;
   }
   private sample = new ViewSample();
   private moving = new Set<Batch>();
@@ -424,9 +469,11 @@ export class PlacedModels {
     preview?: number,
     send?: (channel: number, on: boolean) => void,
   ) {
-    for (const batch of this.moving) batch.animate(dt, playing, signal, selected, preview, send);
+    for (const batch of this.moving) if (batch.animate(dt, playing, signal, selected, preview, send)) this.stirred.add(batch);
   }
   constructor(private parent: T.Group) {}
+  /** A kind was taken away: its shadow is to go with it. */
+  private gone = false;
   viewer(eye: T.Vector3) {
     if (!this.groups.size || !this.sample.moved(eye)) return;
     for (const batch of this.groups.values()) batch.viewer(eye);
@@ -453,7 +500,9 @@ export class PlacedModels {
     for (const [hash, batch] of this.groups)
       if (!assets.some((a) => a.hash === hash)) {
         batch.dispose();
+        this.stirred.delete(batch);
         this.groups.delete(hash);
+        this.gone = true;
       }
     for (const a of assets) {
       let batch = this.groups.get(a.hash);
@@ -486,6 +535,7 @@ export class PlacedModels {
         if (motion) this.tracks.push(motion);
       }
       batch.draw();
+      this.stirred.add(batch);
       yield;
     }
     this.updateContacts(ground, effects);

@@ -260,7 +260,8 @@ float fgRoomLamp(vec3 p,vec3 receiver,inout vec3 position,vec3 n) {
   for(int slot=0;slot<${roomSlots};slot++){
     vec4 source=fgRoomBulbs[slot];
     vec3 error=source.xyz-bulb;
-    if(source.w==0. || dot(error,error)>.000001)continue;
+    // Two centimetres: no two lamps are as near, and a point a few millimetres off its surface must not count as lit by a lamp nobody knows.
+    if(source.w==0. || dot(error,error)>.0004)continue;
     #ifdef FG_ROOM_MASK
     // Ahead of the live map's own state: a lamp that takes over a slot needs no new map here, so it is never dark.
     int baked=fgMaskCode[slot];

@@ -92,7 +92,9 @@ export function shadedSky(chunk: string) {
 		directLight.color *= sunHere; skyHere *= mix( directionalLightShadow.shadowRadius, 1.0, min( sunHere, sunShade ) );
 		}` + chunk.slice(to, sky) + "irradiance *= skyHere;\n\t" + chunk.slice(sky);
 }
-T.ShaderChunk.lights_fragment_begin = shadedSky(T.ShaderChunk.lights_fragment_begin);
+/** Three's lights with that change. Who copies them takes this: by it the copy comes after the change, however the page is cut into files. */
+export const sunLighting = shadedSky(T.ShaderChunk.lights_fragment_begin);
+T.ShaderChunk.lights_fragment_begin = sunLighting;
 
 /** What is solid reads each point of the map for its own depth, so it is hardly moved off its face: moved by more, a wall would step out of the shadow of a flat beam on it. */
 export function solidOffset(chunk: string) {
@@ -115,6 +117,30 @@ export function castsWhole(mesh: T.Mesh) {
   mesh.castShadow = true;
   mesh.onBeforeShadow = (_renderer, _object, _camera, _light, _geometry, depth) => { depth.side = T.DoubleSide; };
 }
+
+/** What is there for the sun's map alone. No eye has this layer, so a picture spends nothing on it. */
+export const shadeLayer = 13;
+const unseen = new T.MeshBasicMaterial({ name: "forge-shade", side: T.DoubleSide, colorWrite: false });
+/** One thing for the sun's map in place of a thing of several finishes: all its solid pieces as one, by their shape alone. Undefined where nothing is solid. */
+export function shadeOf(pieces: readonly T.Mesh[], capacity: number) {
+  const solid = pieces.filter((m) => ![m.material].flat().some((f) => f.transparent));
+  if (!solid.length) return;
+  const at: number[] = [], index: number[] = [], v = new T.Vector3();
+  for (const { geometry: g } of solid) {
+    const from = at.length / 3, pos = g.attributes.position!;
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); at.push(v.x, v.y, v.z); }
+    for (let i = 0; i < (g.index?.count ?? pos.count); i++) index.push(from + (g.index ? g.index.getX(i) : i));
+  }
+  const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(at, 3)); g.setIndex(index);
+  const mesh = new T.InstancedMesh(g, unseen, capacity);
+  mesh.layers.set(shadeLayer); mesh.castShadow = true; mesh.count = 0; mesh.raycast = () => {};
+  return mesh;
+}
+/**
+ * Whether something throws a shadow worth drawing: `away` metres from the middle of the map, `radius` from its own. What is no larger than the map's points
+ * would be a flicker, and the soft dark spot under it does as well.
+ */
+export const worthShade = (radius: number, away: number, reach = shadowReach) => away - radius < 1.5 * reach && radius > Math.max(.1, .004 * away);
 
 const across = new T.Vector3(), along = new T.Vector3(), up = new T.Vector3(0, 1, 0);
 /**
