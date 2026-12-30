@@ -924,6 +924,10 @@ describe("the words between a world and its sign-in address", () => {
     expect(readSignerRequest(signerMessage({ t: "relayPublish", id: "rp1", event }))).toEqual({ t: "relayPublish", id: "rp1", event });
     const read = (more: object) => readSignerReply({ nswp: "nswp-signer", v: 1, t: "relayPublished", id: "rp1", ...more });
     expect(read({ ok: true, said: "x" })).toEqual({ t: "relayPublished", id: "rp1", ok: true });
+    // How full the room is: in steps of five, never finer, and only with an "ok".
+    expect([72, 70, 0, 100, 4.9].map((room) => (read({ ok: true, room }) as { room?: number }).room)).toEqual([70, 70, 0, 100, 0]);
+    for (const room of [-1, 101, NaN, "70", null]) expect(read({ ok: true, room })).toEqual({ t: "relayPublished", id: "rp1", ok: true });
+    expect(read({ ok: false, why: "full", room: 100 })).toEqual({ t: "relayPublished", id: "rp1", ok: false, why: "full" });
     expect(read({ ok: false, why: "unclaimed" })).toEqual({ t: "relayPublished", id: "rp1", ok: false, why: "unclaimed" });
     expect(read({ ok: false, why: "full", said: "restricted: your 10 MB on BitRelay is full." })).toMatchObject({ why: "full", said: "restricted: your 10 MB on BitRelay is full." });
     expect(read({ ok: false, why: "whatever" })).toEqual({ t: "relayPublished", id: "rp1", ok: false });

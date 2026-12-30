@@ -504,6 +504,11 @@ export interface WorldSigner {
    */
   relayPublish(event: NostrEvent): Promise<RelayPublished | null>;
   /**
+   * About how full the visitor's room for worlds' records at BitRelay is, in percent and in steps of five, as the sign-in
+   * address said with the last record it sent on. Null while it has said nothing of it for this account.
+   */
+  readonly relayRoom: number | null;
+  /**
    * Have the visitor's score signed (protocol/15-scores.md): for this world, on one of its boards. Any world its
    * visitor has unlocked may ask; a score is public, so ask only when the visitor has said to post it. What
    * comes back is for this page to send to relays. Null if it is locked, or it refused, or it is a signer that
@@ -685,6 +690,7 @@ const NONE: WorldSigner = {
   sessionsSeal: async () => null,
   sessionsOpen: async () => null,
   canRelayPublish: false,
+  relayRoom: null,
   relayPublish: async () => null,
   score: async () => null,
   achieve: async () => null,
@@ -809,6 +815,8 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
   let filesAtOnce = false;
   /** That the signer sends their records to BitRelay as them (`relayPublish`), as its state last said. */
   let relayAsThem = false;
+  /** How full their room there is (`relayRoom`), and whose. */
+  let relayRoom: { who: string; share: number } | null = null;
   /** That a comment made here can go straight to a session of theirs, as its state last said. */
   let agentsHere = false;
   const lineHeard = new Set<() => void>();
@@ -1929,7 +1937,14 @@ export function createWorldSigner(opts: WorldSignerOptions): WorldSigner {
     },
     relayPublish(event) {
       if (state !== "unlocked" || !frame || !relayAsThem || event.pubkey !== pubkey) return Promise.resolve(null);
-      return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => (reply.t === "relayPublished" ? { ok: reply.ok, ...(reply.said ? { said: reply.said } : {}), ...(reply.why ? { why: reply.why } : {}) } : null), 60_000);
+      return askAbout({ t: "relayPublish", id: `rp${++n}`, event }, (reply) => {
+        if (reply.t !== "relayPublished") return null;
+        if (reply.room !== undefined) relayRoom = { who: event.pubkey, share: reply.room };
+        return { ok: reply.ok, ...(reply.room === undefined ? {} : { room: reply.room }), ...(reply.said ? { said: reply.said } : {}), ...(reply.why ? { why: reply.why } : {}) };
+      }, 60_000);
+    },
+    get relayRoom() {
+      return state === "unlocked" && relayRoom?.who === pubkey ? relayRoom.share : null;
     },
     sessionsAuth(relay, challenge) {
       if (state !== "unlocked" || !frame || typeof relay !== "string" || relay.length > 300 || !cleanChallenge(challenge)) return Promise.resolve(null);

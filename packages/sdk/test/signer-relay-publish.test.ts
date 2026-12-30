@@ -65,6 +65,19 @@ describe("handing a record to the sign-in address for BitRelay", () => {
     const second = signer.relayPublish(event);
     say({ t: "refused", id: asked()[1]!.id });
     expect(await second).toBeNull();
+    // How full their room is by now, where it is said, stays readable until another account is there.
+    expect(signer.relayRoom).toBeNull();
+    const told = signer.relayPublish(event);
+    say({ t: "relayPublished", id: asked()[2]!.id, ok: true, room: 72 });
+    expect(await told).toEqual({ ok: true, room: 70 });
+    expect(signer.relayRoom).toBe(70);
+    const silent = signer.relayPublish(event);
+    say({ t: "relayPublished", id: asked()[3]!.id, ok: true });
+    expect(await silent).toEqual({ ok: true });
+    expect(signer.relayRoom).toBe(70);
+    say({ t: "state", unlocked: true, pubkey: "b".repeat(64), supportsRelayPublish: true });
+    expect(signer.relayRoom).toBeNull();
+    say({ t: "state", unlocked: true, pubkey: me, supportsRelayPublish: true });
     const third = signer.relayPublish(event);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(await third).toBeNull();
