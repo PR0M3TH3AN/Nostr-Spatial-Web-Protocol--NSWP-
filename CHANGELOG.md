@@ -26,6 +26,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   or only water. With your camera the doors in sight come first, nearest first, and a quick turn of the head fetches nothing. **For a world with a hall:** hand `update` your camera; without it nothing changes.
 - **Words and Enter typed in one go are sent** (`ui/same-press.ts`). With a space among them and no pause before Enter, as a text expander or some dictation types, a box in the
   flat menu or the chat kept the words. A person's own typing was hardly ever quick enough. Nothing to do for a world.
+- **Our sites move to Cloudflare one by one; eight worlds are there** (`scripts/cloudflare-site.mjs`, `scripts/cloudflare-sound.js`, `scripts/send-site.mjs`): the
+  Gallery, the Grove, the Tour, the Arcade, the Observatory, the Workshop, the Library and the Cathedral. A site with `cloudflare` in `sites/vercel-projects.json`
+  is sent there by `deploy:sites` and `release:all`. Every file keeps the headers its `vercel.json` gives it, which is worked out for each file and compared before
+  anything is sent, and sound is still answered in pieces. The addresses are the same. Nothing to do for a world.
 - **Forge: the oldest oaks, ferns and grass are drawn from the new plant library, in every world** (`old-plants.ts`), saved ones too. Their bytes, places and sizes stay.
   Spruce and palm keep the drawing they always had, and the new kinds stand beside them.
 - **Forge: the rifle can be taken from the guard quarters' desk** once its item is published. Until then it lies there to be looked at.
