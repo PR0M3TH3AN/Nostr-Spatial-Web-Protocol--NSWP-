@@ -7,7 +7,7 @@ export interface Undone { name: string; at?: [number, number | undefined, number
 
 const lists = {
   blocks: "", lights: "light", models: "model", effects: "effect", decals: "decal", signs: "sign", zones: "volume", entities: "entrance",
-  marks: "", plants: "plant", cast: "character",
+  marks: "", plants: "plant", cast: "character", scenes: "scene", people: "name or voice",
 } as const satisfies Partial<Record<keyof Studio, string>>;
 const settings: Partial<Record<keyof Studio, string>> = {
   backdrop: "3D skybox", paint: "materials", surface: "ground material", sea: "sea level", ocean: "sea", waters: "water settings", wind: "wind", sounds: "sounds",
