@@ -193,7 +193,10 @@ ${CloseUp.solids}`;
   /** Inside the fine sheet's own read, where the kind of material is known. */
   static readonly sample = `
     if(closeSheets){
-      float near=closeParts.x*(1.-smoothstep(closeRange.x,closeRange.y,closeFar))*(1.-smoothstep(.0006,.0019,closeDot));
+      // Cast concrete still shows its holes where one point of the screen is a millimeter or more of the wall. Boards, bricks and plaster have
+      // only their grain, so they keep it until such a point covers most of a grain; the sheet's own smaller pictures keep it from flickering.
+      bool poured=kind==2. || (kind==1. && !blocks && plasterSlot[fineSlot]<-.5);
+      float near=closeParts.x*(1.-smoothstep(closeRange.x,closeRange.y,closeFar))*(1.-smoothstep(poured?.0006:.0014,poured?.0019:.0034,closeDot));
       if(near>0.){
         // Turned against the fine sheet, so that the two never line up, and stronger where that one is rough.
         const mat2 turn=mat2(.8,.6,-.6,.8);

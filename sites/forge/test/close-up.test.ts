@@ -352,3 +352,12 @@ it("keeps the parts of a broken place in their order where all of it lies flat, 
   // Tiles stand 7.5 mm out, and lean a little.
   for (const far of [.5, 3, 5, 10]) expect(off + far * (1 - share) - nearer(.0081, far)).toBeGreaterThan(safeGap(far));
 });
+
+it("keeps the grain of boards, bricks and plaster longer than that of cast concrete, which has its holes", () => {
+  const far = (kind: number, blocks: boolean, slot: number) => kind === 2 || kind === 1 && !blocks && slot < -.5;
+  // The words of the shader, and what they say about each material.
+  expect(CloseUp.sample).toContain("bool poured=kind==2. || (kind==1. && !blocks && plasterSlot[fineSlot]<-.5);");
+  expect(CloseUp.sample).toContain("smoothstep(poured?.0006:.0014,poured?.0019:.0034,closeDot)");
+  expect([far(1, false, -1), far(2, false, 0)]).toEqual([true, true]);
+  for (const other of [far(0, false, 0), far(0, false, -1), far(1, true, -1), far(1, false, 0), far(1, false, 1), far(3, false, 0)]) expect(other).toBe(false);
+});
