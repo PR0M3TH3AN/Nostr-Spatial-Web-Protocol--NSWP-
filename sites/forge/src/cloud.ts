@@ -1,3 +1,4 @@
+import { writingModels } from "./library-switch.js";
 import {detailTags, type DoorDetails} from "./door-details.js";
 import {verifyDoorMedia} from "./release.js";
 import type { Address } from "./atlas-editor.js";
@@ -425,6 +426,33 @@ export class Cloud {
     } else if (!/^fg-r-[a-f0-9]{24}-[012]$/.test(name) || expected !== null) throw Error("Invalid review slot.");
     // Drawing slots get fresh random names, including retries.
     await this.put(name, data);
+  }
+  // Private model batches are immutable. No shared, replaceable list can
+  // erase a second writer. As in lookForMissing, the slots are opaque.
+  async modelRecords() {
+    const records=new Map<string,string>(), seen=new Set<string>();
+    let until:number|undefined;
+    for(let n=0;n<this.stretch;n++){
+      const page=await this.read({limit:PAGE,...(until===undefined?{}:{until})});
+      let fresh=0;
+      for(const event of page){
+        if(seen.has(event.id))continue;
+        seen.add(event.id);
+        fresh++;
+        const opened=await this.signer.open(event);
+        this.check();
+        if(opened && /^fg-m-[0-9a-f]{24}-\d{1,2}$/.test(opened.slot) && !records.has(opened.slot))
+          records.set(opened.slot,opened.data);
+      }
+      if(page.length<PAGE)return records;
+      if(!fresh)throw Error("Could not finish reading Mine.");
+      until=page[page.length-1].created_at;
+    }
+    throw Error("Could not finish reading Mine.");
+  }
+  async modelWrite(slot:string,data:string) {
+    if(!writingModels || !/^fg-m-[0-9a-f]{24}-\d{1,2}$/.test(slot))throw Error("Invalid model slot.");
+    await this.put(slot,data);
   }
   // Private account draft. Only deliberate world placements enter a public recipe.
   async studioRead() {

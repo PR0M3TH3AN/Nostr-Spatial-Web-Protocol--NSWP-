@@ -545,7 +545,7 @@ try{
     assert.deepEqual([(await now()).tool,await pressed("Wall")],["wall","true"]);
   }
   if(walk){
-    await walk({models,through,press,enter,shot});
+    await walk({models,through,press,enter,shot,page,open,settle,place,lower,rows,state,undo,panel});
     assert.deepEqual(result.errors,[]);
     result.passed=true;
   }else if(part==="build"){

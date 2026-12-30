@@ -1,3 +1,4 @@
+import { writingModels } from "./library-switch.js";
 import { brush, landscape, landscapeCommands, type Brush } from "./agent-landscape.js";
 import {fitThrough} from "./build-openings.js";
 import {buildEnabled} from "./build-mode.js";
@@ -58,6 +59,7 @@ declare const __speedTests: boolean;
 export interface Page {
   sculpt?(at:Brush,op:"add"|"dig",preview:boolean):Promise<string|undefined>;
   cast?: ChrLevelSite;
+  myModels?(command:string,input:Content,by?:Author):Promise<Answer>;
   studioMesh?: ((input:SelectCommand)=>Answer) & { captureTarget?(input:SelectCommand):()=>boolean };
   /** Only a disposable local rehearsal can open the extra tools. */
   rehearsing?(): boolean;
@@ -219,6 +221,11 @@ if(writeVan)commands.push({name:"van",description:"Place, move, turn or remove a
     number:{type:"integer",minimum:1,maximum:3,description:"Van number, starting at 1. Defaults to the last."},
     x:num("Meters, needed for place or move."),z:num("Meters, needed for place or move."),yaw:num("Degrees from +Z toward +X.")},["do"])});
 commands.push(...storyCommands);
+if(writingModels)commands.push(
+  {name:"my_models",description:"List private models in Mine with their names, sizes and fit.",inputSchema:object({})},
+  {name:"add_model",description:"Add a named Studio model to Mine without placing it. One Undo.",inputSchema:object({id:again,try:trying,name:label("Model name"),parts:fields.parts},["name","parts"])},
+  {name:"place_model",description:"Place a copy from Mine on the ground. One Undo.",inputSchema:object({id:again,try:trying,model:label("Model from my_models"),x:num("Meters"),z:num("Meters"),turn:num("Degrees clockwise")},["model","x","z"])},
+);
 
 /** Words when `v` isn't what the schema says, else nothing. */
 function wrong(v: unknown, s: Schema, at = "The input"): string | undefined {
@@ -623,7 +630,7 @@ export class AgentWorkshop {
     if (this.changes || this.log.length || this.landing) throw Error("Start the rehearsal before building.");
     const initial=this.opened;
     // A rehearsal places its effects as pieces of `build`, and nothing in it is kept.
-    const preview=new Scene(commands.filter(c=>!effectCommands.includes(c)), mode==="tour");
+    const preview=new Scene(commands.filter(c=>!effectCommands.includes(c)&&!["my_models","add_model","place_model"].includes(c.name)), mode==="tour");
     if(mode!=="tour")await preview.library.furnish(()=>this.page.breathe?.());
     if(this.scene)return;
     this.settle();
@@ -810,6 +817,8 @@ export class AgentWorkshop {
     }
     if(command==="water"||command==="paint_ground"||command==="sky")return this.landscape(tag,command,i);
     if (writeVan && command==="van") return editVan(this.page,i,this.names.authors.get(tag));
+    if (writingModels && ["my_models","add_model","place_model"].includes(command) && !this.scene)
+      return this.page.myModels?.(command,i,this.names.authors.get(tag))??{ok:false,error:"Mine is unavailable here."};
     if (command === "studio_mesh") return this.page.studioMesh?.(i as SelectCommand) ?? {ok:false,error:"Open Studio first."};
     if (command === "fit") {
       if(!this.scene)return {ok:false,error:"This rehearsal has ended."};

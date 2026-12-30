@@ -10,6 +10,14 @@
   ],
   "pieces": [
     {
+      "name": "My models",
+      "gives": "Keep Studio models and place independent copies in any world",
+      "where": ["switch:--my-models"],
+      "missing": "Release the reader first, then enable saving after device checks",
+      "who": "Forge Library",
+      "due": 76
+    },
+    {
       "name": "Room for saved worlds",
       "gives": "Make space before storage fills",
       "where": ["branch:76b56dcc7433"],
