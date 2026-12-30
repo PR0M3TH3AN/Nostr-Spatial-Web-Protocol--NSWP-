@@ -2,10 +2,11 @@ import { room as channels, type RoomSession } from "nswp-sdk";
 import { valueJson, valueWord, VALUE_EVERY_MS } from "../../../packages/sdk/src/room-values.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
-import { editBytes, applyEdit, COATED, difference, newWords, plainWords, rebase, soloEffect, undoStroke, wordsIn, type Edit, type RecordOfEdit } from "./collaboration.js";
+import { editBytes, applyEdit, COATED, difference, newWords, plainWords, readShelved, rebase, soloEffect, undoStroke, unreadPieces, wholePieces, wordsIn, type Edit, type RecordOfEdit } from "./collaboration.js";
 import { onto, whys, whyWords, type Why } from "./coop-join.js";
 import { READS, stateRoot, wideModels, type Recipe } from "./voxel/recipe.js";
 import { studio, type Studio } from "./voxel/studio.js";
+import { SHELVED } from "./shelf-models.js";
 
 const offer = "forge:host",
   request = "forge:join",
@@ -73,7 +74,7 @@ const validBoard = (b: Board) =>
 /** The new formats a page says it reads. One that says nothing is from before pages said so. */
 const reading = (x: unknown) => Array.isArray(x) && x.length <= 64 ? x.filter(count) : [];
 /** All this page says that it reads: world formats, and words of co-op itself. */
-export const SAYS = [...READS, COATED];
+export const SAYS = [...READS, COATED, ...(SHELVED ? [SHELVED] : [])];
 /** Why an edit doesn't fit. A model everybody has is sent as its copies alone, so there it is their number. */
 const tooLong = (edit: Edit) => {
   const models = "patch" in edit ? edit.patch.find((q) => q[0] === "models" && q.length === 4) : undefined;
@@ -113,6 +114,10 @@ export class Coop {
   private retry?: ReturnType<typeof setTimeout>;
   private pale?: ReturnType<typeof setTimeout>;
   private working = false;
+  /** How often a piece of furniture couldn't be read, one time after the other. */
+  private unread = 0;
+  /** Pieces for what waited are on their way. */
+  private reading = false;
   /** How often the page couldn't put the next one in. */
   private tries = 0;
   /** The host's change that has to be in here before anything more is sent. */
@@ -518,10 +523,16 @@ export class Coop {
   private forget() { try { localStorage.removeItem(WAITS); } catch { /* There is nothing to forget. */ } }
   /** What waited when this page was closed, once its world is open again. */
   private recall() {
-    if (this.kept.length || !this.f.ready) return;
+    if (this.kept.length || !this.f.ready || this.reading) return;
     try {
       const saved = JSON.parse(localStorage.getItem(WAITS) ?? "null") as { root: string; edits: Edit[]; inTurn?: boolean } | null;
       if (!saved || saved.root !== this.f.root) return;
+      // What they place has to be here first. Without a connection it is told when its turn comes.
+      if (this.unread < 5 && saved.edits.some(unreadPieces)) {
+        this.reading = true;
+        void Promise.all(saved.edits.map(readShelved)).then(() => { this.unread = 0; }, () => { this.unread++; }).finally(() => { this.reading = false; });
+        return;
+      }
       let at = this.f.recipe();
       this.kept = saved.edits.map((edit) => {
         const was = at.studio;
@@ -545,7 +556,8 @@ export class Coop {
     const s = this.live;
     if (!s) return [];
     // A host that says nothing about it is on an older page itself.
-    const told = this.board?.behind, who = this.hosting ? this.behind(needs) : Array.isArray(told) ? told.filter(hex).slice(0, 3) : [s.host];
+    // One that says so and names nobody lacks it itself: everybody reads all that it knows of.
+    const told = this.board?.behind, who = this.hosting ? this.behind(needs) : Array.isArray(told) && told.length ? told.filter(hex).slice(0, 3) : [s.host];
     return who.filter((k) => k !== s.room.self.pubkey).map((k) => this.name(k));
   }
   /** What this change needs that somebody's page here can't read, or would make the world need. */
@@ -561,6 +573,7 @@ export class Coop {
   }
   /** An edit as every page here knows it. */
   private said(edit: Edit) {
+    if (SHELVED && !this.everyone().includes(SHELVED)) edit = wholePieces(edit);
     if (!newWords(edit) || this.everyone().includes(48)) return edit;
     try { return plainWords(edit, this.f.recipe().studio); } catch { return edit; } // Refused where it is applied, in its own words.
   }
@@ -604,6 +617,10 @@ export class Coop {
     try {
       const now = this.f.recipe(), edit = this.f.root === this.left ? rebase(next.edit, next.was, now.studio) : undefined;
       if (!edit) throw Error("What you drew last couldn't go in. Draw it again.");
+      // Without a connection for a moment it waits on, like anything else here.
+      try { await readShelved(edit); } catch (e) { if (++this.unread > 5) throw e; return; }
+      this.unread = 0;
+      if (this.live || this.f.recipe() !== now) return;
       const result = applyEdit(now, edit);
       if ("patch" in edit) {
         await this.f.change(result.studio!);
@@ -832,16 +849,26 @@ export class Coop {
           throw Error("Stale revision.");
         if (s.records.length >= 128) throw Error("Save and start another session after 128 edits.");
       } else this.inbox.delete(received!.seq);
-      const was = this.f.recipe();
       let edit = p?.edit ?? received!.edit;
       if ("remove" in edit && (host || !s.offset) && undoStroke(s.records, who) !== edit.remove)
         throw Error("Only your independent strokes can be undone.");
       if (JSON.stringify(edit).length > editBytes) throw Error("Edit too large.");
+      try { await readShelved(edit); } catch (e) {
+        if (host || ++this.unread > 5) throw e;
+        // The change is in the level already, and only this page hasn't got the piece yet: it is asked for again.
+        this.inbox.set(received!.seq, received!);
+        waits = 700;
+        return;
+      }
+      this.unread = 0;
+      if (!valid()) return;
+      const was = this.f.recipe();
       // Made while somebody else's came in: the same change in the world as it is now.
       if (p && p.base < current(s)) {
         const now = onto(edit, s.worlds[p.base]!, was);
         if (typeof now === "string") throw new Refused(now);
-        edit = now;
+        // Put together anew it names pieces of the shelf again, also for a page that hasn't got them.
+        edit = this.said(now);
       }
       const result = applyEdit(was, edit);
       const late = p && this.tooNew(edit);

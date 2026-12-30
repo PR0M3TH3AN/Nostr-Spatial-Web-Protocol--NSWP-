@@ -101,10 +101,10 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
     const index=list.findIndex(v=>visit.handle(v.id)===step.character);
     const old=list[index];
     if(place){
-      if(list.length>=chrLimit) throw Error("This level has 12 characters. Remove one first.");
+      if(list.length>=chrLimit) throw Error("This world has 12 characters. Remove one first.");
       if(!step.who||step.x===undefined||step.z===undefined||step.character!==undefined)
         throw Error("Choose a character and give x and z.");
-    } else if(!old || step.who!==undefined) throw Error("Choose a character already in this level.");
+    } else if(!old || step.who!==undefined) throw Error("Choose a character already in this world.");
     if(step.do==="remove"){
       if(Object.keys(step).length!==2) throw Error("Give just the character number to remove.");
       following.delete(old.id);

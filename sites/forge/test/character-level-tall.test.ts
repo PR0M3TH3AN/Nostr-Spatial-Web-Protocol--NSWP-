@@ -43,8 +43,8 @@ it("a district with somebody on its hill is saved and opens again",async()=>{
 });
 it("a small map keeps its own heights",()=>{
   const at=(y:number)=>()=>normalize({seed:4,studio:{...studio(),cast:[{id:1,who:"dog",x:0,y,z:9000,size:100,turn:0,mode:"stay",ring:3000}]}} as unknown as Recipe);
-  expect(at(24001)).toThrow("inside the level");
-  expect(at(-8001)).toThrow("inside the level");
+  expect(at(24001)).toThrow("inside the world");
+  expect(at(-8001)).toThrow("inside the world");
   at(24000)();
 });
 it("a level shown as the sky has nobody in it, and needs no newer Forge for them",()=>{

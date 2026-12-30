@@ -6,7 +6,7 @@ import { HandNames, NAMES, NAMES_START, placeNames, stepNames } from "../src/han
 import type { Forge } from "../src/forge.js";
 
 const at = (more: Partial<Situation> = {}): Situation => ({
-  blocked: false, playing: false, table: false, studio: false, comment: false, tool: "", brush: false, undo: false, vertical: false, use: "", useOn: "", keepsA: false, ...more,
+  blocked: false, playing: false, table: false, studio: false, comment: false, tool: "", brush: false, undo: false, vertical: false, use: "", useOn: "", keepsA: false, leftHeld: "", rightHeld: "", ...more,
 });
 const words = (t: ButtonTable) => Object.fromEntries((["left", "right"] as const).map((h) => [h, parts.map((p) => t[h][p]?.word ?? "-").join(" | ")]));
 
@@ -17,6 +17,11 @@ it("names what each button does while building", () => {
   expect(words(buttonTable(at({ tool: "Draw", comment: true, undo: true })))).toEqual({ left: "Draw | - | - | Hold to speak | Undo", right: "Draw | - | - | Hold to speak | Finish" });
   expect(buttonTable(at({ tool: "Draw", comment: true, send: true })).right.upper?.word).toBe("Send to agent");
   expect(words(buttonTable(at({ tool: "Select", studio: true })))).toEqual({ left: "Select | Hold part | - | Hold to add | -", right: "Select | Hold part | - | Hold to add | -" });
+  // Undo needs no tool in hand, and a thing held in a hand keeps that hand's button for itself.
+  expect(words(buttonTable(at({ tool: "Select", studio: true, undo: true }))).left).toBe("Select | Hold part | - | Hold to add | Undo");
+  expect(words(buttonTable(at({ undo: true, rightHeld: "Reload" })))).toEqual({ left: "- | - | - | - | Undo", right: "- | - | - | - | Reload" });
+  expect(buttonTable(at({ undo: true, rightHeld: "Reload" })).right.upper?.does).not.toBe("undo");
+  expect(words(buttonTable(at({ playing: true, undo: true })))).toEqual({ left: "- | - | - | - | -", right: "- | - | - | - | -" });
   expect(words(buttonTable(at({ blocked: true, tool: "Raise", undo: true })))).toEqual({ left: "- | - | - | - | -", right: "- | - | - | - | -" });
 });
 

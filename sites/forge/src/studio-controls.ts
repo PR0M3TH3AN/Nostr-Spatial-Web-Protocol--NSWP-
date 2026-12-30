@@ -26,7 +26,7 @@ export function studioNumber(
     studio: { min, unit, ...hints },
     max: () => max - min,
     value: () => read() - min,
-    text: () => hints.choices?.()[read()] ?? read() + unit,
+    text: () => hints.choices ? hints.choices()[read()] ?? MIXED : read() + unit,
   };
   return {
     ...row, kind: "slider", slider,
@@ -37,6 +37,11 @@ export function studioNumber(
     },
   };
 }
+
+/** What a list says while the chosen parts differ. It is no choice of its own. */
+export const MIXED = "Mixed";
+/** For how many parts a finish is chosen. */
+export const finishTitle = (parts: number) => parts > 1 ? "Finish of " + parts + " parts" : "Finish";
 
 // Direct selection for the inspector. The wrist keeps its familiar cycle or
 // step actions, which are also used by older clients and local trials.
@@ -96,7 +101,7 @@ export function studioSlider(id: string, slider: StudioSlider): StudioSlider {
   const match = /^(-?\d+)(.*)$/.exec(label);
   const min = match ? Number(match[1]) - slider.value() : 0;
   const defaults: Record<string,number> = {
-    zoom:100, orbit:28, scale:100, turn:0, "mesh-step":15,
+    zoom:100, orbit:28, scale:100, turn:0,
     "group-repeat-copies":1, "group-repeat-gap":0,
   };
   const reset = defaults[id.slice(10)];

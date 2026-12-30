@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { normalize, newRecipe, needsNewer, READS } from "../src/voxel/recipe.js";
 import { original } from "../src/catalog.js";
 import { growth, type Garden, type Growth } from "../src/growth.js";
@@ -67,4 +67,17 @@ it("draws each of them within the budget, as high as asked and standing on the g
     // The same tree every time.
     expect(buildPlant({ key: "x", kind, form }).shape.position, name).toEqual(p);
   }
+});
+it("says 56 for a world with a survey van and a tree in winter, and keeps both: whoever reads 56 reads 53", async () => {
+  vi.resetModules();
+  vi.stubGlobal("__readSurveyVan", true);
+  try {
+    const { newRecipe, recipeText, READS } = await import("../src/voxel/recipe.js"), { studio } = await import("../src/voxel/studio.js");
+    const { original } = await import("../src/catalog.js"), van = { x: 0, y: 0, z: 0, yaw: 0 }, garden = { treeA: { model: 0, bare: 100 } };
+    const plain = { ...studio(), paint: { ...original, garden } }, both = JSON.parse(recipeText({ ...newRecipe(3), studio: { ...plain, vans: [van] } } as never));
+    expect([both.format, both.studio.vans, both.studio.paint.garden]).toEqual([56, [van], garden]);
+    expect(JSON.parse(recipeText({ ...newRecipe(3), studio: plain } as never)).format).toBe(53);
+    // A page in co-op says both, so nobody sends it one without the other.
+    expect(READS).toEqual(expect.arrayContaining([53, 56]));
+  } finally { vi.unstubAllGlobals(); vi.resetModules(); }
 });

@@ -139,4 +139,3 @@ vec3 rippleNormal(vec3 p,float pixels){
   return vec3(tilt,foam);
 }
 `:"";
-

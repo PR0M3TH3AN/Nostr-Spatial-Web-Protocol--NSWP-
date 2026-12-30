@@ -1,3 +1,4 @@
+import { posesOf } from "./van-choice.js";
 import { Box3,Frustum,Matrix4,Vector3 } from "three";
 import { canClip } from "./voxel/face-edit.js";
 import { toPlan } from "./voxel/frame.js";
@@ -160,7 +161,7 @@ export function chooseMode(f:Forge,name:Workspace,studio?:()=>void){
   const geometry=(item:unknown)=>JSON.stringify(item,(key,v)=>key==="skins"?undefined:v);
   b.pick=pick&&target&&(target===from.object||geometry(target)===geometry(from.object))?pick:null;
   // A chosen model goes along too, as long as it stands as it did.
-  const model=b.pick?undefined:from?.model,pose=model&&b.state.models?.find(a=>a.hash===model.hash)?.poses[model.copy];
+  const model=b.pick?undefined:from?.model,pose=model&&posesOf(b.state,model.hash)?.[model.copy];
   b.copy=model&&b.tool==="select"&&JSON.stringify(pose)===JSON.stringify(model.pose)?{hash:model.hash,copy:model.copy}:undefined;
   const wall=from?.wall;
   if(b.pick && wall?.index===b.pick.index &&

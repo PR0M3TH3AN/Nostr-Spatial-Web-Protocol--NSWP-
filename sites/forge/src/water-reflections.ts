@@ -16,6 +16,8 @@ export class WaterReflections {
   headset?: boolean;
   /** A phone that was late with its pictures while the water showed trees. */
   slow = false;
+  /** The trees and the shore couldn't be drawn, also not on three more tries. Until this page is left, or the row is pressed. */
+  broken = false;
   private pace?: FrameBudget;
   constructor(private inXR: () => boolean, private computer = onComputer(), private agent = globalThis.navigator?.userAgent ?? "") {
     for (const where of ["flat", "headset"] as const) {
@@ -29,7 +31,7 @@ export class WaterReflections {
   /** A headset's own browser is one outside VR as well: the same chip draws its flat page. */
   private get where(): Where { return this.inXR() || HEADSET_BROWSERS.test(this.agent) ? "headset" : "flat"; }
   private opens(where: Where) { return where === "headset" || !this.slow; }
-  get shore() { const { where } = this; return this[where] ?? this.opens(where); }
+  get shore() { const { where } = this; return !this.broken && (this[where] ?? this.opens(where)); }
   get shows(): WaterShows { return this.shore ? "shore" : "sky"; }
   /**
    * Watches a phone while its water shows trees: `late` pictures for two seconds and more, a fifth of them or worse, and it goes back
@@ -57,9 +59,10 @@ export class WaterReflections {
   }
   row() {
     return {
-      id: "fg-access-water-reflections", label: () => "Reflections in water: " + waterSaid[this.shows] + " · This device", on: () => this.shore,
+      id: "fg-access-water-reflections", label: () => "Reflections in water: " + waterSaid[this.shows] + (this.broken ? " · Trees and shore didn't work. Press to try again" : " · This device"), on: () => this.shore,
       act: () => {
         const { where } = this, to = (this[where] = !this.shore);
+        this.broken = false;
         try { localStorage.setItem(KEYS[where], to ? "1" : "0"); } catch { /* This page only. */ }
       },
     };

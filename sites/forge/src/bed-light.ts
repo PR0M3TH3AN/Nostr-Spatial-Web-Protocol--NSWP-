@@ -182,4 +182,3 @@ export const bedLightApply=(ripples:boolean)=>bedLightBuild?`
           c+=beam*(c*2.2+vec3(.11,.14,.12)*light)/max(.25,seen);
         }
 `:"";
-
