@@ -281,10 +281,10 @@ export const placeChunk = (lights: string) => {
   return "fgPlaceRead(fgRoomP,fgRoomN);\n" + lights.replace(lamp, "if (!(fgPlaceHit && pointLight.decay>2.0005) && any(notEqual(pointLight.color,vec3(0.))) &&") + placeWalls;
 };
 
-/** Before anything else in a pixel, for whichever chunk asks first. */
-export const placeFirst = (fragment: string) => {
+/** Before anything else in a pixel, for whichever chunk asks first. `air`: a place just in front of the surface. */
+export const placeFirst = (fragment: string, air: string) => {
   if (!fragment.includes("void main() {")) throw Error("The shader's start has changed.");
-  return fragment.replace("void main() {", "void main() {\n  fgPlaceHere(fgRoomP+fgRoomN*.06);");
+  return fragment.replace("void main() {", "void main() {\n  fgPlaceHere(" + air + ");");
 };
 
 export const placeFill = `

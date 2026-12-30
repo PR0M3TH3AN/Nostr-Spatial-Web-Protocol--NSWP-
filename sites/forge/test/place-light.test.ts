@@ -136,8 +136,8 @@ it("lets a wall that goes on past its room take each side's own light", async ()
   expect(placePars).toContain("fgPlaceRoom=(fgPlaceRooms>>5)-2");
   expect(placePars.match(/varying/g)!.length).toBe(placeVertex.match(/varying/g)!.length);
   // The pixel asks before any other chunk reads the room.
-  expect(placeFirst("void main() {\n  rest")).toMatch(/^void main\(\) \{\n {2}fgPlaceHere\(/);
-  expect(() => placeFirst("void main(){")).toThrow();
+  expect(placeFirst("void main() {\n  rest", "there")).toMatch(/^void main\(\) \{\n {2}fgPlaceHere\(there\);/);
+  expect(() => placeFirst("void main(){", "there")).toThrow();
 });
 
 it("finds each piece of furniture by its own place", async () => {
