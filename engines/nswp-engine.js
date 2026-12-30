@@ -10759,6 +10759,8 @@ ${roomName}`)));
       world2.corner = input.corner;
     if (input.playing === true)
       world2.playing = true;
+    if (input.mouse === true)
+      world2.mouse = true;
     if (Array.isArray(input.target)) {
       const lines = input.target.slice(0, 6).map((t) => line2(t, MENU_LIMITS.label));
       if (lines[0])
@@ -71731,6 +71733,15 @@ void main() {
     };
   }
 
+  // packages/sdk/src/ui/menu-key.ts
+  function menuKeySaid(view2, now) {
+    if (!now.mouse || now.open) return { menu: "", quiet: "" };
+    const quiet = "~";
+    if (view2.keys.menu) return { menu: view2.keys.menu.toUpperCase(), quiet };
+    return { menu: !view2.world?.toggle ? "Esc" : now.up ? "" : "~", quiet };
+  }
+  var pageHoldsMouse = () => typeof document !== "undefined" && !!document.pointerLockElement;
+
   // packages/sdk/src/menu-above.ts
   speakMenu(MENU_VERSION);
   async function bitmapOf(from) {
@@ -71913,7 +71924,7 @@ void main() {
       waiting3 = null;
       if (!has) return;
       const view2 = controls2.view();
-      const world2 = { ...describeWorld(view2, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView() };
+      const world2 = { ...describeWorld(view2, stateNow(), opts.help?.() ?? "", opts.own === true), ...buttonsOnView(), ...pageHoldsMouse() ? { mouse: true } : {} };
       const text2 = JSON.stringify(world2);
       if (text2 !== last) {
         last = text2;
@@ -71958,6 +71969,7 @@ void main() {
       reported = comfortNow();
     };
     const stopView = controls2.subscribe(changed);
+    if (typeof document !== "undefined") document.addEventListener?.("pointerlockchange", changed);
     const stopAsking = controls2.onSignal((name2) => {
       if (has && name2.startsWith("show:")) above2.say({ show: name2.slice(5) });
     });
@@ -72210,6 +72222,7 @@ void main() {
         turnStop();
         if (leaving3) clearTimeout(leaving3);
         stopView();
+        if (typeof document !== "undefined") document.removeEventListener?.("pointerlockchange", changed);
         stopAsking();
         stopSay();
         above2.hear(null);
@@ -72675,6 +72688,9 @@ svg { width: ${SHEET_LOOK.text.icon}em; height: ${SHEET_LOOK.text.icon}em; fill:
   padding: 4px 8px; border-radius: 7px; font-size: .82em; font-weight: 600; letter-spacing: .01em;
   background: rgba(var(--glass), .94); color: rgb(var(--ink)); border: 1px solid rgba(var(--ink), .14); }
 @media (hover: hover) and (pointer: fine) { :is(.menu, .quiet):hover .hint { display: block; } }
+/* Its key, while the page holds the mouse and nothing can be pointed at: on the corner, as the bar's keys have theirs. */
+:is(.menu, .quiet) .num { position: absolute; top: -6px; right: -2px; background: rgba(var(--glass), .94); pointer-events: none; }
+:is(.menu, .quiet) .num:empty { display: none; }
 :host([data-corner^="bottom"]) .quiet .hint { top: auto; bottom: calc(100% + 6px); }
 :host([data-corner$="left"]) .quiet .hint { right: auto; left: 0; }
 /* Fill the screen: small, top centre, on a desk while it isn't filled. */
@@ -73240,8 +73256,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
     const barShown = (presence3, pad = false) => !pad && presence3 === "full";
     const hint2 = () => el("span", { class: "hint", "aria-hidden": "true" }, "Menu, M");
     const backFace = () => el("span", { class: "back-face", "aria-hidden": "true" });
-    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
-    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2());
+    const keyTag = () => el("kbd", { class: "num mono", "aria-hidden": "true" });
+    const menu2 = el("button", { class: "menu glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2(), keyTag());
+    const quiet = el("button", { class: "quiet glass", type: "button", "aria-label": "Menu", "aria-haspopup": "dialog", "aria-expanded": "false" }, el("span", { class: "mark", "aria-hidden": "true" }), backFace(), hint2(), keyTag());
     const worldFace = el("span", { class: "face", "aria-hidden": "true" });
     const worldHint = el("span", { class: "hint", "aria-hidden": "true" });
     const worldTile = el("button", { class: "world-tile glass", type: "button", "aria-haspopup": "dialog", "aria-expanded": "false", hidden: "" }, worldFace, worldHint);
@@ -74473,6 +74490,8 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         const words2 = b.querySelector(".hint");
         if (!b.classList.contains("back") && words2 && words2.textContent !== w) words2.textContent = w;
       }
+      const byKey = menuKeySaid(view2, { mouse: view2.mouse === true || pageHoldsMouse(), open: open3, up });
+      for (const [b, k] of [[menu2, byKey.menu], [quiet, byKey.quiet]]) setText(b.querySelector(".num"), k);
       title.textContent = view2.title;
       address.textContent = view2.address;
       const you = whole2.sections.find((section2) => section2.id === "you")?.card ?? null;
@@ -74955,6 +74974,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       draw();
     });
     document.addEventListener("fullscreenchange", draw);
+    document.addEventListener("pointerlockchange", draw);
     const onTabKey = (e) => {
       if (!open3 || host.hidden || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const at = e.composedPath()[0];
@@ -75190,6 +75210,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
         removeEventListener("keydown", onEscapeFirst, true);
         stopLeft();
         document.removeEventListener("fullscreenchange", draw);
+        document.removeEventListener("pointerlockchange", draw);
         removeEventListener("keydown", onSummonKey, listening);
         removeEventListener("pointerdown", onGamePress, true);
         for (const type of PRESSES2) removeEventListener(type, onAnyPress, true);
