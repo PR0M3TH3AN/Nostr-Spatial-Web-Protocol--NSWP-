@@ -10,6 +10,8 @@ import type { Recipe } from "./src/voxel/recipe.js";
 export const withoutLight: Readonly<Record<string, string>> = {
   // It has 38 rooms, more than one place can hold on the chip.
   bellwater640: "being made",
+  // A button moves its sun between morning and afternoon: it needs a light for either, as the guard quarters have two.
+  daylight: "being made",
 };
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url)), json = (path: string) => JSON.parse(readFileSync(here(path), "utf8")) as unknown;

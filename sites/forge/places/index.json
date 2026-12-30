@@ -60,13 +60,6 @@
   "sendMB": 0.31,
   "chipMB": 5
  },
- "daylight-built": {
-  "rooms": 1,
-  "lamps": 1,
-  "seconds": 2,
-  "sendMB": 0.1,
-  "chipMB": 2.42
- },
  "weather-built": {
   "rooms": 3,
   "lamps": 3,
