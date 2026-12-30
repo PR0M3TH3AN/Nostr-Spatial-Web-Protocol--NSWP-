@@ -1059,6 +1059,13 @@ export class RoomLight {
   // A changed layout is copied in small slices. No scene walk, recipe
   // cloning, worker creation or texture allocation on the opening path.
   render(b:Blockout,fx:Workshop,eye:T.Vector3,model:T.Group) {
+    if(this.place.wrongSun(b)){
+      this.place.why="The sun has moved since this light was made.";
+      this.place.dispose();
+      b.resumeLamps();
+      this.settle();
+      this.switched();
+    }
     // A lamp goes down before the light that came late takes its place.
     if(this.place.live<1)for(const l of b.roomLamps)l.intensity*=this.place.live;
     if(this.place.ready){

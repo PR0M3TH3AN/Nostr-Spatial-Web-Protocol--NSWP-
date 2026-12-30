@@ -18,7 +18,7 @@ if (!isMainThread) {
 } else {
   const here = (path: string) => fileURLToPath(new URL(path, import.meta.url)), option = (name: string) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
   const only = option("rooms")?.split(",").map(Number), threads = Number(option("threads") ?? availableParallelism()), levels = process.argv.slice(2).filter(a => !a.startsWith("--"));
-  const { levelPlace } = await import("./bake-place-scene.js"), { howTo, lightFile, lightOf, placeLevels, withoutLight } = await import("./place-levels.js");
+  const { levelPlace } = await import("./bake-place-scene.js"), { howTo, lightFile, lightOf, placeLevels, withoutLight, sunsOf } = await import("./place-levels.js");
   const { gather, placeParts, readPlace, writePlace } = await import("./src/place-file.js"), { roomKeys } = await import("./src/place-keys.js"), stale = new Map<string, number[]>();
   if (process.argv.includes("--check") || process.argv.includes("--missing")) {
     const making = process.argv.includes("--missing"), wrong: string[] = [];
@@ -35,8 +35,8 @@ if (!isMainThread) {
   if (!levels.length) throw Error("Which level? " + (await placeLevels()).join(", "));
   const list = here("places/index.json"), known: Record<string, object> = existsSync(list) ? JSON.parse(readFileSync(list, "utf8")) : {};
   mkdirSync(here("places"), { recursive: true });
-  for (const level of levels) {
-    const job = await levelPlace(level), keys = roomKeys(job), now = only ?? stale.get(level), began = performance.now(), rooms: RoomLight[] = [];
+  for (const level of levels) for (const sun of sunsOf(level)) {
+    const job = await levelPlace(level, undefined, sun), keys = roomKeys(job), now = only ?? stale.get(level), began = performance.now(), rooms: RoomLight[] = [];
     const size = (i: number) => { const { min, max, pitch } = job.rooms[i]!, [w, h, d] = [0, 1, 2].map(k => max[k]! - min[k]!) as [number, number, number]; return (w * h + h * d + d * w) / pitch ** 2; };
     const todo = job.rooms.map((_, i) => i).filter(i => !now || now.includes(i)).sort((a, b) => size(b) - size(a)), total = todo.length;
     console.log(`${level}: ${total} of ${job.rooms.length} rooms, ${job.lamps.length} lamps`);

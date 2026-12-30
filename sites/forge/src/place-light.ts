@@ -7,7 +7,10 @@ import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
 import { bodyPitch, cubePitch, facadeReach, placeLow, placeRooms, placeSpan } from "./place-bake.js";
 import { type PlaceBook, type PlaceFile } from "./place-file.js";
-import { roomStride } from "./room-depth.js";
+import { roomStride, type RoomXYZ } from "./room-depth.js";
+import { boxTracer } from "./room-share-bake.js";
+import { eveningMood } from "./place-moods.js";
+import { daylight } from "./solar.js";
 import { without } from "./light-programs.js";
 
 /** A colour of the picture as light: as `fgPlaceOpen` in the program. */
@@ -24,6 +27,8 @@ const turning = 700;
 const wide = 256, slots = 256, bodies = 16, noSheet = 1e9;
 /** The book's first line, for each room or body: min, max, cells, first, lamp, moves, body, half, beside. */
 const tableWide = 16;
+// The second line holds pairs of texels, up to eight fixed lamps for each room.
+const gleams = wide / (2 * placeRooms);
 
 /** For each corner of what is drawn: the wall's part of the picture, the piece of furniture, or else the air it is in. */
 export const placeVertex = `
@@ -144,6 +149,25 @@ void fgPlaceAround(){
 }
 void fgSharePlane(vec3 p,vec3 n){fgPlanePlaced(p,n);fgPlaceLamps();fgPlaceAround();}
 void fgSharePiece(vec3 origin,vec3 p,vec3 n){fgPiecePlaced(origin,p,n);fgPlaceLamps();fgPlaceAround();}
+// A sketch extends to the outer edge of its walls. Even all three corners
+// of a floor or ceiling triangle can be outside its room. Carry both sides
+// just as for a long wall, so the outdoor strip still gets outdoor light.
+void fgShareSlab(vec3 p,vec3 n){
+  fgPlaceAir(p,n);
+  if(abs(n.y)>.999&&(fgPlaceRoom==-1||fgPlaceRoom>=fgPlaceInner)){
+    int room=-1;
+    float near=.251; // Half of the thickest wall plus a millimetre.
+    for(int i=0;i<fgPlaceInner;i++){
+      vec4 lo=fgPlaceMin[i],hi=fgPlaceMax[i];
+      if(hi.w<=0.||abs(p.y-(n.y>0.?lo.y:hi.y))>.001)continue;
+      vec2 edge=max(lo.xz-p.xz,p.xz-hi.xz);
+      float away=max(edge.x,edge.y);
+      if(away<near){room=i;near=away;}
+    }
+    if(room>=0){fgPlacePast=fgPlaceRoom;fgPlaceRoom=room;fgPlaceK=7;}
+  }
+  fgPlaceLamps();fgPlaceAround();
+}
 `;
 
 /** Stands in for the live rooms' own names in shade.ts, and reads the picture. */
@@ -278,7 +302,28 @@ else if(fgPlaceHit){
   if(list.y>0&&part>.004)now*=fgPlaceMoving(lamp.xyz,fgRoomP,list);
   vec3 light=fgPlaceLight*(part*now*relief+(1.-part)*(.5+.5*relief));
   #ifdef STANDARD
-  if(bent>0.&&part>.01)reflectedLight.directSpecular+=fgPlaceLight*(part*now*PI)*BRDF_GGX(seenWay,geometryViewDir,geometryNormal,material);
+  // A share of the total diffuse light (including bounce) isn't a specular source.
+  // Use the same point at the middle of a tube as getPointLightInfo, even on a
+  // piece spanning rooms. The picture bounds what can shine in shadow.
+  float energy=PI*dot(fgPlaceLight,vec3(.3,.5,.2));
+  for(int k=0;k<${gleams};k++){
+    int column=fgPlaceRoom*${2 * gleams}+2*k;
+    vec4 bulb=texelFetch(fgPlaceBook,ivec2(column,1),0);
+    if(bulb.w<=0.)break;
+    vec3 delta=bulb.xyz-fgRoomP;
+    float d2=dot(delta,delta);
+    if(d2>=bulb.w*bulb.w||d2<1e-8)continue;
+    vec3 dir=normalize(mat3(viewMatrix)*transpose(mat3(fgRoomInverse))*delta);
+    float nl=dot(geometryNormal,dir);
+    if(nl<=0.)continue;
+    vec4 source=texelFetch(fgPlaceBook,ivec2(column+1,1),0);
+    vec3 incoming=source.rgb*(nl*getDistanceAttenuation(sqrt(d2),bulb.w,2.));
+    float limit=energy*(source.w>0.?part:1.-part);
+    float visible=min(fgRoomFade,limit/max(.0001,dot(incoming,vec3(.3,.5,.2))));
+    if(source.w>0.)visible*=now;
+    else if(list.y>0)visible*=fgPlaceMoving(bulb.xyz,fgRoomP,list);
+    reflectedLight.directSpecular+=incoming*visible*BRDF_GGX(dir,geometryViewDir,geometryNormal,material);
+  }
   #endif
   reflectedLight.directDiffuse+=light*material.diffuseColor;
 }
@@ -330,7 +375,38 @@ export function sortPieces(origins: readonly (readonly number[])[]) {
   return undefined;
 }
 
-type Mood = { book: PlaceBook; walls: T.DataArrayTexture; pieces: T.Data3DTexture; sky: T.Data3DTexture; rows: T.DataTexture; index: T.DataTexture; at: [number, number, number]; hash: [number, number, number]; base: number[]; span: number[] };
+type Mood = { book: PlaceBook; walls: T.DataArrayTexture; pieces: T.Data3DTexture; sky: T.Data3DTexture; rows: T.DataTexture; index: T.DataTexture; at: [number, number, number]; hash: [number, number, number]; base: number[]; span: number[]; lampsSet?: boolean; sun?: T.Vector3 };
+
+/** Once per picture, independent of the visitor and the live slots. Prefer lamps
+ * inside, then those visible through an opening from low in the room. A single
+ * Studio mesh (e.g. the flood) may extend through that opening. */
+function setGleams({ book, index }: Mood, b: Blockout) {
+  const data = index.image.data as unknown as Float32Array;
+  const blocked = boxTracer(b.coatings.shade.contacts.sources.map(({ p, half, cos, sin }) =>
+    ({ x: p.x, y: p.y, z: p.z, w: half.x, h: half.y, d: half.z, c: cos, s: sin })));
+  const lamps = b.roomFixtures.flatMap((l, i) => {
+    const point = b.roomPoints[i]!;
+    if (!point.visible || !l.power) return [];
+    const at = point.position.toArray() as RoomXYZ, range = l.range / 1000;
+    const power = l.power * (book.mood === eveningMood.name ? eveningMood.dim(at, false) : 1);
+    return [{ at, range, rgb: new T.Color(l.color).multiplyScalar(power), i }];
+  });
+  book.rooms.forEach(({ min, max, main, around }, room) => {
+    if (around) return;
+    const x = (min[0] + max[0]) / 2, y = min[1] + (max[1] - min[1]) / 4, z = (min[2] + max[2]) / 2;
+    const list = lamps.flatMap(({ at, range, rgb, i }) => {
+      const local = at.every((v, k) => v >= min[k]! && v <= max[k]!);
+      const u = at[0] - x, v = at[1] - y, w = at[2] - z, d = Math.hypot(u, v, w);
+      if (!local && (d >= range || blocked(x, y, z, u / d, v / d, w / d, d - .02))) return [];
+      const score = (.3 * rgb.r + .5 * rgb.g + .2 * rgb.b) / (1 + d * d);
+      return [{ at, range, rgb, own: i === main, rank: i === main ? 2 : local ? 1 : 0, score }];
+    });
+    list.sort((a, b) => b.rank - a.rank || b.score - a.score);
+    list.slice(0, gleams).forEach(({ at, range, rgb, own }, k) =>
+      data.set([...at, range, rgb.r, rgb.g, rgb.b, Number(own)], 4 * wide + 8 * (room * gleams + k)));
+  });
+  index.needsUpdate = true;
+}
 
 /** The middle of a piece's block of samples. */
 const middle = (p: PlaceBook["pieces"][number], k: number) => p.min[k]! + (k === 2 && p.deep || p.size[k]!) * (p.deep ? cubePitch : bodyPitch) / 2;
@@ -348,7 +424,7 @@ export function placeTables(book: PlaceBook) {
       for (const row of new Set([Math.round(q - .3), Math.round(q + .3)])) if (row >= 0 && row < span[s.room]!) { const at = base[s.room]! + s.dir * span[s.room]! + row; let l = lists.get(at); if (!l) lists.set(at, l = []); l.push([id, o]); }
     }
   });
-  const entries = [...lists.values()].reduce((n, l) => n + l.length, 0), sheets = wide, first = sheets + 2 * book.sheets.length, last = first + entries;
+  const entries = [...lists.values()].reduce((n, l) => n + l.length, 0), sheets = 2 * wide, first = sheets + 2 * book.sheets.length, last = first + entries;
   const pages = new Float32Array(4 * wide * Math.ceil((last + 2 * slots) / wide)), index = new Uint16Array(2 * 512 * Math.ceil(rows / 512));
   book.sheets.forEach((s, i) => pages.set([s.x, s.y, s.layer, 1 / book.rooms[s.room]!.pitch, s.u0, s.v0, s.w, s.h], 4 * (sheets + 2 * i)));
   let n = 0;
@@ -422,7 +498,16 @@ export class PlaceLight {
   /** What of it is on the graphics chip, in bytes. */
   get bytes() { return [...this.moods.values()].reduce((n, m) => n + [m.walls, m.pieces, m.sky, m.rows, m.index].reduce((s, t) => s + (t.image.data as Uint8Array).byteLength, 0), 0); }
 
-  add({ book, walls, furniture, air }: PlaceFile) {
+  private readonly axis = new T.Vector3();
+  /** The shadow camera follows the visitor. Only its direction matters. */
+  wrongSun(b: Blockout) {
+    const expected = this.shown?.sun;
+    if (!expected) return false;
+    const { position, target } = b.roomSun;
+    return !(this.axis.subVectors(position, target.position).normalize().distanceToSquared(expected) < 1e-10);
+  }
+
+  add({ book, walls, furniture, air }: PlaceFile, s?: Blockout["state"]) {
     if (book.rooms.length > placeRooms) throw Error("This place has too many rooms for one picture.");
     const soft = <M extends T.DataArrayTexture | T.Data3DTexture>(map: M) => { map.minFilter = map.magFilter = T.LinearFilter; map.needsUpdate = true; return map; };
     const { base, span, rows, pages, at, hash } = placeTables(book);
@@ -430,7 +515,11 @@ export class PlaceLight {
     list.internalFormat = "RG16UI"; list.needsUpdate = index.needsUpdate = true;
     index.onUpdate = () => this.uploaded.add(index);
     this.drop(this.moods.get(book.mood));
-    this.moods.set(book.mood, { book, base, span, at, hash, rows: list, index, walls: soft(new T.DataArrayTexture(walls as Uint8Array<ArrayBuffer>, ...book.walls)), pieces: soft(new T.Data3DTexture(furniture as Uint8Array<ArrayBuffer>, ...book.furniture)), sky: soft(new T.Data3DTexture(air as Uint8Array<ArrayBuffer>, ...book.air)) });
+    // The checked drawing includes the sky. The guard's second lamp setting has the same drawing.
+    const sun = s ? (s.atmosphere ? daylight(s.atmosphere.minutes, s.azimuth).sun :
+      new T.Vector3().setFromSphericalCoords(1, (90 - s.elevation) * Math.PI / 180, s.azimuth * Math.PI / 180))
+      : this.shown?.book.from === book.from ? this.shown?.sun : undefined;
+    this.moods.set(book.mood, { book, sun, base, span, at, hash, rows: list, index, walls: soft(new T.DataArrayTexture(walls as Uint8Array<ArrayBuffer>, ...book.walls)), pieces: soft(new T.Data3DTexture(furniture as Uint8Array<ArrayBuffer>, ...book.furniture)), sky: soft(new T.Data3DTexture(air as Uint8Array<ArrayBuffer>, ...book.air)) });
   }
   /** All at once, between two frames. */
   show(name: string) {
@@ -550,6 +639,13 @@ export class PlaceLight {
   /** Once a frame: what moves, room by room. Nothing here looks at where the visitor is. */
   frame(b: Blockout, fx: Pick<Workshop, "fixtures" | "list" | "models">) {
     if (!this.shown) return;
+    if (!this.shown.lampsSet && b.roomFixtures?.length) {
+      // A late arrival can have uploaded a blank second line before the first frame.
+      this.uploaded.delete(this.shown.index);
+      this.shown.index.clearUpdateRanges();
+      setGleams(this.shown, b);
+      this.shown.lampsSet = true;
+    }
     this.outdoors(b);
     const u = this.uniforms, rows = this.rowsNow, rest = this.restNow, { rooms } = this.shown.book;
     rows.length = rest.length = 0;
@@ -576,5 +672,6 @@ export class PlaceLight {
     this.watch(undefined);
     for (const m of this.moods.values()) this.drop(m);
     this.moods.clear(); this.shown = undefined; this.uniforms.fgPlaceOn.value = false;
+    this.coming = false; this.live = 1; this.turned = 0;
   }
 }

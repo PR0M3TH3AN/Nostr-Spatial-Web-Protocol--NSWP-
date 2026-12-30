@@ -109,7 +109,7 @@ export const collections: QuestStop[] = [
         recipe,
         beforeBuild(_, forge) { forge.blockout.coatings.shade.rooms.expect(); },
         enter(kit, forge) {
-          const stop = new RoomDaylightStop(forge.blockout, 180);
+          const stop = new RoomDaylightStop(forge.blockout);
           let state = stop.toggle();
           kit.controls.add(
             { id: "fg-window-hour", section, kind: "line", label: () => stop.label, detail: stop.hint, act() {} },

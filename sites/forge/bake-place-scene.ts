@@ -6,6 +6,8 @@ import { asBuilt, placeJob } from "./src/place-job.js";
 import { placeSource } from "./src/place-file.js";
 import { levelRecipe } from "./place-levels.js";
 import type { Recipe } from "./src/voxel/recipe.js";
+import { fieldReader } from "./src/voxel/field.js";
+import { windowSky } from "./src/room-daylight-stop.js";
 
 export async function guardScene() { return placeScene(await levelRecipe("guard")); }
 
@@ -16,10 +18,14 @@ export async function placeScene(recipe: unknown, dress?: import("./src/studio-i
   if (!(page.location as { search?: string } | undefined)?.search) page.location = { pathname: "/", search: "?tour=guard", href: "https://forge.invalid/?tour=guard" };
   page.document ??= { baseURI: "file:///", createElement: () => blank, createElementNS: () => blank };
   const { Blockout, groundMaterial } = await import("./src/blockout.js"), { PlacedModels } = await import("./src/studio-instances.js"), { checked } = await import("./src/library.js");
-  const studio = checked(recipe).studio!, scene = new T.Scene(), model = new T.Group();
+  const drawing = checked(recipe), studio = drawing.studio!, scene = new T.Scene(), model = new T.Group();
   scene.add(model);
   const b = new Blockout(scene, model, groundMaterial() as ConstructorParameters<typeof Blockout>[2]), models = new PlacedModels(model);
   if (dress) models.previewDressing = dress;
+  // The page has a ground mesh. Offline, resolve terrain-relative lamps from the
+  // drawing's field before Blockout.apply, or the bulbs wait invisibly at y=0.
+  if (studio.lights.some(l => l.aboveSoil !== undefined) && studio.motion?.ground !== false)
+    b.soil = fieldReader(drawing).top;
   b.apply(studio);
   models.apply(studio.models as never, (_x: number, _z: number, from: number) => from - .08, studio.effects as never);
   return { studio, scene, model, b, models };
@@ -47,8 +53,10 @@ export async function guardPlace(recipe?: Recipe) {
   return { ...placeJob(made.b, fixturesOf(made), [asBuilt, eveningMood], 3), from: placeSource(made.studio) };
 }
 /** Of any other level: all its rooms, each floor of them, and the air around. The first `fine` with 2 cm to a sample. */
-export async function levelPlace(id: string, recipe?: Recipe) {
+export async function levelPlace(id: string, recipe?: Recipe, mood = "built") {
   if (id === "guard") return guardPlace(recipe);
   const made = await placeScene(recipe ?? await levelRecipe(id), id === "cabin" ? (await import("./src/preview-levels.js")).cabinDressing(() => true) : undefined);
-  return { ...placeJob(made.b, fixturesOf(made), [asBuilt], 3, true), from: placeSource(made.studio) };
+  const s = id === "daylight" ? windowSky(made.studio, mood === "afternoon" ? "afternoon" : "morning") : made.studio;
+  if (s !== made.studio) made.b.atmosphere.apply(s, made.b.water.sky, made.b.water.sunlight);
+  return { ...placeJob(made.b, fixturesOf(made), [{ ...asBuilt, name: mood }], 3, true), from: placeSource(s) };
 }

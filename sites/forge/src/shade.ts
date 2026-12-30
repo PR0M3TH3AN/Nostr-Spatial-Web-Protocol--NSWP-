@@ -266,7 +266,7 @@ export class Shade {
        contactP=surfaceP+faceN*.32;
        ${rooms && shares ? "fgSharePiece(vec3(1e9),surfaceP,faceN);" : ""}
      #else
-       ${rooms && shares ? "fgSharePiece(vec3(1e9),position,normal);" : ""}
+       ${rooms && shares ? way==="finished" ? "fgShareSlab(position,normal);" : "fgSharePiece(vec3(1e9),position,normal);" : ""}
        roomP=position${receiver==="laid" ? "+normal*(lay.w>.5?.16:0.)" : ""};
        contactP=position+normal*.32;
      #endif

@@ -10,8 +10,6 @@ import type { Recipe } from "./src/voxel/recipe.js";
 export const withoutLight: Readonly<Record<string, string>> = {
   // It has 38 rooms, more than one place can hold on the chip.
   bellwater640: "being made",
-  // A button moves its sun between morning and afternoon: it needs a light for either, as the guard quarters have two.
-  daylight: "being made",
 };
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url)), json = (path: string) => JSON.parse(readFileSync(here(path), "utf8")) as unknown;
@@ -60,8 +58,9 @@ export async function levelRecipe(id: string): Promise<Recipe> {
   try { return JSON.parse(JSON.stringify((await stop.load()).recipe)) as Recipe; } finally { page.fetch = was; }
 }
 
-/** One light a level. The guard quarters have a second, which their own switch turns to. */
-export const moodsOf = (id: string) => (id === "guard" ? ["built", "evening"] : ["built"]);
+/** A different sun needs a separate solve. Lamp gains alone share a solve. */
+export const sunsOf = (id: string) => id === "daylight" ? ["built", "afternoon"] : ["built"];
+export const moodsOf = (id: string) => id === "guard" ? ["built", "evening"] : sunsOf(id);
 export const lightFile = (id: string, mood: string) => here(`places/${id}-${mood}.light`);
 
 export type LevelLight = { id: string; rooms: number; lamps: number; /** Which of its rooms need their light made. */ stale: number[]; /** "": it fits. */ wrong: string };
@@ -73,8 +72,16 @@ export async function lightOf(id: string, change?: (recipe: Recipe) => void): Pr
   const studio = checked(recipe).studio, rooms = studio ? roomsOf(studio).length : 0, all = { id, rooms, lamps: studio?.lights.length ?? 0 };
   if (!rooms) return { ...all, stale: [], wrong: "" };
   if (moodsOf(id).some((mood) => !existsSync(lightFile(id, mood)))) return { ...all, stale: Array.from({ length: rooms }, (_, i) => i), wrong: `The light of ${id} hasn't been made.` };
-  const job = await levelPlace(id, recipe), keys = roomKeys(job), heads = moodsOf(id).map((mood) => placeHead(readFileSync(lightFile(id, mood))));
-  const stale = keys.flatMap((key, i) => (heads.every((h) => h.rooms[i]?.key === key) ? [] : [i])), fits = !stale.length && heads.every((h) => h.from === job.from && h.rooms.length === keys.length);
-  return { ...all, stale, wrong: fits ? "" : `The light of ${id} was made for other walls, lamps or furniture.` };
+  const stale = new Set<number>();
+  let fits = true;
+  for (const sun of sunsOf(id)) {
+    const job = await levelPlace(id, recipe, sun), keys = roomKeys(job);
+    for (const mood of job.moods) {
+      const h = placeHead(readFileSync(lightFile(id, mood)));
+      if (h.mood !== mood || h.from !== job.from || h.rooms.length !== keys.length) fits = false;
+      keys.forEach((key, i) => { if (h.rooms[i]?.key !== key) stale.add(i); });
+    }
+  }
+  return { ...all, stale: [...stale], wrong: fits && !stale.size ? "" : `The light of ${id} was made for other walls, lamps or furniture, or another sun.` };
 }
 export const howTo = "Run: node --import tsx sites/forge/bake-place.ts --missing";

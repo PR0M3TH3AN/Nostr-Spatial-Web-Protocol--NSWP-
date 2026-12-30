@@ -4,6 +4,15 @@ import {daylight} from "./solar.js";
 export type RoomDaylightState = "idle" | "pending" | "ready" | "fallback";
 type RoomHour = "morning" | "afternoon";
 const roomHours = {morning: 510, afternoon: 930};
+export const windowBearing = 180;
+
+// The bake and the button must aim exactly the same sun, including the
+// fractional azimuth that would be rounded in a saved drawing.
+export function windowSky(s: Blockout["state"], hour: RoomHour, bearing = windowBearing) {
+  const sun = daylight(roomHours.afternoon, 0).sun;
+  const azimuth = ((bearing - Math.atan2(sun.x, sun.z) * 180 / Math.PI) % 360 + 360) % 360;
+  return {...s, azimuth, atmosphere:{...s.atmosphere!, minutes:roomHours[hour], clouds:Math.min(12,s.atmosphere!.clouds)}};
+}
 
 // The tour owns the viewpoint, button and transition. Keep the sun at
 // equal heights on the same arc, facing the chosen window in the afternoon.
@@ -15,13 +24,9 @@ export class RoomDaylightStop {
   private original?: Blockout["state"];
   private prior: boolean | null = null;
   private reflect = false;
-  private readonly azimuth: number;
 
   // Outward window bearing in model degrees, from +Z towards +X.
-  constructor(private b: Blockout, bearing: number) {
-    const sun = daylight(roomHours.afternoon, 0).sun;
-    this.azimuth = ((bearing - Math.atan2(sun.x, sun.z) * 180 / Math.PI) % 360 + 360) % 360;
-  }
+  constructor(private b: Blockout, private bearing = windowBearing) {}
 
   get label() {
     if(this.state === "idle") return this.title;
@@ -48,14 +53,21 @@ export class RoomDaylightStop {
     }else this.hour = this.hour === "morning" ? "afternoon" : "morning";
 
     const s = b.skyState??this.original, sky = s.atmosphere;
-    if(!sky || sky.space || !s.sun || !Number.isFinite(this.azimuth) ||
+    if(!sky || sky.space || !s.sun || !Number.isFinite(this.bearing) ||
        !b.coatings.shade.contacts.sources.length) return this.fallback();
     this.state = "pending";
-    b.atmosphere.apply({...s, azimuth:this.azimuth,
-      atmosphere:{...sky, minutes:roomHours[this.hour], clouds:Math.min(12,sky.clouds)}},
-      b.water.sky,b.water.sunlight);
+    b.atmosphere.apply(windowSky(s,this.hour,this.bearing),b.water.sky,b.water.sunlight);
+    this.picture();
     rooms.preview(b,true,false);
     return this.poll();
+  }
+
+  private picture() {
+    const rooms = this.b.coatings.shade.rooms, place = rooms.place;
+    if (!place.has("afternoon") || !place.has("built")) return false;
+    const mood = this.hour === "morning" ? "built" : "afternoon";
+    if (place.mood !== mood) { place.show(mood); rooms.switched(); }
+    return true;
   }
 
   // Poll once per main frame. The normal Forge render loop advances the worker.
@@ -63,6 +75,7 @@ export class RoomDaylightStop {
     const b = this.b, rooms = b.coatings.shade.rooms;
     if(this.original && this.original !== b.state) return this.reset();
     if(this.state !== "pending" && this.state !== "ready") return this.state;
+    if(this.picture()) return this.state = "ready";
     // A slow device or a busy one can take many seconds, and a lost answer is asked for again. The room has plain light until then,
     // and only what can't come at all is given up.
     if(rooms.refused || (rooms.failed && !rooms.trying)) return this.fallback();
@@ -84,6 +97,7 @@ export class RoomDaylightStop {
     const b = this.b, rooms = b.coatings.shade.rooms;
     if(this.original){
       rooms.preview(b,false);
+      if(rooms.place.has("afternoon")) { rooms.place.dispose(); rooms.switched(); }
       if(this.original === b.state && this.state !== "fallback")
         b.atmosphere.apply(b.skyState??b.state,b.water.sky,b.water.sunlight);
       rooms.preview(b,this.prior,this.reflect);

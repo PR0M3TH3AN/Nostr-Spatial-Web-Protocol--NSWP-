@@ -1850,6 +1850,12 @@ export class Blockout {
   get lampTotal(){return this.renderLamps.length;}
   /** All its lamps are in a finished picture (place-light.ts), so none is left for the shaders to work out. Set before the place is built. */
   placeLit=false;
+  /** A finished-only world needs its point lights back when its sky moves. */
+  resumeLamps(){
+    if(!this.placeLit)return;
+    this.placeLit=false;
+    this.updateLights(this.state,true);
+  }
   private lightCount(s:Studio,region:boolean){
     if(this.placeLit)return 0;
     const count=lampCount(s);

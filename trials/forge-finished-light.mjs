@@ -41,7 +41,8 @@ levels.cabin.leaf = near([-2, 1.6, 3.5], [-2, 1.3, -.06]);
 const across = (name, [x0, z0, x1, z1], floor, inset = .9) => ({ [name]: at([x0 + inset, z1 - inset], [x1 - inset, z0 + inset], floor), [name + "-back"]: at([x1 - inset, z0 + inset], [x0 + inset, z1 - inset], floor) });
 Object.assign(levels, {
   arches: across("hall", [-5, -4, 5, 4], 0),
-  daylight: { ...across("room", [-3, -3, 3, 3], .1), ...around([0, 0], [3, 3], 0, 6) },
+  daylight: { ...across("room", [-3, -3, 3, 3], .1), ...around([0, 0], [3, 3], 0, 6),
+    "window-am": at([2.3, 2.4], [0, -1.5], .1, -10), "window-pm": at([2.3, 2.4], [0, -1.5], .1, -10) },
   weather: { ...across("left", [-5, -5, 1, 0], .1), ...across("right", [1, -5, 5, 0], .1), ...around([0, -2.5], [5, 2.5], 0, 6) },
   ferry: { ...across("room", [-4.5, -14.5, 4.5, -5.5], 4), ...across("shed", [101.1, -206.9, 106.9, -201.1], 102.8), ...around([0, -10], [4.5, 4.5], 4, 6) },
   "pump-dusk": { ...across("hall", [-4, -10.5, 4, -3], 4.1), ...around([0, -6.75], [4, 3.75], 4, 5) },
@@ -136,6 +137,17 @@ for (const [level, views] of Object.entries(levels)) {
           }
         }, [stood[view].from, stood[view].floor, yaw, pitch]);
         await rest();
+        if (level === "daylight" && view.startsWith("window-")) {
+          const hour = view.endsWith("pm") ? "3:30 pm" : "8:30 am";
+          if (hour === "3:30 pm") await page.evaluate(() => window.__nswpTest.controls.run("fg-window-switch"));
+          await page.waitForFunction(([hour, finished]) => {
+            const row = window.__nswpTest.controls.view().sections.flatMap(s => s.items).find(i => i.id === "fg-window-hour");
+            const p = window.__forge.theForge().blockout.coatings.shade.rooms.place;
+            return (typeof row?.label === "function" ? row.label() : row?.label) === hour &&
+              (finished ? p.ready && p.mood === (hour === "3:30 pm" ? "afternoon" : "built") : !p.ready);
+          }, [hour, way === "now"], { timeout: 15000 });
+          await rest();
+        }
         // Two pictures from two places say nothing about their light.
         const eye = await page.evaluate(() => window.__forge.theForge().localEye.toArray()), first = stood[view].eye ??= eye;
         if (Math.hypot(eye[0] - stood[view].from[0], eye[2] - stood[view].from[1]) > .5 || Math.hypot(...eye.map((v, k) => v - first[k])) > .3) { bad++; (row.moved ??= []).push(view); }

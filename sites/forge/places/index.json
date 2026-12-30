@@ -91,9 +91,9 @@
  "lantern-tarn-built": {
   "rooms": 5,
   "lamps": 6,
-  "seconds": 20,
-  "sendMB": 1.34,
-  "chipMB": 21.46
+  "seconds": 22,
+  "sendMB": 1.44,
+  "chipMB": 21.2
  },
  "bellwater-built": {
   "rooms": 14,
@@ -101,5 +101,19 @@
   "seconds": 7,
   "sendMB": 0.9,
   "chipMB": 15.46
+ },
+ "daylight-built": {
+  "rooms": 1,
+  "lamps": 1,
+  "seconds": 2,
+  "sendMB": 0.1,
+  "chipMB": 2.42
+ },
+ "daylight-afternoon": {
+  "rooms": 1,
+  "lamps": 1,
+  "seconds": 3,
+  "sendMB": 0.1,
+  "chipMB": 2.42
  }
 }
