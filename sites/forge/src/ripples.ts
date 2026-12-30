@@ -3,7 +3,7 @@ import {DRY,type Landscape} from "./landscape.js";
 import type {Forge} from "./forge.js";
 import type {Water} from "./water.js";
 import type {Coast} from "./coast.js";
-import {RippleContacts,maxTicks} from "./ripple-contacts.js";
+import {RippleContacts,maxTicks,type Touch} from "./ripple-contacts.js";
 import {RippleWalls} from "./ripple-walls.js";
 import {rippleStep,rippleSteps,limit} from "./ripple-shader.js";
 
@@ -25,6 +25,8 @@ export class RippleClock {
   private end=0;
   wake(){this.end=this.tick+240;}
   get awake(){return this.tick<this.end;}
+  /** How much of its motion a wave keeps from one step to the next. Before the water goes to sleep the last of it dies down. */
+  get hold(){return this.end-this.tick>60?.988:.94;}
   advance(dt:number,step:(tick:number)=>void){
     this.time+=elapsed(dt);
     while(this.tick+1<=this.time+1e-7)step(++this.tick);
@@ -162,7 +164,7 @@ export class Ripples {
     history:{value:null as T.Texture|null}, bedMap:{value:null as T.Texture|null}, roof:{value:null as T.Texture|null},
     roofCenter:{value:new T.Vector2()},bedArea:{value:new T.Vector3()},grid:{value:new T.Vector4()},
     hits:{value:Array.from({length:limit},()=>new T.Vector4())},count:{value:0},
-    shift:{value:new T.Vector2()},shower:{value:new T.Vector2()},
+    shift:{value:new T.Vector2()},shower:{value:new T.Vector2()},hold:{value:0},
   };
   private failed=false;
   private draws=0;
@@ -185,6 +187,9 @@ export class Ripples {
   covers(x:number,z:number){
     return this.uniforms.rippleRain.value.y>0 && !!this.patch?.bed.at(x,z);
   }
+  private soil?:(x:number,z:number)=>number;
+  /** Metres of water over the ground at a place. */
+  private depth=(x:number,z:number)=>this.soil?this.level(x,z)-this.soil(Math.round(x*1000),Math.round(z*1000))/1000:1;
   private level=(x:number,z:number)=>this.water.surfaceLevel(x*1000,z*1000)/1000;
   // Queue only the latest pose per rendered frame, including when
   // several physics steps, carries or actor updates preceded this tick.
@@ -193,12 +198,16 @@ export class Ripples {
   }
   private queue=(x:number,z:number,radius:number,strength:number)=>{
     const u=this.inputs;
-    if(!this.patch?.bed.at(x,z)||strength<=0)return;
+    if(!this.patch?.bed.at(x,z)||!strength)return;
+    // No wave is higher than its water allows: a puddle only quivers.
+    const most=.35*Math.max(0,this.depth(x,z));
+    strength=T.MathUtils.clamp(strength,-most,most);
+    if(!strength)return;
     let i=u.count.value;
     if(i===limit){
       i=0;
-      for(let j=1;j<limit;j++)if(u.hits.value[j].w<u.hits.value[i].w)i=j;
-      if(u.hits.value[i].w>=strength)return;
+      for(let j=1;j<limit;j++)if(Math.abs(u.hits.value[j].w)<Math.abs(u.hits.value[i].w))i=j;
+      if(Math.abs(u.hits.value[i].w)>=Math.abs(strength))return;
     }else u.count.value++;
     u.hits.value[i].set(x,z,radius,strength);
   };
@@ -207,12 +216,12 @@ export class Ripples {
   shot(eye:T.Vector3,travel:T.Vector3){
     if(!this.enabled||this.level(eye.x,eye.z)>=eye.y)return;
     const hit=this.water.hit(eye,travel.clone().normalize(),Math.min(12,travel.length()+.01));
-    if(hit)this.stir(hit.x,hit.z,.125,.055);
+    if(hit)this.stir(hit.x,hit.z,.16,-.085);
   }
-  /** Local impulse in recipe metres, also usable by a trigger. */
+  /** Local impulse in recipe metres, also usable by a trigger. Below zero it presses the water down. */
   stir(x:number,z:number,radius=.16,strength=.04){
     if(!this.enabled || !Number.isFinite(x+z+radius+strength))return;
-    this.queue(x,z,T.MathUtils.clamp(radius,.08,.8),Math.min(.09,strength));
+    this.queue(x,z,T.MathUtils.clamp(radius,.08,.8),T.MathUtils.clamp(strength,-.09,.09));
   }
   private clear(){
     this.uniforms.rippleArea.value.set(0,0,0,0);
@@ -263,6 +272,7 @@ export class Ripples {
     this.world=f.gameSession;
     if(!bed.wet){if(this.enabled)this.stop();return;}
     this.enabled=true;
+    this.soil=b.soil;
     const stance=f.standing;
     this.local.clear();
     if(stance){
@@ -289,12 +299,19 @@ export class Ripples {
     const u=this.inputs;
     u.roof.value=rain.rainMap.value;
     u.roofCenter.value.set(film.x,film.y);
-    const splash=(id:unknown,x:number,z:number,y:number)=>{
-      if(this.local.has(id)&&bed.at(x,z))f.fx.hit(new T.Vector3(x,y,z),new T.Vector3(0,1,0),"Water");
+    // Drops, a sound and a short buzz in that controller, by how hard it was. In a puddle hardly any.
+    const touched=(id:unknown,x:number,z:number,y:number,how:Touch,force:number)=>{
+      if(!this.local.has(id)||!bed.at(x,z))return;
+      force*=Math.min(1,this.depth(x,z)/.15);
+      if(force<.04)return;
+      f.fx.splash(new T.Vector3(x,y,z),force,how);
+      const pad=typeof id==="object"?(id as XRInputSource).gamepad:undefined;
+      void (pad?.hapticActuators?.[0] as unknown as {pulse?(strength:number,ms:number):unknown}|undefined)
+        ?.pulse?.((how==="in"?.2:.08)+.6*force,Math.round(14+40*force));
     };
     try{
       this.clock.advance(dt,t=>{
-        this.contacts.tick(t,this.queue,splash);
+        this.contacts.tick(t,this.queue,touched);
         if(t%6===0)for(const fall of this.water.spray.impacts){
           const {x,y,z}=fall.end;
           if(Math.hypot(x-eye.x,z-eye.z)<patch.grid.span/2 && bed.at(x,z)&&Math.abs(this.level(x,z)-y)<.36)
@@ -323,6 +340,7 @@ export class Ripples {
     u.bedArea.value.copy(p.bed.area);
     u.history.value=p.read.texture;
     u.shower.value.set(rate,t%65536);
+    u.hold.value=this.clock.hold;
     const target=r.getRenderTarget(),face=r.getActiveCubeFace(),level=r.getActiveMipmapLevel();
     const xr=r.xr.enabled,auto=r.autoClear;
     try{

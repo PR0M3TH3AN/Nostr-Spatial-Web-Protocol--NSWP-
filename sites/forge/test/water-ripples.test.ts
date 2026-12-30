@@ -87,7 +87,7 @@ function pond(supported=true){
   water.coast.update(plan,()=>2300);
   const rainPatch={value:new T.Vector4()},rainMap={value:null};
   const eye=new T.Vector3(-14,5,13),standing={x:-14,z:13,y:3.39,head:1.61};
-  const f={blockout:{water,plan,atmosphere:{rain:{uniforms:{rainPatch,rainMap}}}},group,localEye:eye,standing} as unknown as Forge;
+  const f={blockout:{water,plan,atmosphere:{rain:{uniforms:{rainPatch,rainMap}}}},fx:{splash:vi.fn()},group,localEye:eye,standing} as unknown as Forge;
   const rendered:number[][]=[];
   const renderer={
     xr:{isPresenting:true,enabled:true},autoClear:true,extensions:{has:()=>supported},
@@ -111,7 +111,8 @@ it("wades in an actual rebuilt pond, shares one pass and restores the XR target"
   standing.x=eye.x=-13.91;
   frame(1/30);
   expect(rendered).toHaveLength(1);
-  expect(rendered[0][2]).toBe(1);
+  // Water heaped up ahead of the legs, and a hollow behind.
+  expect(rendered[0][2]).toBe(2);
   expect(w.uniforms.rippleMap.value?.format).toBe(T.RGFormat);
   expect(w.uniforms.rippleMap.value?.type).toBe(T.HalfFloatType);
   expect(renderer.xr.enabled&&renderer.autoClear).toBe(true);
@@ -318,6 +319,27 @@ it("a hand held still in the water lets it go to sleep",()=>{
     for(let i=1;i<=12;i++){w.body("hand",-14+i*.005,y,13,.11,.15,1);frame();}
     expect(w.status.active).toBe(true);
   }
+});
+
+it("no wave is higher than its water allows, and only a real touch splashes and buzzes",()=>{
+  const highest=(ground:number)=>{
+    const {f,scene,w,frame}=pond(),most=[0];void scene;
+    Object.assign(f.blockout,{soil:()=>ground});f.standing=null;
+    const step=(w as unknown as {scene:T.Scene}).scene.children[0] as T.Mesh,u=(step.material as T.ShaderMaterial).uniforms;
+    const draw=vi.spyOn(w as never,"draw" as never).mockImplementation((()=>{for(let i=0;i<u.count.value;i++)most.push(Math.abs(u.hits.value[i].w));u.count.value=0;}) as never);
+    frame();
+    const pulse=vi.fn(),hand={gamepad:{hapticActuators:[{pulse}]}};
+    const local=(w as unknown as {local:Set<unknown>}).local,clear=local.clear.bind(local);
+    local.clear=()=>{clear();local.add(hand);};
+    for(let i=0;i<=12;i++){w.body(hand,-14,3.99-.05*i,13,.11,.15,1);frame();}
+    draw.mockRestore();
+    return {most:Math.max(...most),pulse,splash:f.fx.splash as unknown as ReturnType<typeof vi.fn>};
+  };
+  const pool=highest(2350),puddle=highest(3930);
+  expect(pool.most).toBeCloseTo(.11,2);
+  expect(pool.pulse).toHaveBeenCalled();expect(pool.splash).toHaveBeenCalled();
+  expect(puddle.most).toBeGreaterThan(0);expect(puddle.most).toBeLessThan(.0075);
+  expect(pool.pulse.mock.calls[0][0]).toBeGreaterThan(puddle.pulse.mock.calls[0]?.[0]??0);
 });
 
 it("motion off keeps the pictures for a short pause and lets them go when the world changes",()=>{

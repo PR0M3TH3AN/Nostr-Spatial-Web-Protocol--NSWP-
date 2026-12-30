@@ -312,7 +312,7 @@ export class Dynamics {
     this.b.water?.ripples?.body(x,p.x,p.y-tall/2,p.z,Math.max(size.x,size.z),tall,body.mass());
     if (middle + 1 > p.y - tall) {
       const v = body.linvel(), spin = body.angvel(), mass = body.mass(), lift = -this.world.gravity.y * (s.buoyancy ?? 165) * 0.01;
-      if (!x.wet && x.old.y < -0.8 && middle > p.y - tall / 2) this.fx.hit(new T.Vector3(p.x, middle, p.z), up, "Water");
+      if (!x.wet && x.old.y < -0.4 && middle > p.y - tall / 2) this.fx.splash(new T.Vector3(p.x, middle, p.z), Math.min(1, (-x.old.y / 5) * (0.5 + Math.max(size.x, size.z))));
       for (let i = 0; i < 4; i++) {
         const a = size.x * (i & 1 ? 0.25 : -0.25), b = size.z * (i & 2 ? 0.25 : -0.25);
         const r = this.lever.set(a * e[0] + b * e[8], a * e[1] + b * e[9], a * e[2] + b * e[10]);
