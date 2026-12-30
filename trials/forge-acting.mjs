@@ -177,7 +177,10 @@ try {
       const hand = (t) => take.frames[Math.round(t * take.hz)].hands[0].at[2], went = hand(take.held.to - 0.1) - hand(take.held.from + 0.1);
       const moved = held.at(-1).map((x, i) => ({ up: x.at[1] - held[0][i].at[1], ahead: x.at[2] - held[0][i].at[2], want: (went * rows[0].palms[i][0].length) / (0.405 * take.eye) }));
       report.give.moved = moved;
-      check("give: each body carries a case, up and as far forward as the actor did", held.length > 5 && held.every((h) => h.every((x) => x.on)) && moved.every((m) => m.up > 0.04 && m.want > 0.03 && Math.abs(m.ahead - m.want) < 0.04), moved);
+      // Their arms never go quite straight: what one is short of a hand held out as far as it goes, and no more than 8 cm.
+      const short = inside.reduce((most, r) => most.map((m, i) => Math.max(m, r.palms[i][0].short)), moved.map(() => 0));
+      check("give: each body carries a case, up and as far forward as the actor did", held.length > 5 && held.every((h) => h.every((x) => x.on)) && moved.every((m) => m.up > 0.04 && m.want > 0.03 && m.ahead > 0 && m.ahead - m.want < 0.04), [moved, short]);
+      check("give: no arm is more than 8 cm short", short.every((n) => n < 0.08) && moved.every((m, i) => m.want - m.ahead < 0.04 + short[i]), [moved, short]);
     }
     for (const [k, t] of (name === "wave" ? [0.5, 1.2, 1.5, 1.8, 3.6] : [0.6, 1.15, 1.8, 2.6, 3.7]).entries()) {
       await page.waitForFunction((t) => { const at = window.__acting.at(); return at >= t && at < t + 0.25; }, t, { polling: 16 });
