@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+## 0.188.0
+
+- **The kit's plugin, cut for kit 0.188.0** (`plugins/bitportal-kit/`, version 0.188.0): changed since kit 0.187.0: controls-in-every-mode. Its archive is `npm run plugin:pack`'s, from this release's main; publishing it is the owner's word, once the sites are live.
 - **A world can hear how full its visitor's room at BitRelay is** (`packages/core/src/signing.ts`, `packages/sdk/src/signer.ts`, NSWP-10). A sign-in address may say it
   with each record it sent on (`relayPublished`, `room`): in percent, in steps of five, and nothing else about the account. The kit has it as `worldSigner().relayRoom`,
   null while nothing was said, so that a world can offer to make room before a save is refused. No sign-in address says it yet. Nothing to do for a world.
