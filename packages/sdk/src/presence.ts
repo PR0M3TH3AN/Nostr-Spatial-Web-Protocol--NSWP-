@@ -18,6 +18,7 @@ import { createStandIn } from "./stand-in.js";
 import { createDocent, DOCENT_STANDING_EYES, docentFile, docentFileNow, docentPlan, docentStance, isDocent } from "./docent.js";
 import { holdInHand, howHeld, mirroredGrip, palmOnGrip, type HowHeld } from "./held.js";
 import { heldModelOn, type HeldModel } from "./held-hands.js";
+import type { OwnHands } from "./own-hands.js";
 import { createRoomSay } from "./room-say.js";
 import { createHeldTag } from "./held-tag.js";
 import { onSceneFrame } from "./scene-frame.js";
@@ -67,6 +68,10 @@ const ARRIVING_SECONDS = 6;
 export const SWAP_REACH = 0.06;
 /** How near the front grip of what the other hand holds a free hand is on it, in metres: its trigger is the lamp's then. */
 export const FRONT_REACH = 0.16;
+
+/** A build's own switch for the visitor's own hands: where it is off or not said, nothing of them is in the page. */
+declare const __ownHands: boolean;
+const OWN_HANDS = typeof __ownHands !== "undefined" && __ownHands;
 
 export interface PresenceOptions {
   /**
@@ -158,6 +163,11 @@ export interface PresenceOptions {
    * nothing: the kit's own parts say themselves.
    */
   heldClearOf?: () => HeldCover[];
+  /**
+   * The visitor's own hands on what they hold, at a desk and on a phone (`createOwnHands`, own-hands.ts), made with the
+   * view they are drawn under. Left out, what is held has none there. In a headset it changes nothing.
+   */
+  ownHands?: (camera: THREE.Camera) => OwnHands;
   /**
    * For a trial only: a hold in place of the kit's, or null for the kit's. The kit chooses it from the form it knows:
    * `HELD_HOLD_TOUCH` on a touch screen held upright (this page's own size: a frame's, under a client), else `HELD_HOLD`.
@@ -1370,6 +1380,8 @@ export function createPresence(d: PresenceOptions): Presence {
     lamps.set("", wasLit.get(item) ?? {});
     await play?.held(described, model);
   };
+  /** Their own hands on it, where the page's build has them (own-hands.ts). */
+  const ownHands = OWN_HANDS ? (d.ownHands?.(d.camera) ?? null) : null;
   // ---- A world's own thing, held as a Bag item is (`holdOwn`; docs/backlog/worlds-own-held-things.md). In a headset
   // it is put in the holding hand's palm by its grip each frame, as `mineModel` is; at a desk and on a phone the world
   // draws it itself, on the side it is told.
@@ -3030,6 +3042,10 @@ export function createPresence(d: PresenceOptions): Presence {
       tendMusic(dt);
       if (d.renderer.xr.isPresenting) tendSwap();
       placeMine(dt);
+      if (OWN_HANDS && ownHands) {
+        const held = mine && mineModel && hand() < 0 ? d.items?.known(mine) : null;
+        ownHands.place(held ? { model: mineModel!, size: held.size, grips: held.grips ?? [], side: heldSide } : null);
+      }
       // A tracked hand's grip, read from the frame being drawn; and how closed each hand is, said to the room.
       if (d.renderer.xr.isPresenting) {
         ownGrips.tend();

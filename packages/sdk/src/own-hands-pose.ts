@@ -1,0 +1,125 @@
+/**
+ * The visitor's own hands on what they hold, as numbers: which hold an item has, how each joint is turned in it, and how
+ * a sleeve lies from the wrist to the elbow. Nothing is drawn here, and nothing here moves the item: a hand's place is
+ * worked out from where the item already is.
+ *
+ * All of it is worked out for a right hand. A left one is the same hand in a mirror across x: `mirrored` turns a place
+ * worked out there into its place here.
+ */
+import * as THREE from "three";
+import { BENDS, HOLDS } from "./own-hands-fits.js";
+
+type V3 = readonly [number, number, number];
+/** The hands there are to wear: a work glove, a thick one, and none. */
+export type HandLook = "work" | "bulky" | "bare";
+export const HAND_LOOKS: readonly HandLook[] = ["work", "bulky", "bare"];
+
+/** One hand on an item: its wrist in the item's space (m, and a turn as x, y, z, w), and its bends (`BENDS`, degrees). */
+export interface HandPose {
+  at: V3;
+  turn: readonly [number, number, number, number];
+  bends: readonly number[];
+}
+/** The main hand resting (`grip`) and with its finger on the trigger, and the other hand (`fore`, in the mirror). */
+export type LookHold = Record<"grip" | "trigger" | "fore", HandPose>;
+export interface ItemHold {
+  name: string;
+  size: V3;
+  grips: readonly [V3, V3];
+  looks: Record<HandLook, LookHold>;
+}
+export interface Worn {
+  slide: number;
+  wide: number;
+  cuff: number;
+  most: number;
+}
+
+const near = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < 0.0011);
+
+/**
+ * The hold fitted to an item, or null: hands are drawn only on what they were fitted to. An item is known by its size and
+ * its two grips, not by its file: a new color or a lamp more keeps its hands, and a new shape says so in one of these.
+ */
+export function holdFor(size: readonly number[], grips: readonly { at: readonly number[] }[]): ItemHold | null {
+  return HOLDS.find((h) => near(h.size, size) && grips.length === 2 && near(h.grips[0], grips[0]!.at) && near(h.grips[1], grips[1]!.at)) ?? null;
+}
+
+const FINGERS = ["index", "middle", "ring", "pinky"] as const;
+/** Each joint a hand is tied to, after the wrist, and the joint before it: named as WebXR names them. */
+export const CHAIN: readonly (readonly [joint: string, before: string])[] = [
+  ["thumb-metacarpal", "wrist"], ["thumb-phalanx-proximal", "thumb-metacarpal"], ["thumb-phalanx-distal", "thumb-phalanx-proximal"],
+  ...FINGERS.flatMap((f) => ["metacarpal", "phalanx-proximal", "phalanx-intermediate", "phalanx-distal"].map((b, i, all) => [`${f}-finger-${b}`, i ? `${f}-finger-${all[i - 1]}` : "wrist"] as const)),
+];
+
+const DEG = Math.PI / 180;
+const at = new Map<string, number>(BENDS.map((n, i) => [n, i]));
+
+/** The turn of one joint about its own axes: toward the palm, sideways, and round its bone. */
+function turnOf(joint: string, bends: readonly number[], out: THREE.Matrix4): boolean {
+  const b = (n: string): number => bends[at.get(n)!]! * DEG;
+  const e = new THREE.Euler();
+  const [finger, bone] = joint.startsWith("thumb") ? ["thumb", joint.slice(6)] : [joint.split("-")[0]!, joint.split("-finger-")[1]!];
+  if (finger === "thumb") {
+    if (bone === "metacarpal") e.set(-b("thumb.bend"), b("thumb.side"), b("thumb.roll"));
+    else e.set(-b(bone === "phalanx-proximal" ? "thumb.mid" : "thumb.end"), 0, 0);
+  } else if (bone === "metacarpal") return false;
+  else if (bone === "phalanx-proximal") e.set(-b(`${finger}.bend`), b(`${finger}.side`), 0);
+  else e.set(-b(`${finger}.${bone === "phalanx-intermediate" ? "mid" : "end"}`), 0, 0);
+  // The order the fit turns them in (assets/gloves/build/rig.py).
+  e.order = "YXZ";
+  out.makeRotationFromEuler(e);
+  return true;
+}
+
+/** Where every joint is, in the wrist's space, for these bends. `rest`: where each is in the glove's file. */
+export function jointsOf(bends: readonly number[], rest: ReadonlyMap<string, THREE.Matrix4>, out: Map<string, THREE.Matrix4> = new Map()): Map<string, THREE.Matrix4> {
+  const turn = new THREE.Matrix4();
+  const back = new THREE.Matrix4();
+  out.set("wrist", (out.get("wrist") ?? new THREE.Matrix4()).copy(rest.get("wrist")!));
+  for (const [joint, before] of CHAIN) {
+    const m = out.get(joint) ?? new THREE.Matrix4();
+    m.copy(out.get(before)!).multiply(back.copy(rest.get(before)!).invert()).multiply(rest.get(joint)!);
+    if (turnOf(joint, bends, turn)) m.multiply(turn);
+    out.set(joint, m);
+  }
+  return out;
+}
+
+/** The wrist's place in the item's space. */
+export const wristOf = (p: HandPose, out = new THREE.Matrix4()): THREE.Matrix4 => out.compose(new THREE.Vector3(...p.at), new THREE.Quaternion(...p.turn), new THREE.Vector3(1, 1, 1));
+
+/** A pose between two of one hand, from 0 to 1. */
+export function between(a: HandPose, b: HandPose, k: number): HandPose {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const q = new THREE.Quaternion(...a.turn).slerp(new THREE.Quaternion(...b.turn), k);
+  const mix = (x: number, y: number): number => x + (y - x) * k;
+  return { at: [mix(a.at[0], b.at[0]), mix(a.at[1], b.at[1]), mix(a.at[2], b.at[2])], turn: [q.x, q.y, q.z, q.w], bends: a.bends.map((v, i) => mix(v, b.bends[i]!)) };
+}
+
+/** A place in the mirror across x, here, or the other way: the same sum both ways. */
+export function mirrored(m: THREE.Matrix4): THREE.Matrix4 {
+  const e = m.elements;
+  for (const i of [1, 2, 4, 8, 12]) e[i] = -e[i]!;
+  return m;
+}
+
+/**
+ * The sleeve's two joints for a hand at `wrist` and an elbow at `elbow`, both in one space: the forearm runs to the elbow,
+ * turned the least way from the hand and no further than an arm bends, and the cuff takes its share of that turn.
+ */
+export function sleeveOf(wrist: THREE.Matrix4, elbow: THREE.Vector3, worn: Worn, cuff: THREE.Matrix4, arm: THREE.Matrix4): void {
+  const from = new THREE.Vector3().setFromMatrixPosition(wrist);
+  const z = new THREE.Vector3().setFromMatrixColumn(wrist, 2).normalize();
+  const to = elbow.clone().sub(from).normalize();
+  const axis = new THREE.Vector3().crossVectors(z, to);
+  const angle = Math.min(Math.atan2(axis.length(), z.dot(to)), worn.most * DEG);
+  if (axis.lengthSq() < 1e-12) axis.set(1, 0, 0);
+  axis.normalize();
+  const own = new THREE.Quaternion().setFromRotationMatrix(wrist);
+  for (const [m, share, wide] of [[cuff, worn.cuff, worn.wide], [arm, 1, 1]] as const) {
+    const q = new THREE.Quaternion().setFromAxisAngle(axis, angle * share).multiply(own);
+    m.compose(new THREE.Vector3(0, 0, worn.slide).applyQuaternion(q).add(from), q, new THREE.Vector3(wide, wide, 1));
+  }
+}

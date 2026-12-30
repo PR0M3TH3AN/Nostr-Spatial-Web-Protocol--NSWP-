@@ -1,0 +1,245 @@
+/**
+ * The visitor's own hands and sleeves on what they hold, at a desk and on a phone. A page turns them on (`ownHands`);
+ * in a headset their real hands are the kit's held ones (held-hands.ts), and nothing of this is drawn.
+ *
+ * The item is placed first, by whoever holds it. Each frame the hands are put where they lie on it, and they never move
+ * it: they aren't its children and it isn't theirs. They decide nothing. Nobody else sees them: they are drawn in a layer
+ * of their own that only the visitor's own view has, so a mirror's camera, a picture of the world and a ray all miss
+ * them, and they cast no shadow.
+ *
+ * A glove's file holds a right hand on the kit's own joints. The left one is that hand in a mirror, made once as it loads.
+ */
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { drawnOver } from "./held-over.js";
+import { ELBOWS, WORN } from "./own-hands-fits.js";
+import { between, holdFor, jointsOf, mirrored, sleeveOf, wristOf, type HandLook, type ItemHold } from "./own-hands-pose.js";
+import { holdUntilWarm, WARM } from "./warm.js";
+
+/** The layer only the visitor's own view draws. */
+export const OWN_HANDS_LAYER = 29;
+
+/** What the visitor holds, as it is this frame. */
+export interface HeldByMe {
+  /** The item, already in its place, right under the camera. */
+  model: THREE.Object3D;
+  size: readonly number[];
+  grips: readonly { at: readonly number[] }[];
+  side: "left" | "right";
+}
+export interface OwnHandsOptions {
+  /** Where the page serves the gloves' files (packages/sdk/assets/own-hands). */
+  at: string;
+  look?: HandLook;
+  /** In place of fetching them: a file's scene by its name. For tests. */
+  load?: (name: string) => Promise<THREE.Object3D>;
+}
+export interface OwnHands {
+  /** All that is drawn of them. */
+  readonly object: THREE.Group;
+  readonly look: HandLook;
+  /** Whether they are on something and drawn. */
+  readonly shown: boolean;
+  /** Other gloves: they are put on once they have come, and until then the old ones stay. */
+  wear(look: HandLook): Promise<void>;
+  /** The first finger: along the guard (0), on the trigger (1), or between. */
+  finger(k: number): void;
+  /** Once a frame, after the item is in its place; null where nothing is held, or in a headset. */
+  place(held: HeldByMe | null): void;
+  dispose(): void;
+}
+
+/** A tied mesh with its joints flat beside it, each put where it is said to be. */
+interface Tied {
+  root: THREE.Group;
+  joints: Map<string, THREE.Object3D>;
+}
+
+let loader: GLTFLoader | null = null;
+
+/** One tied mesh of a file, as it is or in the mirror. Its material is the file's own, shared by both sides. */
+function tied(file: THREE.Object3D, left: boolean): Tied {
+  let from: THREE.SkinnedMesh | null = null;
+  file.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) from ??= o as THREE.SkinnedMesh;
+  });
+  if (!from) throw new Error("Nothing in this file is tied to joints.");
+  const source = from as THREE.SkinnedMesh;
+  let shape = source.geometry;
+  let ties = source.skeleton.boneInverses.map((m) => m.clone());
+  if (left) {
+    shape = shape.clone();
+    for (const name of ["position", "normal"]) {
+      const a = shape.getAttribute(name);
+      for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i));
+    }
+    const index = shape.getIndex()!;
+    for (let i = 0; i < index.count; i += 3) {
+      const second = index.getX(i + 1);
+      index.setX(i + 1, index.getX(i + 2));
+      index.setX(i + 2, second);
+    }
+    ties = ties.map(mirrored);
+  }
+  const root = new THREE.Group();
+  root.matrixAutoUpdate = false;
+  const bones = source.skeleton.bones.map((b) => {
+    const bone = new THREE.Bone();
+    bone.name = b.name;
+    bone.matrixAutoUpdate = false;
+    root.add(bone);
+    return bone;
+  });
+  const mesh = new THREE.SkinnedMesh(shape, source.material);
+  mesh.name = `nswp-own-${source.name || "hand"}-${left ? "left" : "right"}`;
+  mesh.bind(new THREE.Skeleton(bones, ties), new THREE.Matrix4());
+  mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.raycast = () => {};
+  mesh.layers.set(OWN_HANDS_LAYER);
+  root.add(mesh);
+  return { root, joints: new Map(bones.map((b) => [b.name, b])) };
+}
+
+/** Where every joint is in the file, in its wrist's space. */
+function restOf(file: THREE.Object3D): Map<string, THREE.Matrix4> {
+  file.updateMatrixWorld(true);
+  const wrist = file.getObjectByName("wrist");
+  if (!wrist) return new Map();
+  const back = wrist.matrixWorld.clone().invert();
+  const rest = new Map<string, THREE.Matrix4>();
+  file.traverse((o) => {
+    if (!(o as THREE.Mesh).isMesh && o.name) rest.set(o.name, back.clone().multiply(o.matrixWorld));
+  });
+  return rest;
+}
+
+export function createOwnHands(camera: THREE.Camera, o: OwnHandsOptions): OwnHands {
+  const object = new THREE.Group();
+  object.name = "nswp-own-hands";
+  object.visible = false;
+  camera.add(object);
+  camera.layers.enable(OWN_HANDS_LAYER);
+  const load =
+    o.load ?? ((name: string): Promise<THREE.Object3D> => (loader ??= new GLTFLoader()).loadAsync(`${o.at.endsWith("/") ? o.at : `${o.at}/`}${name}.glb`).then((g) => g.scene));
+
+  let look = o.look ?? "work";
+  let asked: HandLook | null = null;
+  let gone = false;
+  let trigger = 0;
+  let hands: { look: HandLook; rest: Map<string, THREE.Matrix4>; right: Tied; left: Tied } | null = null;
+  let sleeves: { right: Tied; left: Tied } | null = null;
+  /** What the joints were last bent for: worked out again only when one of these changes. */
+  let bent = "";
+  let item: { of: string; hold: ItemHold | null } = { of: "", hold: null };
+
+  /** Its materials' and pictures' memory back, once nothing drawn has them. */
+  const drop = (t: Tied): void => {
+    drawnOver(t.root, false);
+    t.root.removeFromParent();
+    t.root.traverse((x) => {
+      const m = x as THREE.SkinnedMesh;
+      if (!m.isSkinnedMesh) return;
+      m.skeleton.dispose();
+      m.geometry.dispose();
+      const s = m.material as THREE.MeshStandardMaterial;
+      for (const p of [s.map, s.normalMap, s.roughnessMap, s.metalnessMap, s.aoMap]) p?.dispose();
+      s.dispose();
+    });
+  };
+  const pair = (file: THREE.Object3D): { right: Tied; left: Tied } => {
+    const two = { right: tied(file, false), left: tied(file, true) };
+    // One copy of the material for both sides (`drawnOver`), over the world as the item in them is, and among its parts.
+    const both = new THREE.Group().add(two.right.root, two.left.root);
+    drawnOver(both, true);
+    object.add(two.right.root, two.left.root);
+    return two;
+  };
+  const wear = async (next: HandLook): Promise<void> => {
+    if (next === asked || (!asked && hands?.look === next)) return;
+    asked = next;
+    try {
+      const [glove, sleeve] = await Promise.all([load(`glove-${next}`), sleeves ? null : load("sleeve")]);
+      // Asked for others since, or put away for good.
+      if (gone || asked !== next) return;
+      const rest = restOf(glove);
+      const old = hands;
+      hands = { look: next, rest, ...pair(glove) };
+      if (sleeve && !sleeves) sleeves = pair(sleeve);
+      if (old) [old.right, old.left].forEach(drop);
+      else holdUntilWarm(object, { withinMs: WARM.handsWithinMs });
+      look = next;
+      bent = "";
+      asked = null;
+    } catch {
+      // The files couldn't be had: what they hold is drawn as before, with no hands or with the ones they have.
+      if (asked === next) asked = null;
+    }
+  };
+
+  const put = (o3: THREE.Object3D, m: THREE.Matrix4): void => {
+    o3.matrix.copy(m);
+    o3.matrixWorldNeedsUpdate = true;
+  };
+  const joints = new Map<string, THREE.Matrix4>();
+  const [wrist, cuff, arm, inItem, own] = [0, 0, 0, 0, 0].map(() => new THREE.Matrix4()) as [THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4, THREE.Matrix4];
+  const elbow = new THREE.Vector3();
+
+  return {
+    object,
+    get look() {
+      return look;
+    },
+    get shown() {
+      return !!hands && object.visible;
+    },
+    wear,
+    finger(k) {
+      trigger = Math.min(1, Math.max(0, k));
+    },
+    place(held) {
+      const of = held ? `${held.size}|${held.grips.map((g) => g.at)}` : "";
+      if (held && of !== item.of) item = { of, hold: holdFor(held.size, held.grips) };
+      const hold = held ? item.hold : null;
+      // Their files are fetched the first time something they fit is held.
+      if (hold && !hands && !asked && !gone) void wear(look);
+      const on = !!hold && !!hands && !!sleeves && held!.model.visible && held!.model.parent === camera;
+      if (object.visible !== on) object.visible = on;
+      if (!on || !hands || !sleeves || !held || !hold) return;
+      held.model.updateMatrix();
+      put(object, held.model.matrix);
+      object.matrixAutoUpdate = false;
+      inItem.copy(held.model.matrix).invert();
+      const poses = hold.looks[hands.look];
+      const says = `${hands.look}|${hold.name}|${trigger}`;
+      const fresh = says !== bent;
+      bent = says;
+      for (const side of ["right", "left"] as const) {
+        const left = side === "left";
+        const pose = left ? poses.fore : between(poses.grip, poses.trigger, trigger);
+        wristOf(pose, wrist);
+        if (fresh) {
+          jointsOf(pose.bends, hands.rest, joints);
+          put(hands[side].root, left ? mirrored(own.copy(wrist)) : wrist);
+          for (const [name, bone] of hands[side].joints) {
+            own.copy(joints.get(name)!);
+            put(bone, left ? mirrored(own) : own);
+          }
+        }
+        const [x, y, z] = left ? ELBOWS.front : ELBOWS.main;
+        elbow.set(held.side === "left" ? -x : x, y, z).applyMatrix4(inItem);
+        if (left) elbow.x = -elbow.x;
+        sleeveOf(wrist, elbow, WORN[hands.look], cuff, arm);
+        for (const [name, m] of [["sleeve-cuff", cuff], ["sleeve-forearm", arm]] as const) put(sleeves[side].joints.get(name)!, left ? mirrored(m) : m);
+      }
+    },
+    dispose() {
+      gone = true;
+      object.removeFromParent();
+      camera.layers.disable(OWN_HANDS_LAYER);
+      for (const two of [hands, sleeves]) if (two) [two.right, two.left].forEach(drop);
+      hands = sleeves = null;
+    },
+  };
+}

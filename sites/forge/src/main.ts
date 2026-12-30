@@ -28,7 +28,7 @@ import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
 import { controlHeld } from "./control-held.js";
 import { pageAddress, rifleToTry as toTry } from "./address.js";
-import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
+import { createOwnHands, freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
@@ -81,6 +81,8 @@ const visiting=!!level || highlands || pump || chrVisit || !!stop;
 // The trial stand for reflections on water, only in a build that has them.
 const mirrorDemo=!visiting&&!route&&(mirrorPage==="1"||mirrorPage==="today");
 declare const __paintedModels: boolean;
+/** `--own-hands`: the visitor's own gloved hands on what they hold, at a desk and on a phone. */
+declare const __ownHands: boolean;
 // Only the opt-in trial can deep-link to the bundled example.
 const tidekeeper = typeof __paintedModels !== "undefined" && __paintedModels &&
   location.pathname === "/" && location.search === "?studio=tidekeeper" && !location.hash;
@@ -104,6 +106,7 @@ void startWorld({
   // Forge walls have no picture to spare for a light of the kit's: it makes this one itself (flashlight.ts).
   lampLight: false,
   lightsLamps: true,
+  ...(typeof __ownHands !== "undefined" && __ownHands ? { ownHands: (camera) => { const hands = createOwnHands(camera, { at: new URL("hands/own/", document.baseURI).href }); hands.object.userData.hands = hands; return hands; } } : {}),
   site: pump ? "forge-pump-dusk" : highlands ? "forge-highlands" : level ? "forge-" + level.slug : "forge",
   quiet: !level && !stop,
   roomPresence: !!level || pump,
