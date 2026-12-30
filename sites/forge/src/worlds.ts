@@ -1289,9 +1289,11 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     const is = held && active ? "sign-in " + world : stops.get(world)?.is === "full" ? "full " + world : usedUp === world ? "today " + world : ask === "now" ? "ask " + world : ask === "phone" ? "phone" : undefined;
     return is && !saidNow.has(is) ? is : undefined;
   };
+  /** A speed test has the page: nothing is asked in it, and nothing read beside it. */
+  const measured = () => f.temporarySpeedScene || isTestMap(f.performanceSample?.test);
   /** The room for worlds, once for each time it is asked and once while it is full: when nothing is in hand, and never in a game. */
   const roomToTell = (): string | undefined => {
-    if (!who || !signed() || busy || sending || makingRoom || f.playing || f.placing || f.pen.speaking || f.team?.active && !f.team.hosting) return;
+    if (!who || !signed() || measured() || busy || sending || makingRoom || f.playing || f.placing || f.pen.speaking || f.team?.active && !f.team.hosting) return;
     return roomIs && !saidNow.has(roomIs) ? roomIs : undefined;
   };
   let heardHere: Record<string, number> | undefined, lookedAt: Recipe | undefined, bare = true;
@@ -1797,7 +1799,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   async function weigh(cloud: Cloud, row: Entry) {
     const owner = who, at = localPrefix(owner) + "sizes", sizes = readSizes(near.getItem(at));
     if (cloud.size && row.event) noteSize(sizes, row.event, cloud.size);
-    const there = rows.filter((r) => r.event && lacksOf(r) !== "full"), mine = () => owner === who && !waiting && !busy && !f.playing;
+    const there = rows.filter((r) => r.event && lacksOf(r) !== "full"), mine = () => owner === who && !waiting && !busy && !f.playing && !measured();
     if (going.length && !isFull()) for (const r of toWeigh(there, sizes).slice(0, f.inXR ? 4 : 12)) {
       const bytes = mine() ? await cloud.sizeOf(r.event!).catch(() => undefined) : undefined;
       if (bytes) noteSize(sizes, r.event!, bytes);

@@ -125,6 +125,13 @@ test("70 % full: it is asked after a save, once, nothing goes at a no, and it co
   page.f.placing = {};
   expect(page.f.keeping.untold()).toBe(false);
   page.f.placing = undefined;
+  // A speed test has the page: nothing is asked in it.
+  Object.defineProperty(page.f, "temporarySpeedScene", { value: true, configurable: true, writable: true });
+  expect(page.f.keeping.untold()).toBe(false);
+  page.f.temporarySpeedScene = false;
+  page.f.performanceSample = { test: "bellwater640" };
+  expect(page.f.keeping.untold()).toBe(false);
+  page.f.performanceSample = undefined;
   expect(page.f.keeping.untold()).toBe(true);
   expect(page.f.keeping.tell()).toBe("Your room for worlds on BitRelay is about 70 % full. Older versions can make room for new ones.");
   expect(page.f.keeping.untold()).toBe(false);
@@ -161,6 +168,18 @@ test("85 % full: asked again after a no, and a yes ends the asking for good", as
   await save(page, 2, "Tower");
   expect(asks(page)).toBe(false);
 }, 90_000);
+
+test("a speed test that begins during a save has the page to itself: no older version is read beside it", async () => {
+  // The oldest one is only ever read to learn how large the versions of that world are.
+  const oldest = (await saved(9, 17)).at(-1)!.event!, page = await ready(), read = () => account.asked.some((f) => f.ids?.includes(oldest));
+  Object.defineProperty(page.f, "temporarySpeedScene", { value: true, configurable: true, writable: true });
+  await save(page, 1, "Island");
+  expect([small.raw.has(prefix + "sizes"), read()]).toEqual([true, false]);
+  page.f.temporarySpeedScene = false;
+  await save(page, 2, "Tower");
+  expect(await page.until(read)).toBe(true);
+  expect(await page.until(() => asks(page))).toBe(true);
+}, 60_000);
 
 test("little is there, or nothing older could go: nobody is asked, and nothing is read for it", async () => {
   await saved(9, 1);
