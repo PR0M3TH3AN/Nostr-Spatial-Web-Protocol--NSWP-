@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A world can hear how full its visitor's room at BitRelay is** (`packages/core/src/signing.ts`, `packages/sdk/src/signer.ts`, NSWP-10). A sign-in address may say it
+  with each record it sent on (`relayPublished`, `room`): in percent, in steps of five, and nothing else about the account. The kit has it as `worldSigner().relayRoom`,
+  null while nothing was said, so that a world can offer to make room before a save is refused. No sign-in address says it yet. Nothing to do for a world.
 - **A bare hand's fingertips are lit** (`packages/sdk/src/input.ts`). In a headset a bare hand is drawn as its joints, the five fingertips in the world's accent. They came out as dark as the rest, since the kit asked each joint for its name and three.js keeps the names on the hand. Nothing to do for a world.
 - **The menu's button shows its key while the page holds the mouse** (`packages/sdk/src/ui/menu-key.ts`). At a desk, moving the intense way, there is no
   pointer to press the button with, and once the first line was gone nothing named the key. M now stands on its corner, as 1 to 4 do on the bar (the key you
