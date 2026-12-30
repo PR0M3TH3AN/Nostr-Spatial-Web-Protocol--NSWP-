@@ -1,8 +1,14 @@
+import { needs53 } from "./bare-controls.js";
 import { garden, growth, type Garden,type Growth } from "./growth.js";
 import { isSlot,plants,trees,type Slot } from "./tree-slots.js";
 import { readSow,type Sow } from "./sown.js";
 
 export const plantFile=(kind:Slot,form:Growth)=>({v:1,type:"plant",layer:kind.startsWith("tree")?"tree":"plant",form:growth(form,kind)});
+/** Worlds of format 53 are read here, but this Forge makes none yet, not from a file either. */
+function readOnly(f:Growth){
+  if(needs53(f))throw Error("This design comes with a newer Forge.");
+  return f;
+}
 function parse(text:string,type:"plant"|"wood"){
   if(text.length>524288)throw Error("Choose a smaller plant file.");
   const input=JSON.parse(text);
@@ -12,7 +18,7 @@ function parse(text:string,type:"plant"|"wood"){
 export function openPlant(text:string,kind:Slot){
   const input=parse(text,"plant");
   if(input.layer!==(kind.startsWith("tree")?"tree":"plant"))throw Error("Switch between trees and ground cover first.");
-  return growth(input.form,kind);
+  return readOnly(growth(input.form,kind));
 }
 
 export function woodFile(source:Garden, mix:Sow){
@@ -34,6 +40,7 @@ export function openWood(text:string,current:Garden){
     if(!isSlot(k))continue;
     const form=from[k];
     if(!form)throw Error("Missing plant design.");
+    readOnly(form);
     const layer=k.startsWith("tree")?trees:plants;
     const json=JSON.stringify(form);
     const dest=layer.find(x=>!used.has(x)&&JSON.stringify(next[x])===json) ??

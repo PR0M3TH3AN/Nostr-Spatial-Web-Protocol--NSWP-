@@ -109,7 +109,7 @@ it("is saved as 59, comes back the same, and worlds without one keep their numbe
   expect(recipeText(normalize(JSON.parse(recipeText(r))))).toBe(recipeText(r));
   expect(formatNeeded(state({ ...piece(vault), type: "wall", shape: undefined }))).toBe(0);
   expect(READS).toContain(59);
-  for (const n of [53, 54, 55, 57, 58]) { expect(READS).not.toContain(n); expect(() => normalize({ ...r, format: n })).toThrow(/newer Forge/); }
+  for (const n of [54, 55, 57, 58]) { expect(READS).not.toContain(n); expect(() => normalize({ ...r, format: n })).toThrow(/newer Forge/); }
 });
 it("refuses a shape without its numbers, and numbers on what isn't a shape", () => {
   expect(() => state({ ...piece(vault), shape: undefined })).toThrow(/Unknown shape/);
