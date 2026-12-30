@@ -87,7 +87,7 @@ it("stops before the next stage if a hand edits, preserving that edit through Ta
     await f.change({...f.blockout.state,fill:231});
   });
   await plans.ask(spot);await plans.build();
-  expect(plans.line).toMatch(/level changed/);
+  expect(plans.line).toMatch(/world changed/);
   expect(f.steps).toBe(2);
   expect(f.recipe().studio?.fill).toBe(231);
   await plans.takeBack();

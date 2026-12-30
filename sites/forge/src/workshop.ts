@@ -194,7 +194,6 @@ const again = label("A new name you choose for this command. Sent again with the
 /** The whole list, as it can be sent to an agent's program. What arrives is checked by these same schemas. */
 export const commands: { name: string; description: string; inputSchema: Schema }[] = [
   ...chrLevelCommands,
-  ...landscapeCommands(again,trying),
   ...studioCommands(again),
   { name: "world", description: "Start here. What is open: its size, how much stands in it, how much it can hold, who built here and which jobs there are. All lengths are metres. +Y is up, +X right and +Z down on the map, 0, 0 its middle.", inputSchema: object({}) },
   ...(libraryEnabled ? [{name:"library", description:"Find Library cards by word. Adapt a returned step to your coordinates or room and send it with build. Searching makes no edits.",
@@ -211,6 +210,7 @@ export const commands: { name: string; description: string; inputSchema: Schema 
       set: object(Object.fromEntries(Object.entries(fields).filter(([k])=>["fittings","placed","above","below"].includes(k)?roomFittings.open:(k!=="cuts"&&k!=="changeCut")||faceCuts.open).map(([k, { on, ...f }]) => [k, { ...f, description: `[${on.length === kinds.length ? "all" : on.join(", ")}] ${f.description}${reach(k) ? ` From ${reach(k)}.` : ""}` }])), [], "The piece's fields. When changing, only those that change.") }, ["do"]) } }, ["job", "steps"]) },
   { name: "take_back", description: "Removes EVERYTHING a job built, for when the person wants all of it gone: what it placed goes, what it changed or removed comes back. To alter one thing use build with do: \"change\". A piece somebody else changed afterwards stays as it is and is named.", inputSchema: object({ id: again, job: label("The job."), try: trying }, ["job"]) },
   ...(particleEditor.open ? effectCommands : []),
+  ...landscapeCommands(again,trying),
 ];
 
 if(writeVan)commands.push({name:"van",description:"Place, move, turn or remove a survey van. One Undo per change. Up to three vans.",
