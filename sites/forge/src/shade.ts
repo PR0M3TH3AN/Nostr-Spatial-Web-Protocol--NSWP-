@@ -281,7 +281,7 @@ export class Shade {
     if (rooms) lighting = lighting
       .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
-    shader.fragmentShader = (receiver === "loose" ? "" : solid) + airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars(way) : "") +
+    shader.fragmentShader = (receiver === "loose" ? "#define FG_LOOSE\n" : solid) + airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars(way) : "") +
       "varying vec3 roomP,contactP;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
       (rooms ? roomRadiancePars(way,probes) : "") + shader.fragmentShader
         .replace(

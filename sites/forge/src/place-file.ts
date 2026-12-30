@@ -22,7 +22,7 @@ export type PlaceParts = { mood: string; key: string; from?: string; rooms: Plac
 export const placeVersion = 2, wallSide = 1024;
 
 /** Tells one place from another: whatever stands still, and every lamp as it is built. A changed place never gets another's light. */
-export function placeKey(job: Pick<PlaceJob, "boxes" | "structureCount" | "colors" | "shapes" | "lamps">) {
+export function placeKey(job: Pick<PlaceJob, "boxes" | "structureCount" | "colors" | "shapes" | "shell" | "lamps">) {
   let a = 5381, b = 52711;
   const add = (v: number) => { a = Math.imul(a, 33) ^ v; b = Math.imul(b, 37) ^ v; }, mm = (v: number) => add(Math.round(v * 500));
   // The order in which things were set up says nothing. Sums of each row's own number don't depend on it.
@@ -38,6 +38,7 @@ export function placeKey(job: Pick<PlaceJob, "boxes" | "structureCount" | "color
   };
   rows(job.boxes, roomStride, job.colors.subarray(0, job.structureCount));
   rows(job.shapes.triangles, 9);
+  if (job.shell) rows(job.shell.boxes, roomStride, job.shell.colors);
   for (const l of job.lamps) { l.at.forEach(mm); mm(l.range); l.rgb.forEach(mm); l.half?.forEach(mm); }
   return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
 }

@@ -10,8 +10,8 @@ const skin = .4, step = .5, porch = 1;
 type Span = { lo: number[]; hi: number[] };
 
 /** For each room the lamps that get into it, straight or by one turn at a door. The bake may count a little more light than that: what comes around two corners. */
-export function reaching(job: Pick<PlaceJob, "boxes" | "rooms" | "lamps">): number[][] {
-  const blocked = boxTracer(roomBoxes(job.boxes)), clear = (a: readonly number[], b: readonly number[]) => { const d = b.map((v, k) => v - a[k]!), far = Math.hypot(...d); return far < .02 || !blocked(a[0]!, a[1]!, a[2]!, d[0]! / far, d[1]! / far, d[2]! / far, far - .01); };
+export function reaching(job: Pick<PlaceJob, "boxes" | "rooms" | "lamps" | "shell">): number[][] {
+  const blocked = boxTracer(roomBoxes(job.boxes).concat(job.shell ? roomBoxes(job.shell.boxes) : [])), clear = (a: readonly number[], b: readonly number[]) => { const d = b.map((v, k) => v - a[k]!), far = Math.hypot(...d); return far < .02 || !blocked(a[0]!, a[1]!, a[2]!, d[0]! / far, d[1]! / far, d[2]! / far, far - .01); };
   return job.rooms.map(({ min, max }) => {
     const inside: number[][] = [], n = min.map((v, k) => Math.max(1, Math.ceil((max[k]! - v) / step))), size = min.map((v, k) => (max[k]! - v) / n[k]!), out = Math.ceil(porch / step);
     const doorstep: number[][] = [];
@@ -31,12 +31,12 @@ export function reaching(job: Pick<PlaceJob, "boxes" | "rooms" | "lamps">): numb
 
 /** One for each room, in their order. */
 export function roomKeys(job: PlaceJob): string[] {
-  const { boxes, colors, structureCount, shapes, lamps, rooms } = job, n = boxes.length / roomStride, reach = reaching(job);
-  const spans = Array.from({ length: n }, (_, i): Span => {
+  const { boxes, colors, structureCount, shapes, shell, lamps, rooms } = job, reach = reaching(job);
+  const spansOf = (boxes: Float32Array) => Array.from({ length: boxes.length / roomStride }, (_, i): Span => {
     const b = boxes.subarray(i * roomStride, (i + 1) * roomStride), c = Math.abs(b[6]!), s = Math.abs(b[7]!), r = [c * b[3]! + s * b[5]!, b[4]!, s * b[3]! + c * b[5]!];
     return { lo: r.map((v, k) => b[k]! - v), hi: r.map((v, k) => b[k]! + v) };
   });
-  const pieces = trianglesOf(shapes);
+  const spans = spansOf(boxes), outer = shell && spansOf(shell.boxes), pieces = trianglesOf(shapes);
   return rooms.map((room, index) => {
     const own = reach[index]!.map(i => lamps[i]!), hulls: Span[] = [{ lo: room.min.map(v => v - skin), hi: room.max.map(v => v + skin) }];
     // Whatever stands between a lamp and the room.
@@ -53,6 +53,7 @@ export function roomKeys(job: PlaceJob): string[] {
       rows++; sum = sum + h | 0; mix = mix + Math.imul(h, h ^ 0x9e3779b9) | 0;
     };
     spans.forEach((s, i) => { if (counts(s)) row(boxes, i * roomStride, roomStride, i < structureCount ? colors[i]! : 1); });
+    outer?.forEach((s, i) => { if (counts(s)) row(shell!.boxes, i * roomStride, roomStride, shell!.colors[i]!); });
     for (const { span, from, to } of pieces) if (counts(span)) for (let t = from; t < to; t++) row(shapes.triangles, 9 * t, 9, 2);
     add(rows); add(sum); add(mix);
     room.min.forEach(mm); room.max.forEach(mm); mm(room.pitch); mm(room.step ?? 0); add(room.around ? 1 : 0);

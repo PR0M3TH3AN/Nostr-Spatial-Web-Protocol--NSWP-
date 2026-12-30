@@ -1213,7 +1213,7 @@ export class Blockout {
   terrainRevision = 0;
   private structureKey="";
   private wheelKey="";
-  private palette(s:Studio){
+  palette(s:Studio){
     const paint=s.paint??original;
     return {...paint,gray:paint.finishes?.gray?.color??paint.gray,orange:paint.finishes?.orange?.color??paint.orange};
   }

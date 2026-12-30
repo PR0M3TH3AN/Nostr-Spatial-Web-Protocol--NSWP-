@@ -109,7 +109,10 @@ const bool fgRoomDay=false;
 ${without("noMirrors","const bool fgRoomCapture=false;","uniform bool fgRoomCapture;")}uniform float fgRoomFade;
 flat varying int fgPlaceK,fgPlaceRoom;
 flat varying vec4 fgPlaceA,fgPlaceB;
+// A model is lit from its own part or from the air. The walls' picture would be one of the sixteen a headset has, for nothing.
+#ifndef FG_LOOSE
 uniform mediump sampler2DArray fgPlaceWalls;
+#endif
 uniform mediump sampler3D fgPlacePieces,fgPlaceSky;
 uniform vec3 fgPlaceWide,fgPlacePiece,fgPlaceDeep;
 // The rooms' numbers, in the first line of the book. As uniforms they took 128 of the 224 vectors a headset has for a whole fragment
@@ -143,6 +146,7 @@ void fgPlaceRead(vec3 p,vec3 n){
   fgPlaceHit=true;
   vec4 seen;
   int lies=fgPlaceK&7;
+#ifndef FG_LOOSE
   if(lies<6){
     vec2 t=lies%3==0?p.yz:lies%3==1?p.zx:p.xy;
     t=(lies>2?t.yx:t)*fgPlaceA.w-fgPlaceB.xy;
@@ -151,7 +155,9 @@ void fgPlaceRead(vec3 p,vec3 n){
       fgPlaceLight=fgPlaceOpen(seen.rgb);fgPlacePart=seen.a;
       return;
     }
-  }else if(lies==6){
+  }
+#endif
+  if(lies==6){
     // One sample out from the face, where the picture was taken for just this face.
     vec3 a=abs(n),q=p*${(1 / bodyPitch).toFixed(1)}+n/max(a.x,max(a.y,a.z))+fgPlaceA.xyz;
     seen=textureLod(fgPlacePieces,q/fgPlacePiece,0.);

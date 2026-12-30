@@ -11,7 +11,8 @@ import { H as high, W as wide, type Box } from "./probe-grid.js";
 import { roomPitch, roomStride, roomSun, type RoomJob, type RoomLamp, type RoomXYZ } from "./room-depth.js";
 import { roomBounce, roomBoxes } from "./room-bounce.js";
 import { fieldAt } from "./room-lit-bake.js";
-import { between, boxTracer, bulbRadius, dilate, lampHousing, planes, shapeTracer, type ShareShapes } from "./room-share-bake.js";
+import type { PlaceShell } from "./place-shell.js";
+import { between, boxTracer, bulbRadius, dilate, insideTracer, lampHousing, planes, shapeTracer, type ShareShapes } from "./room-share-bake.js";
 
 /** Light is kept as a power, under 3 percent to a step: `placeLow` * (2 ** (`placeSpan` * sample) - 1), up to 24. */
 export const placeSpan = 10, placeLow = 24 / (2 ** placeSpan - 1);
@@ -23,7 +24,7 @@ const samples = 32;
 /** `power`: for each mood, how much of its built brightness the lamp has. `half`: half a long bulb, along it. `cone`: where a spotlight looks and the cosines of its inner and outer edge. */
 export type PlaceLamp = { at: RoomXYZ; range: number; rgb: RoomXYZ; power: number[]; half?: RoomXYZ; cone?: { way: RoomXYZ; inner: number; outer: number }; /** The sun: `at` is the way to it. */ sun?: boolean };
 export type PlaceRoom = { min: RoomXYZ; max: RoomXYZ; pitch: number; /** The lamp whose part is kept apart, or -1. */ main: number; /** Metres a sample of its air, where that isn't `airPitch`. */ step?: number; /** The open air around the building: the lamps alone, and only what no room before it holds. */ around?: true };
-export type PlaceJob = { /** `placeSource` of its drawing. */ from?: string; rooms: PlaceRoom[]; lamps: PlaceLamp[]; moods: string[]; boxes: Float32Array; structureCount: number; colors: Uint32Array; shapes: ShareShapes; sky?: NonNullable<RoomJob["bounce"]>["sky"] };
+export type PlaceJob = { /** `placeSource` of its drawing. */ from?: string; rooms: PlaceRoom[]; lamps: PlaceLamp[]; moods: string[]; boxes: Float32Array; structureCount: number; colors: Uint32Array; shapes: ShareShapes; /** Walls that are no upright boxes. */ shell?: PlaceShell; sky?: NonNullable<RoomJob["bounce"]>["sky"] };
 /** One plane of a room. `dir`: +x -x +y -y +z -z. `u0`, `v0`: its first sample, in samples from the place's origin. */
 export type PlaceSheet = { dir: number; offsets: number[]; w: number; h: number; u0: number; v0: number; light: Uint8Array[] };
 export type PlaceBody = { origin: RoomXYZ; min: RoomXYZ; size: RoomXYZ; light: Uint8Array[] };
@@ -76,7 +77,8 @@ function spread(d: Uint8Array, w: number, h: number) {
 
 export function bakeRoom(job: PlaceJob, index: number): RoomLight {
   const began = performance.now(), room = job.rooms[index]!, { min, max, pitch } = room, moods = job.moods.length;
-  const building = roomBoxes(job.boxes), coloured = roomBoxes(job.boxes, job.colors);
+  const building = roomBoxes(job.boxes), shell = job.shell ? roomBoxes(job.shell.boxes, job.shell.colors) : [], coloured = roomBoxes(job.boxes, job.colors).concat(shell);
+  const tris = job.shell ? new Float32Array([...job.shapes.triangles, ...job.shell.triangles]) : job.shapes.triangles;
   let rays = 0, seed = 11;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   // Around a building it is the lamps' light and no more: the sun, the sky and what comes back are the world's own there.
@@ -84,7 +86,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
   const lamps = job.lamps.flatMap((l, lamp) => {
     if (around && l.sun) return [];
     if (l.sun) {
-      const boxed = boxTracer(building), shaped = shapeTracer(job.shapes.triangles), [ax, ay, az] = l.at;
+      const boxed = boxTracer(building), shaped = shapeTracer(tris), [ax, ay, az] = l.at;
       // As wide in the sky as it is, or a little more: a frame's shadow is soft by a centimetre for each metre behind it.
       const ray = (x: number, y: number, z: number, m: number) => {
         const h = 1 - 2 * (m + rnd()) / samples, q = Math.sqrt(1 - h * h), a = 2.39996 * m + 6.2832 * rnd(), u = ax + .006 * q * Math.cos(a), v = ay + .006 * h, w = az + .006 * q * Math.sin(a), t = Math.hypot(u, v, w);
@@ -95,7 +97,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
     }
     const away = Math.hypot(...[0, 1, 2].map(k => Math.max(min[k]! - l.at[k]!, 0, l.at[k]! - max[k]!)));
     if (away >= l.range || l.power.every(p => !p)) return [];
-    const as: RoomLamp = [...l.at, l.range], here = between(as, min, max), boxed = boxTracer(here.boxes(building)), shaped = shapeTracer(here.shapes(job.shapes.triangles)), half = l.half ?? [0, 0, 0];
+    const as: RoomLamp = [...l.at, l.range], here = between(as, min, max), boxed = boxTracer(here.boxes(building)), shaped = shapeTracer(here.shapes(tris)), half = l.half ?? [0, 0, 0];
     /** One ray to a part of the bulb. Even over the ball, and along a long bulb from end to end, a little shaken. */
     const ray = (x: number, y: number, z: number, m: number) => {
       const h = 1 - 2 * (m + rnd()) / samples, q = Math.sqrt(1 - h * h), a = 2.39996 * m + 6.2832 * rnd();
@@ -254,7 +256,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
     const tris = job.shapes.triangles.subarray(9 * job.shapes.starts[i]!, 9 * (job.shapes.starts[i + 1] ?? job.shapes.triangles.length / 9)), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     tris.forEach((x, k) => { lo[k % 3] = Math.min(lo[k % 3]!, x); hi[k % 3] = Math.max(hi[k % 3]!, x); });
     if (!tris.length || lo.some((v, k) => (v + hi[k]!) / 2 < min[k]! || (v + hi[k]!) / 2 >= max[k]!)) return;
-    const within = shapeTracer(tris);
+    const within = shapeTracer(tris), solid = insideTracer(tris);
     const from = lo.map(v => v - 3 * bodyPitch) as RoomXYZ, [w, h, d] = hi.map((v, k) => Math.ceil((v - from[k]!) / bodyPitch) + 3) as RoomXYZ, cells = w * h * d;
     const sure = new Float32Array(cells), cell = [0, 0, 0];
     // For each sample six places on the faces that read it, drawn by how much each asks of it, so that it holds their mean.
@@ -268,7 +270,8 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
         const on = [0, 1, 2].map(k => tris[t + k]! + e[k]! * a / steps + f[k]! * b / steps + cross[k]! / size * .003);
         for (let k = 0; k < 3; k++) cell[k] = (on[k]! - from[k]!) / bodyPitch + cross[k]! / big;
         // A mattress under its blanket is seen by nobody. It gets only what no other face asks for.
-        const hidden = within(on[0]!, on[1]!, on[2]!, cross[0]! / size, cross[1]! / size, cross[2]! / size, .03) ? .02 : 1;
+        // Neither do the sides of two boards that touch: each lies in the other.
+        const hidden = solid(on[0]!, on[1]!, on[2]!) ? .002 : within(on[0]!, on[1]!, on[2]!, cross[0]! / size, cross[1]! / size, cross[2]! / size, .03) ? .02 : 1;
         // The eight cells that a read here blends, each with how much it counts.
         for (let c = Math.max(0, Math.round(cell[2]!) - 1); c <= Math.min(d - 1, Math.round(cell[2]!)); c++) for (let q = Math.max(0, Math.round(cell[1]!) - 1); q <= Math.min(h - 1, Math.round(cell[1]!)); q++)
           for (let r = Math.max(0, Math.round(cell[0]!) - 1); r <= Math.min(w - 1, Math.round(cell[0]!)); r++) {
@@ -310,7 +313,7 @@ export function bakeRoom(job: PlaceJob, index: number): RoomLight {
   const size = min.map((v, k) => Math.max(2, Math.round((max[k]! - v) / (room.step ?? airPitch)))) as RoomXYZ, [w, h, d] = size, cells = w * h * d;
   const solid = new Uint8Array(cells), light = job.moods.map(() => new Uint8Array(24 * cells)), step = min.map((v, k) => (max[k]! - v) / size[k]!);
   const inside = (b: Box, x: number, y: number, z: number) => { x -= b.x; z -= b.z; return Math.abs(y - b.y) <= b.h && Math.abs(b.c * x - b.s * z) <= b.w && Math.abs(b.s * x + b.c * z) <= b.d; };
-  const close = building.filter(b => [0, 1, 2].every(k => { const r = k === 1 ? b.h : Math.abs(k ? b.s : b.c) * b.w + Math.abs(k ? b.c : b.s) * b.d, at = [b.x, b.y, b.z][k]!; return at + r >= min[k]! && at - r <= max[k]!; }));
+  const close = building.concat(shell).filter(b => [0, 1, 2].every(k => { const r = k === 1 ? b.h : Math.abs(k ? b.s : b.c) * b.w + Math.abs(k ? b.c : b.s) * b.d, at = [b.x, b.y, b.z][k]!; return at + r >= min[k]! && at - r <= max[k]!; }));
   for (let c = 0, k = 0; c < d; c++) for (let q = 0; q < h; q++) for (let r = 0; r < w; r++, k++) {
     p[0] = min[0] + (r + .5) * step[0]!; p[1] = min[1] + (q + .5) * step[1]!; p[2] = min[2] + (c + .5) * step[2]!;
     if (close.some(b => inside(b, p[0]!, p[1]!, p[2]!))) { solid[k] = 1; continue; }

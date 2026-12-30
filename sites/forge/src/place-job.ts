@@ -4,6 +4,7 @@ import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
 import type { Studio } from "./voxel/studio.js";
 import { mainLamp, placeRooms, type PlaceJob, type PlaceLamp, type PlaceRoom } from "./place-bake.js";
+import { placeShell } from "./place-shell.js";
 import { roomStride, type RoomXYZ } from "./room-depth.js";
 import { roomBoxes } from "./room-bounce.js";
 import { boxTracer, tubeOf } from "./room-share-bake.js";
@@ -69,6 +70,7 @@ export function placeJob(b: Blockout, fx: Pick<Workshop, "models" | "root" | "fi
   const doors = shutLeaves(b, fx);
   const boxes = new Float32Array(still.length + doors.length), paint = new Uint32Array(boxes.length / roomStride).fill(0x808080);
   boxes.set(still); boxes.set(doors, still.length); paint.set(colors);
+  const palette = b.palette(b.state), shell = placeShell(b, i => { const { tint, finish } = b.state.blocks[i]!; return tint ?? palette[finish]; });
   const colour = new T.Color(), rgb = (c: T.Color, power: number) => c.toArray().map(v => v * power) as RoomXYZ;
   const lamps: PlaceLamp[] = b.roomFixtures.map((l, i) => {
     const at = b.roomPoints[i]!.position.toArray() as RoomXYZ, range = l.range / 1000;
@@ -87,9 +89,9 @@ export function placeJob(b: Blockout, fx: Pick<Workshop, "models" | "root" | "fi
   const list: PlaceRoom[] = (whole ? floors.map(({ first, ...f }) => ({ f, first })).sort((a, b) => +b.first - +a.first).map(({ f }) => f) : [...ground, ...floors.map(({ first: _, ...f }) => f).filter(f => !ground.some(g => f.min.every((v, k) => Math.abs(v - g.min[k]!) < .01)))])
     .map((r, i) => ({ ...r, pitch: i < fine ? .02 : .04, main: mainLamp(r, lamps) }));
   if (whole) {
-    const blocked = boxTracer(roomBoxes(boxes)), rooms = list.slice();
+    const blocked = boxTracer(roomBoxes(boxes).concat(shell ? roomBoxes(shell.boxes) : [])), rooms = list.slice();
     list.push(...buildings(rooms).flatMap(own => openAir(rooms, own, lamps, blocked) ?? []));
   }
   if (list.length > placeRooms) throw Error("Too many rooms for one file: " + list.length);
-  return { rooms: list, lamps, moods: moods.map(m => m.name), boxes, structureCount, colors: paint, shapes, sky: rooms.skyNow(b) };
+  return { rooms: list, lamps, moods: moods.map(m => m.name), boxes, structureCount, colors: paint, shapes, ...(shell ? { shell } : {}), sky: rooms.skyNow(b) };
 }

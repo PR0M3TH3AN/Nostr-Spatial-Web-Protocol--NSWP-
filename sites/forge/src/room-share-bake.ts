@@ -154,6 +154,30 @@ export function shapeTracer(tris: Float32Array): Blocked {
   });
 }
 
+/** Whether a point lies inside something solid: along any way out of it one leaves more surfaces from behind than one enters from the front. */
+export function insideTracer(tris: Float32Array): (x: number, y: number, z: number) => boolean {
+  const n = tris.length / 9;
+  if (!n) return () => false;
+  const lows = new Float64Array(3 * n), highs = new Float64Array(3 * n);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = [tris[9 * i + k]!, tris[9 * i + 3 + k]!, tris[9 * i + 6 + k]!]; lows[3 * i + k] = Math.min(...v); highs[3 * i + k] = Math.max(...v); }
+  const { tree, order } = boundsTree(n, lows, highs);
+  let out = 0, again = false;
+  const count = blocked(tree, (i, x, y, z, u, v, w) => {
+    // `blocked` asks the one that stopped the last ray first, and here none stops: that one comes again in its turn.
+    if (!again) { again = true; return false; }
+    const t = 9 * order[i]!, ax = tris[t]!, ay = tris[t + 1]!, az = tris[t + 2]!, ex = tris[t + 3]! - ax, ey = tris[t + 4]! - ay, ez = tris[t + 5]! - az, fx = tris[t + 6]! - ax, fy = tris[t + 7]! - ay, fz = tris[t + 8]! - az;
+    const hx = v * fz - w * fy, hy = w * fx - u * fz, hz = u * fy - v * fx, det = ex * hx + ey * hy + ez * hz;
+    if (Math.abs(det) < 1e-14) return false;
+    const sx = x - ax, sy = y - ay, sz = z - az, a = (sx * hx + sy * hy + sz * hz) / det;
+    if (a < 0 || a > 1) return false;
+    const qx = sy * ez - sz * ey, qy = sz * ex - sx * ez, qz = sx * ey - sy * ex, b = (u * qx + v * qy + w * qz) / det;
+    if (b >= 0 && a + b <= 1 && fx * qx / det + fy * qy / det + fz * qz / det > 0) out += det < 0 ? 1 : -1;
+    return false;
+  });
+  // A way that lies along no edge anybody would build.
+  return (x, y, z) => { out = 0; again = false; count(x, y, z, .2713, .8127, .5157, 50); return out > 0; };
+}
+
 /** Only what can stand between a lamp and a room, with half a long bulb and the bulb's own size to spare. A smaller tree is a quicker one. */
 export function between(lamp: RoomLamp, min: readonly number[], max: readonly number[]) {
   const lo = min.map((v, k) => Math.min(v, lamp[k]! - tubeMost / 2 - .1) - .05), hi = max.map((v, k) => Math.max(v, lamp[k]! + tubeMost / 2 + .1) + .05);

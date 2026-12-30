@@ -14,15 +14,15 @@
  "cabin-built": {
   "rooms": 5,
   "lamps": 8,
-  "seconds": 22,
-  "sendMB": 1.62,
+  "seconds": 21,
+  "sendMB": 1.61,
   "chipMB": 22.13
  },
  "lantern-built": {
   "rooms": 5,
   "lamps": 14,
-  "seconds": 87,
-  "sendMB": 3.04,
+  "seconds": 119,
+  "sendMB": 3.03,
   "chipMB": 44.32
  },
  "highlands-built": {

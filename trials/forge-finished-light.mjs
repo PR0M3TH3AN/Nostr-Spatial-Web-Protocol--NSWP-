@@ -58,8 +58,8 @@ for (const [level, views] of Object.entries(levels)) {
       row.views = {};
       for (const [view, { from, floor, yaw, pitch }] of Object.entries(views)) {
         await page.evaluate(async ([from, floor, yaw, pitch]) => {
-          const f = window.__forge.theForge(), kit = window.__nswpTest, rig = f.kit.drawnWith.camera.parent;
-          f.groundOffset = 0; rig.position.y = floor; kit.teleport(...from); kit.face(yaw, pitch);
+          const f = window.__forge.theForge(), kit = window.__nswpTest;
+          f.groundOffset = floor; kit.teleport(...from); kit.face(yaw, pitch);
           await new Promise((r) => setTimeout(r, 500));
         }, [from, floor, yaw, pitch]);
         await rest();
@@ -68,12 +68,12 @@ for (const [level, views] of Object.entries(levels)) {
         row.views[view] = { tones: tones.join("/"), eye: await page.evaluate(() => window.__forge.theForge().localEye.toArray().map((v) => +v.toFixed(2)).join()) };
       }
       // One room's picture is taken away: that room has the live lamps again, and the others stay as they are.
-      if (way === "now" && level === "cabin") for (const view of ["study", "lounge", "doorway"]) {
+      if (way === "now" && level === "cabin" && await page.evaluate(() => "leave" in window.__forge.theForge().blockout.coatings.shade.rooms.place)) for (const view of ["study", "lounge", "doorway"]) {
         const { from, floor, yaw, pitch } = views[view];
         await page.evaluate(async ([from, floor, yaw, pitch]) => {
           const f = window.__forge.theForge(), { place } = f.blockout.coatings.shade.rooms, kit = window.__nswpTest;
           if (!place.left) place.leave(place.shown.book.rooms.findIndex((r) => r.min[0] >= .9 && r.min[1] < 1 && !r.around));
-          f.groundOffset = 0; f.kit.drawnWith.camera.parent.position.y = floor; kit.teleport(...from); kit.face(yaw, pitch);
+          f.groundOffset = floor; kit.teleport(...from); kit.face(yaw, pitch);
           await new Promise((r) => setTimeout(r, 900));
         }, [from, floor, yaw, pitch]);
         const { png, tones } = await page.evaluate(shot);
