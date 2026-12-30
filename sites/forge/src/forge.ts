@@ -2473,6 +2473,9 @@ export class Forge {
     // A commit still draining is no reason to refuse: the new stroke builds
     // on the ground that commit is working toward and joins it on release.
     if (!this.built || this.switching) return (this.refuse("Finishing the ground. Try again in a moment."), false);
+    // Starting a new line before the drain finishes must not inherit a
+    // preview on another tile from a queued line that was just undone.
+    if (this.commitQueued && this.requested < this.drainHistory.length && this.previews.size) this.clearPreviews();
     const base = this.editBase();
     if (base.edits.length >= LIMITS.strokes) return (this.refuse("Undo some strokes to make room."), false);
     const id = Math.max(this.stream?.nextId??0,nextStrokeId(base), (this.due?.others.at(-1)?.id ?? 0) + 1, (this.displayed.history.at(-1)?.id ?? 0) + 1, this.pending ? this.lastStrokeId + 1 : 0);
@@ -4342,7 +4345,18 @@ export class Forge {
     }
     // Let go before they were ever there: Redo has them.
     const { history } = this.displayed;
-    if (this.drainHistory !== history && this.line().every((s, i) => s === this.drainHistory[i])) this.displayed = { ...this.displayed, history: this.drainHistory };
+    if (this.drainHistory !== history && this.line().every((s, i) => s === this.drainHistory[i])) {
+      this.displayed = { ...this.displayed, history: this.drainHistory };
+      // A queued stroke undone back to this prefix needs no replacement.
+      // Retire its preview here unless another line is already in the hand.
+      if (this.commitQueued && this.requested < this.drainHistory.length) {
+        this.changes.splice(this.cursor);
+        if (!this.stroke) {
+          this.clearPreviews();
+          this.fresh?.clear();
+        }
+      }
+    }
   }
 
   get canUndo(): boolean {
@@ -4797,14 +4811,15 @@ export class Forge {
     // Also where the world loads in pieces: an arriving piece makes Blockout forget what it knew of the plants, so the
     // stroke after it plants everything and the ones after that only what stands on moved ground.
     if(inTurn){
-      this.blockout.planting.restore();
+      // Undo and Redo have no lifted preview to stand in for the new ground.
+      if(kind!=="commit")this.blockout.planting.restore();
       // Asked once more: land that arrived meanwhile makes it unsure again.
-      const water=this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights,touched&&this.blockout.touchedBy(r),this.mayWait);
-      if(water){
+      let step=this.blockout.refreshStroke(keys,r.grid.chunkCells*r.grid.cellMm,heights,touched&&this.blockout.touchedBy(r),this.mayWait,kind==="commit"?()=>this.blockout.planting.restore():undefined);
+      while(step){
         // The plants under a stroke that is being drawn meanwhile stand on what it shows, in this picture too.
         if(this.stroke && this.previews.size && !this.lost)this.liftPreviewed();
         await this.betweenPictures();
-        water();
+        step=step() || undefined;
       }
     }else this.blockout.refreshPlants(kind!=="layout"||recut,kind==="layout",kind==="load"?undefined:keys,false,opened?.cover,opened?.maps);
     this.blockout.planted=r;
