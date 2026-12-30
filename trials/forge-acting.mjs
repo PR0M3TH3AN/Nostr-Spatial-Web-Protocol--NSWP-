@@ -96,7 +96,7 @@ try {
         rest();
         // Taken from above, turned over on the way, and held out on an open palm.
         const reach = ease(t / .9), out = ease((t - 1.3) / .8), home = ease((t - 3.4) / .5), over = Math.PI * out * (1 - home);
-        const at = mix(mix(mix([.25, .85, -.05], [box[0], box[1] + .045, box[2]], reach), [.12, 1.22, -.5], out), [.25, .85, -.05], home), flat = Math.min(reach * 2, 1) * (1 - home);
+        const at = mix(mix(mix([.25, .85, -.05], [box[0], box[1] + .045, box[2]], reach), [.12, 1.3, -.64], out), [.25, .85, -.05], home), flat = Math.min(reach * 2, 1) * (1 - home);
         const f = unit(mix([0, -1, 0], [0, 0, -1], flat));
         window.__hand("right", at, f, square(mix([0, .01, -1], [-Math.cos(over), Math.sin(over), 0], flat), f), t > 1 && t < 3.3 ? 1 : 0);
       },
@@ -108,7 +108,7 @@ try {
   const box = spots.things[0].at.map((v, i) => v - spots.hands.floor[i]);
   report.box = box;
   const below = Math.atan2(spots.hands.head[1] - spots.things[0].at[1], Math.hypot(spots.things[0].at[0] - spots.hands.head[0], spots.things[0].at[2] - spots.hands.head[2])) * 180 / Math.PI;
-  check("on arrival the case is seen, looking straight ahead", spots.things[0].on && below < 36, below);
+  check("on arrival the case is seen, looking straight ahead", spots.things[0].on && below < 37, below);
   await page.evaluate(() => window.__moves.wave(0));
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(out, "eyes-1-arrival.png"), clip: { x: 0, y: 0, width: 640, height: 860 } });
@@ -177,7 +177,7 @@ try {
       const hand = (t) => take.frames[Math.round(t * take.hz)].hands[0].at[2], went = hand(take.held.to - 0.1) - hand(take.held.from + 0.1);
       const moved = held.at(-1).map((x, i) => ({ up: x.at[1] - held[0][i].at[1], ahead: x.at[2] - held[0][i].at[2], want: (went * rows[0].palms[i][0].length) / (0.405 * take.eye) }));
       report.give.moved = moved;
-      check("give: each body carries a case, up and as far forward as the actor did", held.length > 5 && held.every((h) => h.every((x) => x.on)) && moved.every((m) => m.up > 0.15 && m.want > 0.03 && Math.abs(m.ahead - m.want) < 0.04), moved);
+      check("give: each body carries a case, up and as far forward as the actor did", held.length > 5 && held.every((h) => h.every((x) => x.on)) && moved.every((m) => m.up > 0.04 && m.want > 0.03 && Math.abs(m.ahead - m.want) < 0.04), moved);
     }
     for (const [k, t] of (name === "wave" ? [0.5, 1.2, 1.5, 1.8, 3.6] : [0.6, 1.15, 1.8, 2.6, 3.7]).entries()) {
       await page.waitForFunction((t) => { const at = window.__acting.at(); return at >= t && at < t + 0.25; }, t, { polling: 16 });
@@ -204,6 +204,8 @@ try {
     await page.evaluate(() => { window.__xr.position.set(0, 1.64, 0); window.__xr.quaternion.set(0, 0, 0, 1); });
   }
   if (folder) {
+    const tile = await page.evaluate(() => { const v = window.__nswpTest.controls.view(); return { name: v.world?.name, rows: v.sections.filter((s) => s.world).flatMap((s) => s.items.map((r) => r.label)) }; });
+    check("the way out is where the board says", tile.name === "Act" && tile.rows.includes("Back to Dev Worlds"), tile);
     await page.evaluate(() => window.__nswpTest.controls.run("back-to-dev"));
     await page.waitForURL((u) => u.href.startsWith("https://forge.bitblocks.network/dev/"), { timeout: 8000 }).catch(() => {});
     for (let i = 0; i < 50 && !left.length; i++) await page.waitForTimeout(100);

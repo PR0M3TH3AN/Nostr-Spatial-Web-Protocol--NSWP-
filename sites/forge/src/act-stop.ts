@@ -20,8 +20,8 @@ const BEFORE = 1, AFTER = 1, LONGEST = 9, REST = 1.2;
 type Scene = "wave" | "give";
 const people = [["tobin", -0.75], ["robot", 0.85]] as const;
 /** Where they stand, and where the case lies: an arm's length ahead of whoever arrives (at z 1.3), low in their view, sitting or standing. */
-const AWAY = -1.2, CASE = [0.3, 0.65] as const, LOW = 0.44;
-const LEAVE = "To leave: turn a hand palm up, press Act, then Back to Dev Worlds";
+const AWAY = -1.2, CASE = [0.3, 0.76] as const, LOW = 0.4;
+const LEAVE = "To leave: palm up, press Act, then Back to Dev Worlds";
 type P = { x: number; y: number; z: number };
 type Body = { body: ActBody; thing: T.Mesh; stand: T.Mesh; left: number };
 /** The case, in metres. */
@@ -44,7 +44,7 @@ class Board {
     if (said === this.said) return;
     this.said = said;
     const g = this.canvas.getContext("2d")!, row = (words: string, size: number, y: number, color: string) => {
-      do g.font = "600 " + size + "px system-ui, sans-serif"; while (g.measureText(words).width > 950 && (size -= 2) > 30);
+      do g.font = "600 " + size + "px system-ui, sans-serif"; while (g.measureText(words).width > 950 && (size -= 2) > 20);
       g.fillStyle = color; g.fillText(words, 512, y);
     };
     g.clearRect(0, 0, 1024, 384);
@@ -52,7 +52,7 @@ class Board {
     g.textAlign = "center"; g.textBaseline = "middle";
     row(text, 78, more ? 104 : 192, "#f5f5f5");
     if (more) row(more, 46, 208, "#ffd779");
-    if (leave) row(leave, 36, 306, "#c3cbd1");
+    if (leave) row(leave, 38, 306, "#c3cbd1");
     (this.mesh.material.map as T.Texture).needsUpdate = true;
   }
 }
