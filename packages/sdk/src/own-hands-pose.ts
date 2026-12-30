@@ -45,19 +45,22 @@ export function holdFor(size: readonly number[], grips: readonly { at: readonly 
   return HOLDS.find((h) => near(h.size, size) && grips.length === 2 && near(h.grips[0], grips[0]!.at) && near(h.grips[1], grips[1]!.at)) ?? null;
 }
 
+// What is worked out as this file loads is marked, so a page that has no hands carries nothing of it.
 const FINGERS = ["index", "middle", "ring", "pinky"] as const;
 /** Each joint a hand is tied to, after the wrist, and the joint before it: named as WebXR names them. */
-export const CHAIN: readonly (readonly [joint: string, before: string])[] = [
-  ["thumb-metacarpal", "wrist"], ["thumb-phalanx-proximal", "thumb-metacarpal"], ["thumb-phalanx-distal", "thumb-phalanx-proximal"],
-  ...FINGERS.flatMap((f) => ["metacarpal", "phalanx-proximal", "phalanx-intermediate", "phalanx-distal"].map((b, i, all) => [`${f}-finger-${b}`, i ? `${f}-finger-${all[i - 1]}` : "wrist"] as const)),
-];
+export const CHAIN: readonly (readonly [joint: string, before: string])[] = /* @__PURE__ */ chain();
+function chain(): (readonly [string, string])[] {
+  return [
+    ["thumb-metacarpal", "wrist"], ["thumb-phalanx-proximal", "thumb-metacarpal"], ["thumb-phalanx-distal", "thumb-phalanx-proximal"],
+    ...FINGERS.flatMap((f) => ["metacarpal", "phalanx-proximal", "phalanx-intermediate", "phalanx-distal"].map((b, i, all) => [`${f}-finger-${b}`, i ? `${f}-finger-${all[i - 1]}` : "wrist"] as const)),
+  ];
+}
 
 const DEG = Math.PI / 180;
-const at = new Map<string, number>(BENDS.map((n, i) => [n, i]));
 
 /** The turn of one joint about its own axes: toward the palm, sideways, and round its bone. */
 function turnOf(joint: string, bends: readonly number[], out: THREE.Matrix4): boolean {
-  const b = (n: string): number => bends[at.get(n)!]! * DEG;
+  const b = (n: string): number => bends[(BENDS as readonly string[]).indexOf(n)]! * DEG;
   const e = new THREE.Euler();
   const [finger, bone] = joint.startsWith("thumb") ? ["thumb", joint.slice(6)] : [joint.split("-")[0]!, joint.split("-finger-")[1]!];
   if (finger === "thumb") {
