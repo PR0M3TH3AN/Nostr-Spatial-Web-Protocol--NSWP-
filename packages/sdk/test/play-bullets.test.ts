@@ -461,13 +461,15 @@ describe("what one sends, as it is seen", () => {
 });
 
 describe("the laser", () => {
+  /** What it is clamped to: a lens lies on something that is drawn. */
+  const clamp = () => new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.04).translate(0.034, 0.196, -0.22));
   const withLaser = () => {
     const lamps = createHeldLamps();
     const thing = (model: THREE.Object3D, who = "") => {
       const [part, glow] = ["laser", "laser-lit"].map((name) => Object.assign(new THREE.Object3D(), { name }));
       part!.position.set(0.034, 0.196, -0.25);
       glow!.position.copy(part!.position);
-      model.add(part!, glow!);
+      model.add(clamp(), part!, glow!);
       lamps.hold(who, model);
     };
     return { lamps, thing };
@@ -511,7 +513,7 @@ describe("the laser", () => {
     const [part, glow] = ["laser", "laser-lit"].map((name) => Object.assign(new THREE.Object3D(), { name }));
     part!.position.set(0.034, 0.196, -0.25);
     glow!.position.copy(part!.position);
-    gun.add(part!, glow!);
+    gun.add(clamp(), part!, glow!);
     model.add(gun);
     lamps.hold(who, model);
     return { gun, part: part! };
