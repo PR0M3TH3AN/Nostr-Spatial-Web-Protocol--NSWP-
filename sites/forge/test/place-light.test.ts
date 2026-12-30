@@ -1,3 +1,4 @@
+import "../place-switches.js";
 import { readFileSync } from "node:fs";
 import * as T from "three";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -22,8 +23,7 @@ it("keeps the light of the bunker as it is built today", async () => {
   expect(evening.book.key).toBe(key);
   expect(job.lamps.filter((l) => !l.cone && !l.sun)).toHaveLength(24);
   for (const { book } of [built, evening]) { expect(book.rooms.map((r) => r.key)).toEqual(roomKeys(job)); expect(book.from).toBe((job as { from?: string }).from); }
-  // The lower floor under the locker room is the last.
-  expect(built.book.rooms).toHaveLength(14);
+  expect(built.book.rooms).toHaveLength(15);
 });
 
 it("has light on every wall that one can see", () => {
@@ -117,14 +117,14 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   place.level({ x: 4, y: 2.25, z: 6 }, .3);
   expect(place.uniforms.fgPlaceLamp.value.map((l) => l.w).filter((w) => w === .3)).toHaveLength(1);
   place.show("evening");
-  expect(place.uniforms.fgPlaceLamp.value.slice(0, 14).every((l) => l.w === 1)).toBe(true);
+  expect(place.uniforms.fgPlaceLamp.value.slice(0, evening.book.rooms.length).every((l) => l.w === 1)).toBe(true);
   // A room that changed holds no point any more, on walls or furniture. The next picture has it again.
   place.leave(1);
   const kept = () => [1, 2].map((i) => place.uniforms.fgPlaceMax.value[i]!.w > 0);
   expect([place.left, kept()]).toEqual([1, [false, true]]);
   // It is a room all the same: its walls get no sun and no sky as if they stood outside.
   expect(place.uniforms.fgPlaceMin.value[1]!.x).toBe(evening.book.rooms[1]!.min[0]);
-  expect(place.why).toContain("1 of 14 rooms");
+  expect(place.why).toContain("1 of 15 rooms");
   place.show("built");
   expect([place.left, kept()]).toEqual([0, [true, true]]);
 });

@@ -339,12 +339,13 @@ export class PlacedModels {
   // the copy's rotation for upright objects and enclose a tumbling body.
   // `still`: where in `out` a copy starts that has no track and no body.
   // `apart`: by its larger parts instead, for the lamps' live shadows. A finished light file knows each copy by its one box.
-  roomCasters(out:number[],still?:number[],apart=false){
+  // "moving": the finished light already includes the furniture at rest.
+  roomCasters(out:number[],still?:number[]|"moving",apart=false){
     const all=new T.Matrix4(),mid=new T.Vector3();
     for(const batch of this.groups.values()){
       const h=batch.half;
       for(const copy of batch.copies){
-        if(copy.hidden)continue;
+        if(copy.hidden || (still==="moving" && !copy.motion && !copy.body))continue;
         if(apart && batch.boxes.length){
           for(const part of batch.boxes){
             const e=all.multiplyMatrices(copy.matrix,part.matrix).elements,p=part.half;
@@ -369,7 +370,7 @@ export class PlacedModels {
           const radius=(i:number)=>Math.abs(m[i])*h.x+Math.abs(m[i+4])*h.y+Math.abs(m[i+8])*h.z;
           out.push(c.x,c.y,c.z,radius(0),radius(1),radius(2),1,0);
         }
-        if(still && !copy.motion && !copy.body)still.push(at);
+        if(still && still!=="moving" && !copy.motion && !copy.body)still.push(at);
       }
     }
   }
