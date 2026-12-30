@@ -5026,6 +5026,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     hidden: () => !confirm,
     act() {},
   });
+  add({ id: "fg-warning-lines", kind: "line", label: "Everybody can also read every line your characters say, even ones they never hear.", act() {},
+    hidden: () => !confirm?.recipe.studio?.scenes?.length });
   add({
     id: "fg-post-size",
     kind: "line",

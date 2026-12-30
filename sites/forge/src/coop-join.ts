@@ -4,6 +4,7 @@
  */
 import { joinCast } from "./character-join.js";
 import { difference, applyEdit, editBytes, separate, type Edit } from "./collaboration.js";
+import { storyClash } from "./story-join.js";
 import { corners } from "./voxel/face-edit.js";
 import { strokeBox } from "./voxel/field.js";
 import { toPlan } from "./voxel/frame.js";
@@ -84,8 +85,8 @@ export function onto(edit: Edit, from: Recipe, now: Recipe, own = false): Edit |
   for (const step of steps) {
     const [op, what, n, value] = step;
     if (what === "rest" && !own) {
-      if (n === "cast") {
-        const conflict = castConflict(from.studio?.cast, made.studio?.cast, now.studio?.cast);
+      if (n === "cast" || n === "scenes" || n === "people") {
+        const conflict = n === "cast" && castConflict(from.studio?.cast, made.studio?.cast, now.studio?.cast) || storyClash(from.studio ?? {}, made.studio ?? {}, now.studio ?? {});
         if (conflict) return conflict;
       } else if (n !== "paint" && text(was.rest.get(n)) !== text(lists.rest.get(n)) &&
                  text(lists.rest.get(n)) !== text(op === "cut" ? undefined : value)) return "changed";
@@ -97,7 +98,7 @@ export function onto(edit: Edit, from: Recipe, now: Recipe, own = false): Edit |
       if (what === "joint" && (value as unknown as string[]).some((b) => !lists.block.has(b) && !steps.some((s) => s[0] === "add" && s[2] === b))) return "stood";
       continue;
     }
-    // Settings, paint and characters are put together where they are put in.
+    // Settings, paint, characters and what they say are put together where they are put in.
     if (what === "rest" || what === "model") continue;
     const at = lists[what].get(n);
     if (!at) return "gone";

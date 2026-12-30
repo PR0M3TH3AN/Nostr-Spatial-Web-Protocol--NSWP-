@@ -34,6 +34,8 @@ export interface QuestStop {
 
 declare const __questTour: boolean;
 declare const __guardCull: boolean;
+declare const __actingTry: boolean;
+declare const __forgeStory: boolean;
 const displays = typeof __questTour !== "undefined" && __questTour;
 
 /** The longest that the guard room, once built, waits for its walls' detail, ms. */
@@ -126,6 +128,12 @@ export const joinedStops: readonly QuestStop[] = displays ? [
     async load(){return (await import("./quest-models.js")).cast();} },
   { id:"tidekeeper", name:"Tidekeeper", detail:"Turn the painted harbor compass", group:"Models",
     async load(){return (await import("./quest-tidekeeper.js")).tidekeeperScene();} },
+  ...(typeof __actingTry !== "undefined" && __actingTry ? [{ id: "acting", name: "Act for a character", detail: "Hand something over or wave, and see two characters do it", group: "Tests" as const,
+    spawn: { id: "main-entrance" as const, kind: "spawn" as const, x: 0, z: 1300, yaw: 0 },
+    async load() { return (await import("./act-stop.js")).actStop(); } }] : []),
+  ...(typeof __forgeStory !== "undefined" && __forgeStory ? [{ id: "talk", name: "A reading in the lab", detail: "Walk up to a robot and a doctor who disagree, and listen", group: "Games" as const,
+    spawn: { id: "main-entrance" as const, kind: "spawn" as const, x: 0, z: 10000, yaw: 0 },
+    async load() { return (await import("./story-stop.js")).labScene(); } }] : []),
   ...collections,
   ...terrainStops,
   campStop,

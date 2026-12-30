@@ -6,6 +6,7 @@ import { assetId, type Asset } from "./studio-assets.js";
 import { lantern, type Model } from "./studio-model.js";
 import { fromShelf, keepShelved, loadShelved, SHELVED, shelfHas } from "./shelf-models.js";
 import { checked, MAX_BYTES, sculptWork } from "./library.js";
+import { joinPeople, joinScenes, storyClash } from "./story-join.js";
 import { canonical } from "./voxel/canonical.js";
 import { nextStrokeId } from "./voxel/basins.js";
 import { chunksAround, strokeBox } from "./voxel/field.js";
@@ -35,6 +36,8 @@ const fields = [
   "dive",
   "ranger",
   "cast",
+  "people",
+  "scenes",
   "joints",
   "paint",
   "sky",
@@ -171,6 +174,15 @@ function applyEffect(s: Studio, p: EffectPatch) {
   s.paint = { ...paint, effects };
 }
 
+/** What one list has instead of the other: from where, how many go, and what comes there. */
+function spliced(x: readonly unknown[], y: readonly unknown[]): [number, number, unknown[]] {
+  let head = 0,
+    tail = 0;
+  const n = Math.min(x.length, y.length);
+  while (head < n && equal(x[head], y[head])) head++;
+  while (tail < n - head && equal(x[x.length - tail - 1], y[y.length - tail - 1])) tail++;
+  return [head, x.length - head - tail, y.slice(head, y.length - tail)];
+}
 export function difference(before: Studio, after: Studio): Edit {
   if (!equal(before.visitors, after.visitors)) throw Error("End co-op before changing visitor settings.");
   if (!equal(before.backdrop, after.backdrop)) throw Error("End co-op before changing the skybox.");
@@ -193,16 +205,11 @@ export function difference(before: Studio, after: Studio): Edit {
       const x = a ?? [],
         y = b ?? [];
       if (!Array.isArray(x) || !Array.isArray(y)) throw Error("Invalid list.");
-      let head = 0,
-        tail = 0;
-      const n = Math.min(x.length, y.length);
-      while (head < n && equal(x[head], y[head])) head++;
-      while (tail < n - head && equal(x[x.length - tail - 1], y[y.length - tail - 1])) tail++;
-      const added = y.slice(head, y.length - tail);
+      const [head, gone, added] = spliced(x, y);
       patch.push([
         field,
         head,
-        x.length - head - tail,
+        gone,
         field === "models" ? (added as Asset[]).map((a) => packModel(a, before)) : added,
       ]);
     } else patch.push([field, b ?? null]);
@@ -284,6 +291,16 @@ export function rebase(edit: Edit, was: Studio = studio(), now: Studio = studio(
       }) ?? null]);
       continue;
     }
+    if (p[0] === "scenes" || p[0] === "people") {
+      // Line by line and name by name, as everywhere else where two wrote at the same time.
+      const mine = (field: "cast" | "scenes" | "people") => { const list = [...(was[field] ?? [])] as unknown[], q = edit.patch.find((q) => q[0] === field); if (q?.length === 4) list.splice(q[1], q[2], ...q[3]); return list as never; };
+      if (storyClash(was, { cast: mine("cast"), scenes: mine("scenes"), people: mine("people") }, now)) return;
+      const next = (p[0] === "scenes" ? joinScenes : joinPeople)(was[p[0]], mine(p[0]), now[p[0]]) ?? [];
+      const [at, gone, added] = spliced(now[p[0]] ?? [], next);
+      // Somebody else did the same already.
+      if (gone || added.length) patch.push([p[0], at, gone, added]);
+      continue;
+    }
     const [field, at, gone, added] = p, a = (was[field] ?? []) as unknown[], b = (now[field] ?? []) as unknown[];
     // The same new model came in meanwhile, or one of it waited before this: this one stands there as one more copy.
     if (field === "models" && !gone && added.length === 1) {
@@ -339,7 +356,7 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
         applyEffect(next, p);
         continue;
       }
-      if (["models", "vans", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "cast"].includes(field)) {
+      if (["models", "vans", "zones", "rules", "signs", "effects", "decals", "entities", "blocks", "lights", "plants", "marks", "waters", "joints", "cast", "people", "scenes"].includes(field)) {
         const a = next[field] ?? [];
         if (
           !Array.isArray(a) ||
@@ -365,6 +382,8 @@ export function applyEdit(base: Recipe, edit: Edit): Recipe {
             field === "marks" ||
             field === "waters" ||
             field === "cast" ||
+            field === "people" ||
+            field === "scenes" ||
             field === "joints")
         )
           delete next[field];

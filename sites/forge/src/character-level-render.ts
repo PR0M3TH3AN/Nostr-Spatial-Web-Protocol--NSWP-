@@ -12,6 +12,7 @@ import type { ChrPoint } from "../../../packages/sdk/src/characters/index.js";
 import type { ChrDraft } from "./character-commands.js";
 import type { Forge } from "./forge.js";
 import { sharedClock } from "./flicker.js";
+import { OwnClock } from "./story-play.js";
 
 class ChrTraveler {
   readonly actor;
@@ -34,6 +35,11 @@ class ChrTraveler {
   /** One that stays where it is turns its whole body to whoever is near, and back once they have gone (`face`). */
   attentive=false;
   private turning=false;
+  /** One that walks around stands while it has a part in a scene, and walks on from there (story-play.ts). */
+  private readonly walk=new OwnClock();
+  private stands=false;
+  /** Whom it looks at in a scene, instead of who is near. */
+  toward?:ChrPoint;
   private readonly clear:ChrFloor=(x,z,y)=>this.land.clear(x,z,y);
   constructor(private f:Forge,public a:ChrAnchor,draft:ChrDraft,ghost=false){
     this.actor=new ChrActor(draft);
@@ -111,24 +117,42 @@ class ChrTraveler {
       chrTravel(this.route,this.walking,p);
     }
   }
-  move(now:number,dt:number,eye:ChrPoint,follow:boolean){
-    if(this.a.mode==="roam"&&this.route)chrRoam(this.route,this.a,now,this.speed,this.pos);
+  /** Turns where it stands. True until it faces that way. */
+  private face(to:number,dt:number,least:number){
+    // The eyes and the head do small turns alone, so the feet don't shuffle for each step beside them.
+    const p=this.pos,off=Math.atan2(Math.sin(to-p.yaw),Math.cos(to-p.yaw)),step=chrTurning*Math.min(.1,dt);
+    if(this.turning||=Math.abs(off)>least){
+      p.yaw+=Math.max(-step,Math.min(step,off));
+      this.turning=Math.abs(off)>step;
+    }
+    return this.turning;
+  }
+  /** `part`: what it does in a scene now. `stood`: for how many seconds it has stood for scenes before. */
+  move(now:number,dt:number,eye:ChrPoint,follow:boolean,part?:ChrPart,stood=0){
+    const p=this.pos;
+    this.toward=part?.look;
+    if(this.a.mode==="roam"&&this.route){
+      const at=this.walk.step(dt,now,stood,!!part||this.stands);
+      if(!part&&!this.stands)chrRoam(this.route,this.a,at,this.speed,p);
+      else if(!part){
+        // It turns back to its way first.
+        chrRoam(this.route,this.a,at,this.speed,chrNext);
+        this.stands=this.face(chrNext.yaw,dt,.01);
+      }else this.stands=true;
+    }else if(part)this.route=this.pursuit=undefined;
     else if(follow)this.follow(dt,eye);
     else if(this.a.mode==="follow"){
       if(this.route||this.pursuit||chrGap(this.start,this.pos)>.01)this.actor.pose.reset();
       this.route=this.pursuit=undefined;this.after=0;
       Object.assign(this.pos,this.start);
     }
-    const p=this.pos;
     this.distance=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z);
-    if(this.a.mode==="stay"){
-      const gap=chrGap(p,eye),to=this.attentive&&this.distance<4&&gap>.3?Math.atan2(eye.x-p.x,eye.z-p.z):this.start.yaw;
-      const off=Math.atan2(Math.sin(to-p.yaw),Math.cos(to-p.yaw)),step=chrTurning*Math.min(.1,dt);
-      // The eyes and the head do small turns alone, so the feet don't shuffle for each step beside them.
-      if(this.turning||=Math.abs(off)>(to===this.start.yaw?.01:.5)){
-        p.yaw+=Math.max(-step,Math.min(step,off));
-        this.turning=Math.abs(off)>step;
-      }
+    if(part){
+      const to=part.look;
+      if(to&&chrGap(p,to)>.3)this.face(Math.atan2(to.x-p.x,to.z-p.z),dt,.5);
+    }else if(this.a.mode==="stay"){
+      const near=this.attentive&&this.distance<4&&chrGap(p,eye)>.3;
+      this.face(near?Math.atan2(eye.x-p.x,eye.z-p.z):this.start.yaw,dt,near?.5:.01);
     }
   }
 }
@@ -138,6 +162,9 @@ export function chrDetail(distance:number,rank:number){
 }
 /** How fast a body turns where it stands, in radians a second. */
 const chrTurning=2.2;
+const chrNext={x:0,y:0,z:0,yaw:0};
+/** Its part in a scene. `look`: at what, in metres. */
+export type ChrPart={look?:ChrPoint};
 const chrInterval=[0,1/24,1/10];
 const chrWorker=()=>new Worker("./figure-worker.js",{type:"module"});
 
@@ -167,6 +194,8 @@ export class ChrLevelRender {
   private stale=true;
   /** Goes up when the shelf has new pictures. The wrist is drawn again then, not for every step they take. */
   revision=0;
+  /** Whoever plays scenes: what a character does in one now, and for how long it has stood for them (s). */
+  scenes?:{part(id:number):ChrPart|undefined;stood(id:number):number};
   private queue:ChrPerson[]=[];
   private pending=0;
   private drawn=false;
@@ -323,7 +352,8 @@ export class ChrLevelRender {
     if(Math.hypot(last.x-a.root.x,last.z-a.root.z,last.y-a.root.y)>1.2){a.pose.reset();v.dirty=true;}
     v.elapsed+=dt;
     if(v.dirty||v.elapsed>=chrInterval[v.tier]){
-      a.input.look=v.distance<4?v.look.set(eye.x/s,eye.y/s,eye.z/s):undefined;
+      const at=v.toward??(v.distance<4?eye:undefined);
+      a.input.look=at&&v.look.set(at.x/s,at.y/s,at.z/s);
       a.pose.step(a.root,Math.max(.001,Math.min(.1,v.elapsed)),a.ground,a.input);
       batch.bindings[i].solve(v.tier);
       v.elapsed=0;v.dirty=false;
@@ -367,7 +397,7 @@ export class ChrLevelRender {
     }
     this.clock=sharedClock();
     for(const v of members)if(!v.hidden)
-      v.move(this.clock,dt,eye,v.a.mode==="follow"&&following.has(v.a.id)&&!this.f.view.active);
+      v.move(this.clock,dt,eye,v.a.mode==="follow"&&following.has(v.a.id)&&!this.f.view.active,this.scenes?.part(v.a.id),this.scenes?.stood(v.a.id));
     this.order.sort((i,j)=>members[i].distance-members[j].distance);
     this.batch.begin();
     let rank=0;

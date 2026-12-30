@@ -68,6 +68,14 @@ function describe(before:Studio|undefined,after:Studio){
     if(label || i<0)return fallback;
     label=a.length>b.length?"delete "+name:a.length<b.length?"add "+name:name+" edit";
   }
+  // Whoever goes takes along what they said, and a first line brings a voice: the first of these names all of them.
+  for(const [key,name] of [["cast","character"],["scenes","scene"],["people","name or voice"]] as const){
+    const a=base[key]??[], b=after[key]??[], i=a===b?undefined:changedRow(a,b);
+    if(i===undefined)continue;
+    if(label || i<0)return fallback;
+    label=key==="people"?name+" change":a.length>b.length?"delete "+name:a.length<b.length?"add "+name:name+" edit";
+    break;
+  }
   for(const [key,name] of settings){
     if(same(base[key],after[key]))continue;
     if(label)return fallback;

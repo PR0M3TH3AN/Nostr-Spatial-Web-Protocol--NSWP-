@@ -6,11 +6,13 @@ import type { Blockout } from "./blockout.js";
 import type { Dynamics } from "./dynamics.js";
 
 import type { Circuits } from "./circuits.js";
+import { validPlay, type PlayState, type WorldPlay } from "./world-play.js";
 
 const topic = "forge:physics";
 type Frame = number[][];
 type Packet = {
   joined?: number;
+  play?: PlayState;
   spin?: Frame;
   pose?: ReturnType<Workshop["machinePose"]>;
   bits?: number;
@@ -35,6 +37,7 @@ export function validPacket(v: any, count: number, halfExtent?: number): v is Pa
   const int = (x: number, n: number) => Number.isSafeInteger(x) && Math.abs(x) <= n;
   return (
     !!v &&
+    (v.play === undefined || validPlay(v.play)) &&
     (v.joined === undefined || (int(v.joined, 1e10) && v.joined >= 0)) &&
     (v.heldButtons === undefined || (int(v.heldButtons, 65535) && v.heldButtons >= 0)) &&
     (v.bits === undefined || (int(v.bits, 65535) && v.bits >= 0)) &&
@@ -204,6 +207,7 @@ export class PhysicsRoom {
     return (this.signals?.levels ?? 0) & this.mask;
   }
   private adopt(packet: Packet, eye: T.Vector3) {
+    if (packet.play) this.play?.adopt(packet.play);
     if (packet.bits === undefined) return;
     if (this.time - this.sentAt > 2.5) this.awaiting = 0;
     this.awaiting &= packet.bits ^ this.levels();
@@ -304,6 +308,7 @@ export class PhysicsRoom {
     private sim?: Dynamics,
     private fx?: Workshop,
     private signals?: Circuits,
+    readonly play?: WorldPlay,
   ) {
     const tracks = fx?.models?.tracks.flatMap((m) => (m ? [{ ...m.site, onHit: undefined }] : [])) ?? [];
     for (const s of [...(fx?.list ?? []), ...tracks]) {
@@ -316,11 +321,18 @@ export class PhysicsRoom {
       include(s.track?.signal);
       s.track?.keys?.forEach((k) => include(k.signal));
     }
+    for (const c of play?.cues ?? []) if (c.channel) this.mask |= 1 << (c.channel - 1);
     this.outputs = signals?.rules?.roomOutputs ?? 0;
     this.mask |= this.outputs | (signals?.rules?.roomInputs ?? 0);
     this.stop = signals?.onSwitch((channel, source) => {
       if (this.following && source !== "timeline") this.dirty |= (1 << (channel - 1)) & this.mask & ~this.outputs;
     });
+    // Also a button that is only held for a moment, between two packets.
+    const deaf = play && signals?.onSignal((s) => { if (s.on && s.source !== "timeline") play.switched(s.channel); });
+    if (deaf) {
+      const stop = this.stop;
+      this.stop = () => { stop?.(); deaf(); };
+    }
   }
   /** The ground under it changed within these rectangles, and it goes on. */
   ground(boxes: readonly (readonly number[])[]) { this.sim?.ground(boxes); }
@@ -328,6 +340,7 @@ export class PhysicsRoom {
     if (!this.room || who === this.me || this.kit.jukeboxChannel() !== this.room) return;
     if (data === null) {
       this.peers.delete(who);
+      this.play?.gone(who);
       return;
     }
     if (!validPacket(data, this.count, this.sim?.halfExtent) || data.root !== this.root || !this.room.members().some((x) => x.pubkey === who))
@@ -344,6 +357,7 @@ export class PhysicsRoom {
     if (this.host === this.me) {
       if (data.recipient === this.epoch && data.change && data.bits !== undefined)
         this.signals?.reconcile(data.bits, data.change & this.mask & ~this.outputs);
+      if (data.recipient === this.epoch && data.play) this.play?.request(who, data.play);
       for (const [i, x, y, z] of data.push) this.sim?.impulse(i, new T.Vector3(x / 100, y / 100, z / 100));
     } else if (who === this.host) this.enqueue(data);
   }
@@ -387,6 +401,7 @@ export class PhysicsRoom {
       this.buffer = [];
       this.host = this.me;
       this.flush = 1;
+      this.play?.meet(room?.members().length ? 1.5 : 0);
     }
     if (room) {
       for (const [k, p] of this.peers) if (this.time - p.last > 4) this.peers.delete(k);
@@ -428,6 +443,8 @@ export class PhysicsRoom {
       if (room) for (const p of this.peers.values()) held |= p.packet.heldButtons ?? 0;
       this.signals.remoteHolds(held & this.mask & ~this.outputs);
     }
+    this.play?.role(!local);
+    this.play?.step(dt, eye);
     this.holders(local);
     this.sim?.walk(dt, eye, this.push);
     if (local) this.sim?.advance(dt, active);
@@ -450,8 +467,10 @@ export class PhysicsRoom {
     if (this.flush >= 1) {
       this.flush %= 1;
       if (local && this.sim && !this.frames.length) this.samplePose();
+      const play = this.play?.snapshot();
       const packet: Packet = {
         joined: this.joined,
+        ...(play ? { play } : {}),
         bits: this.levels(),
         ...(this.signals?.localHold ? { heldButtons: this.signals.localHold & this.mask } : {}),
         ...(local
@@ -522,6 +541,9 @@ export class Mechanics {
   drop() {
     if (this.room) this.room.held = undefined;
   }
+  /** What is placed here and begins by itself or when it is asked to, for one time of playing. */
+  placed?: () => WorldPlay | undefined;
+  get play() { return this.room?.play; }
   /** Edit may be followed by Play again before the next tick, even while physics loads. */
   endPlay() {
     this.epoch++;
@@ -571,14 +593,15 @@ export class Mechanics {
       this.key = root;
       const epoch = this.epoch;
       const count = this.fx.list.filter((x) => x.kind === "Crate").length;
-      if (root && !count && (signals?.rules?.roomOutputs || this.fx.models?.tracks.length || this.fx.list.some((s) => s.channel || s.track)))
-        this.room = new PhysicsRoom(this.kit, root, 0, undefined, this.fx, signals);
+      const play = root ? this.placed?.() : undefined;
+      if (root && !count && (play || signals?.rules?.roomOutputs || this.fx.models?.tracks.length || this.fx.list.some((s) => s.channel || s.track)))
+        this.room = new PhysicsRoom(this.kit, root, 0, undefined, this.fx, signals, play);
       if (root && count)
         void import("./dynamics.js")
           .then(async ({ ready, Dynamics }) => {
             await ready;
             if (epoch === this.epoch)
-              this.room = new PhysicsRoom(this.kit, root, count, new Dynamics(this.fx, this.b), this.fx, signals);
+              this.room = new PhysicsRoom(this.kit, root, count, new Dynamics(this.fx, this.b), this.fx, signals, play);
           })
           .catch((error: unknown) => {
             if (epoch === this.epoch)

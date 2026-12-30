@@ -64,7 +64,12 @@ function deletesPiece(edit: Edit, from: Recipe) {
       const copies = (list: {poses: unknown[]}[]) => list.reduce((n, a) => n + a.poses.length, 0);
       return copies(from.studio?.models?.slice(at, at + gone) ?? []) > copies(added as {poses: unknown[]}[]);
     }
-    return ["cast", "entities", "blocks", "lights", "signs", "plants", "decals", "effects"].includes(field) && gone > added.length;
+    // A line that is taken out of a scene is a piece of it, too.
+    if (field === "scenes") {
+      const lines = (list: unknown[]) => (list as {lines?: unknown[]}[]).reduce((n, s) => n + (s.lines?.length ?? 0), 0);
+      return gone > added.length || lines(from.studio?.scenes?.slice(at, at + gone) ?? []) > lines(added);
+    }
+    return ["cast", "people", "entities", "blocks", "lights", "signs", "plants", "decals", "effects"].includes(field) && gone > added.length;
   });
 }
 const current = (s: Live) => s.offset + s.records.length;
@@ -664,6 +669,7 @@ export class Coop {
     try {
       const now = this.f.recipe(), edit = this.f.root === this.left ? rebase(next.edit, next.was, now.studio) : undefined;
       if (!edit) throw Error("What you drew last couldn't go in. Draw it again.");
+      if ("patch" in edit && !edit.patch.length) { this.kept.shift(); this.left = this.f.root; return; }
       // Without a connection for a moment it waits on, like anything else here.
       try { await readShelved(edit); } catch (e) { if (++this.unread > 5) throw e; return; }
       this.unread = 0;

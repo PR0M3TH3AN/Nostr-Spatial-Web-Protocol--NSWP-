@@ -15,7 +15,7 @@ function createRadio(kit: WorldKit, f: Forge) {
     get voices() {
       return audio.voices;
     },
-    audible: () => !document.hidden && audio.canSpeak() && (preview || f.blockout.wind.interacted),
+    audible: () => !document.hidden && audio.canSpeak() && (preview || lent.trying || f.blockout.wind.interacted),
     holdMusicBack: (reason) => kit.holdMusicBack(reason),
   });
   let active = false,
@@ -23,6 +23,17 @@ function createRadio(kit: WorldKit, f: Forge) {
     preview = false,
     serial = 0,
     session = -1;
+  const lent = {
+    /** The maker hears it while building, at a press of theirs. */
+    trying: false,
+    speak(...line: Parameters<typeof player.speak>) {
+      serial++;
+      active = positional = preview = false;
+      return player.speak(...line);
+    },
+    stop: () => player.stop(),
+    get speaking() { return player.speaking; },
+  };
   function stop() {
     serial++;
     positional = false;
@@ -77,6 +88,8 @@ function createRadio(kit: WorldKit, f: Forge) {
   }
   return {
     say,
+    /** For whoever else speaks here (story-show.ts): one voice at a time, whoever it is. */
+    lent,
     stopActor() {
       if (positional) stop();
     },

@@ -93,7 +93,7 @@ describe("strokes as coarse as the ground was drawn", () => {
 });
 
 it("still refuses by name what it doesn't read", () => {
-  for (const format of [26, 37, 45, 54]) {
+  for (const format of [26, 37, 45, 54, 55, 57]) {
     expect(needsNewer({ format })).toBe(true);
     expect(() => normalize({ ...flat, format, edits: [] })).toThrow(/needs a newer Forge/);
   }

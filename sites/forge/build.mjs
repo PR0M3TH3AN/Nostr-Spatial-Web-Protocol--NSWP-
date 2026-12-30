@@ -1,4 +1,5 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
+import { beside, folderAt } from "./beside.mjs";
 import { pageRules } from "./page-rules.mjs";
 import { devHeaders, devList, devPage, emptyRoom } from "./dev-page.mjs";
 import { encodeNaddr, ITEM_BOX_HTML, itemBoxCsp, verifyEvent, getTagValue } from "@nswp/core";
@@ -38,8 +39,11 @@ const trialStore = trialFittings && process.argv.includes("--store");
 const trialCuts = trialFittings || process.argv.includes("--face-cuts");
 const paintedTrial = process.argv.includes("--painted-models");
 const tour = !preview && (process.argv.includes("--with-runner") || process.argv.includes("--quest-tour") || process.argv.includes("--speed-tests"));
+// The acting try alone, to be put beside a preview in a folder of its own (beside.mjs): `--acting-try=https://<a preview>/<folder>/`.
+const actingAt = process.argv.find((a) => a.startsWith("--acting-try="))?.slice("--acting-try=".length), actingFolder = folderAt(actingAt);
+if (actingAt !== undefined && (!tour || !actingFolder)) throw Error("--acting-try needs --quest-tour, and https://<a preview>/<folder>/");
 const paintedModels = paintedTrial || tour;
-const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : join(dir, "dist");
+const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : actingAt ? join(root, ".shots", "forge-acting-try", actingFolder) : join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 if (paintedModels) {
@@ -113,7 +117,7 @@ const common = {
   // Reflections of trees and shore on water. --water-mirror=off builds without them, for a comparison. Those in
   // walls, glass, metal and puddles are only in a build with --thing-mirrors.
   // Ripples round whoever wades, and sunlight on the bed: --water-ripples=off and --bed-light=off build without them.
-  define: { __forgeFar: JSON.stringify(process.argv.includes("--far")), __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")),
+  define: { __forgeFar: JSON.stringify(process.argv.includes("--far")), __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")), __forgeStory: JSON.stringify(process.argv.includes("--story")), __actingTry: JSON.stringify(process.argv.includes("--acting") || !!actingAt), __actingAt: JSON.stringify(actingAt ?? ""),
     __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __libraryShelf: JSON.stringify(libraryShelf),
     __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")),
     __waterMirror: JSON.stringify(!process.argv.includes("--water-mirror=off")), __anyHeight: JSON.stringify(process.argv.includes("--any-height")),
@@ -171,7 +175,7 @@ const treeVersion = createHash("sha256").update(readFileSync(join(out,"tree-work
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
 const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
 // The dev world's doors, one list for its page (/dev/) and for the menu page in My Worlds. They lead to the tour's stops.
-const doors = tour && !shooting && !preview ? await devList({ dir, root, out, common, sites: config, world }) : null;
+const doors = tour && !shooting && !preview && !actingAt ? await devList({ dir, root, out, common, sites: config, world }) : null;
 const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge-worker.js"))).digest("hex").slice(0, 16);
 await build({
   ...common,
@@ -478,6 +482,7 @@ if (doors) await devPage({ dir, root, out, common, list: doors });
 headers.push(...keepForGood(out, "previews", PREVIEW), ...keepForGood(out, "chunks", CHUNK), ...keepForGood(out, "walls", SHEETS), ...(doors ? keepForGood(out, "dev/chunks", CHUNK) : []));
 writeFileSync(join(out, "vercel.json"), JSON.stringify({ headers, rewrites }, null, 2) + "\n");
 const html = join(out, "index.html");
+if (actingAt) headers.splice(0, headers.length, ...beside(out, actingFolder, headers));
 for (const page of doors ? [html, join(out, "dev/index.html")] : [html]) writeFileSync(page, stampPage(readFileSync(page, "utf8"), KIT_VERSION, headers));
 stampBuild(readdirSync(out, { recursive: true }), n => readFileSync(join(out, n)), (n, data) => writeFileSync(join(out, n), data));
 console.log(`The Forge: built into ${out}`);

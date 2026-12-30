@@ -53,6 +53,7 @@ import { copied, numberOf, put, read, stepsBetween, write, type EditRecord, type
 
 /** What the workshop needs of the page. `Forge.workshopPage()` hands it out; a test can make one without a browser. */
 import { chrLevelCommands, chrApply, chrList, chrEndVisit, type ChrEdit, type ChrLevelSite } from "./character-level-edit.js";
+import { storyApply, storyCommands, storyList, type StoryEdit } from "./story-edit.js";
 declare const __speedTests: boolean;
 export interface Page {
   sculpt?(at:Brush,op:"add"|"dig",preview:boolean):Promise<string|undefined>;
@@ -217,6 +218,7 @@ if(writeVan)commands.push({name:"van",description:"Place, move, turn or remove a
   inputSchema:object({id:again,try:trying,do:pick(["place","move","turn","remove"],"What to change."),
     number:{type:"integer",minimum:1,maximum:3,description:"Van number, starting at 1. Defaults to the last."},
     x:num("Meters, needed for place or move."),z:num("Meters, needed for place or move."),yaw:num("Degrees from +Z toward +X.")},["do"])});
+commands.push(...storyCommands);
 
 /** Words when `v` isn't what the schema says, else nothing. */
 function wrong(v: unknown, s: Schema, at = "The input"): string | undefined {
@@ -769,6 +771,7 @@ export class AgentWorkshop {
       if (a.error === STOPPED) return { ok: false, busy: true, error: STOPPED };
       if (a.error !== CHANGED) return a;
       if (command === "cast") return {ok:false,error:"The world changed. List the characters again."};
+      if (command === "scene") return { ok: false, error: "The world changed. Read the scenes again." };
       if (n > 3) return { ok: false, busy: true, error: "The person keeps changing the world. Nothing was done. Send it again later." };
     }
   }
@@ -780,6 +783,8 @@ export class AgentWorkshop {
     if (command === "search") return this.scene?.search(this.shown, i) ?? { ok: false, error: "This rehearsal has ended." };
     if (command === "characters") return chrList(this.page);
     if (command === "cast") return chrApply(this.page,i.steps as ChrEdit[],!!i.try,this.names.authors.get(tag));
+    if (command === "scenes") return storyList(this.page);
+    if (command === "scene") return storyApply(this.page, i.steps as StoryEdit[], !!i.try, this.names.authors.get(tag));
     if (command === "speed_tests") {
       const status = this.page.speedTests?.(i.action as Parameters<NonNullable<Page["speedTests"]>>[0]);
       return status ? { ok:true, status } : { ok:false, error:"Speed tests are unavailable here." };

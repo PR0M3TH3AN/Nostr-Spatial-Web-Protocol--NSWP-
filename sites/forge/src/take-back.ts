@@ -1,10 +1,12 @@
 /**
  * "Take back what <name> did": the steps that put the world back as it stood before somebody's edits, as far as nothing was
  * built on them since. A piece goes back only while it still is as they left it, and while nothing that stays holds on to it or
- * stands on it. Of the paint each color, and each effect of the world's own, is a piece.
+ * stands on it. Of the paint each color, and each effect of the world's own, is a piece. So is each character, each scene, and who
+ * a character is.
  */
 import { original, type Paint } from "./catalog.js";
 import type { Effects } from "./fx-data.js";
+import { inScene, sceneOf, type Kept } from "./story-data.js";
 import { strokeBox } from "./voxel/field.js";
 import { toPlan, type Frame } from "./voxel/frame.js";
 import type { Recipe, Stroke } from "./voxel/recipe.js";
@@ -26,11 +28,16 @@ function parts(p: Paint = original): Map<string, Content> {
   for (const e of own ?? []) out.set(OWN + e.id, { is: e });
   return out;
 }
-/** The world with its paint in pieces. */
+// Lists that a step says as a whole: "cast 7", "scenes 3", "people 7".
+const LISTS = ["cast", "scenes", "people"] as const, listed = (name: string) => LISTS.find((l) => name.startsWith(l + " "));
+const called = (field: string, v: Kept) => { const { id } = v as { id?: unknown }; return field + " " + (typeof id === "number" ? id : JSON.stringify(v)); };
+const entries = (field: string, c?: Content) => new Map(((c?.is ?? []) as Kept[]).map((v) => [called(field, v), { is: v } as unknown as Content]));
+/** The world with its paint and these lists in pieces. */
 function opened(l: Lists): Lists {
   const rest = new Map(l.rest), paint = rest.get("paint")?.is as Paint | undefined;
   rest.delete("paint");
   for (const [k, v] of parts(paint)) rest.set(k, v);
+  for (const l of LISTS) { const all = entries(l, rest.get(l)); rest.delete(l); for (const [k, v] of all) rest.set(k, v); }
   return { ...l, rest };
 }
 /** The paint again. All as it came: a world without any. */
@@ -40,16 +47,21 @@ function painted(rest: Lists["rest"]): Paint | undefined {
   const out = { ...Object.fromEntries(get(PAINT).filter(([k]) => !k.startsWith("effects "))), ...(Object.keys(effects).length ? { effects } : {}) } as unknown as Paint;
   return same(out as unknown as Content, original as unknown as Content) ? undefined : out;
 }
-/** A step on the paint, as steps on its pieces. */
+/** A step on the paint or on one of these lists, as steps on its pieces. */
 function inParts(step: RecordStep): RecordStep[] {
   const [op, what, name, value] = step;
-  if (what !== "rest" || name !== "paint") return [step];
-  const a = parts((op === "cut" ? value.is : op === "set" ? step[4].is : undefined) as Paint | undefined), b = parts((op === "cut" ? undefined : value.is) as Paint | undefined);
+  const list = what === "rest" ? LISTS.find((l) => l === name) : undefined, all = (c?: Content) => (list ? entries(list, c) : parts(c?.is as Paint | undefined));
+  if (what !== "rest" || name !== "paint" && !list) return [step];
+  const a = all(op === "cut" ? value : op === "set" ? step[4] : undefined), b = all(op === "cut" ? undefined : value);
   return [...new Set([...a.keys(), ...b.keys()])].flatMap((k): RecordStep[] => { const x = a.get(k), y = b.get(k); return !x ? [["add", "rest", k, y!]] : !y ? [["cut", "rest", k, x]] : same(x, y) ? [] : [["set", "rest", k, y, x]]; });
 }
 
-/** What this one holds on to: an effect at another effect, at a thing or at the design it plays, a passage at its two rooms. */
-function holdsOn(what: What, c: Content): [What, string][] {
+/** What this one holds on to: an effect at another effect, at a thing or at the design it plays, a passage at its two rooms, and what is said at who says it. */
+function holdsOn(what: What, c: Content, name: string): [What, string][] {
+  if (what === "rest") {
+    const v = c.is as Kept, list = listed(name), s = list === "scenes" ? sceneOf(v) : undefined;
+    return s ? [...inScene(s)].map((id) => ["rest", "cast " + id]) : list === "people" ? [["rest", called("cast", v)]] : [];
+  }
   if (what === "joint") return (c as unknown as string[]).map((n) => ["block", n]);
   if (what !== "effect") return [];
   return [
@@ -105,7 +117,7 @@ export function* goingBack(world: Lists, edits: readonly Theirs[]): Generator<un
     const then = copied(small);
     for (const s of stepsOf(going, models, small)) put(then, s);
     const missing = new Set<string>();
-    for (const what of ["effect", "joint"] as const) for (const [name, c] of then[what]) for (const [w, n] of holdsOn(what, c)) {
+    for (const what of ["effect", "joint", "rest"] as const) for (const [name, c] of then[what]) for (const [w, n] of holdsOn(what, c, name)) {
       if (then[w].has(n)) continue;
       // Either this one stays away, or what it holds on to stays.
       missing.add(w + " " + n);
@@ -119,8 +131,16 @@ export function* goingBack(world: Lists, edits: readonly Theirs[]): Generator<un
   // In the order they were done.
   if (ground.length && still.length) { const goes = new Set(going); going = all.filter((p) => goes.has(p)); }
   yield;
-  const steps = stepsOf(going, models, now), plain = steps.filter(([, what, name]) => what !== "rest" || !name.startsWith(PAINT));
-  if (plain.length < steps.length) {
+  const steps = stepsOf(going, models, now), plain = steps.filter(([, what, name]) => what !== "rest" || !name.startsWith(PAINT) && !listed(name));
+  for (const l of LISTS) {
+    const by = new Map(steps.flatMap(([op, what, name, v]) => (what === "rest" && listed(name) === l ? [[name, op === "cut" ? undefined : v.is as Kept] as const] : [])));
+    if (!by.size) continue;
+    const was = world.rest.get(l), is = ((was?.is ?? []) as Kept[]).flatMap((v) => { const k = called(l, v), to = by.has(k) ? by.get(k) : v; by.delete(k); return to ?? []; });
+    is.push(...[...by.values()].filter((v) => !!v));
+    if (is.length) plain.push(was ? ["set", "rest", l, { is }, was] : ["add", "rest", l, { is }]);
+    else if (was) plain.push(["cut", "rest", l, was]);
+  }
+  if (steps.some(([, what, name]) => what === "rest" && name.startsWith(PAINT))) {
     const then = copied(now), was = world.rest.get("paint");
     for (const s of steps) put(then, s);
     const is = painted(then.rest);

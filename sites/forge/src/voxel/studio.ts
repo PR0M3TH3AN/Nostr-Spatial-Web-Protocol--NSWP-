@@ -20,6 +20,7 @@ import {roadSettings,type Road} from "../road-data.js";
 import {readAssets,fitBodies,type Asset} from "../studio-assets.js";
 import {surfaces3D} from "../geology.js";
 import {chrRead,type ChrAnchor} from "../character-level-data.js";
+import { readScenes, readPeople, type Kept } from "../story-data.js";
 import {readRanger,type Ranger} from "../ranger.js";
 import {readRules,type PlayRule} from "../play-rules.js";
 import {readInputs,type Inputs} from "../input-map.js";
@@ -281,6 +282,9 @@ export interface Studio {
   rules?: PlayRule[];
   game?: GameLayout;
   cast?: ChrAnchor[];
+  /** What they say, and who they are: name and voice (world format 58). */
+  scenes?: Kept[];
+  people?: Kept[];
   ranger?: Ranger;
   dive?: number; // Channel of refill stations, independent of meter visibility.
   wind?:WindSettings;
@@ -473,6 +477,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       throw Error("Place the object inside the map.");
   }
   const inputs=s.inputs===undefined?undefined:readInputs(s.inputs);
+  const scenes=readScenes(s.scenes),people=readPeople(s.people);
   if(panels?.some(p=>p.input&&!inputs?.[p.input]))throw Error("Assign a world action to this button.");
   return {
     ...(s.vans===undefined?{}:{vans:readVans(s.vans,half,bottom,top)}),
@@ -487,6 +492,8 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     ...(rules ? {rules} : {}),
     ...(s.game !== undefined ? {game:decodeGameLayout(s.game)} : {}),
     ...(s.cast !== undefined ? {cast:chrRead(s.cast,half)} : {}),
+    ...(scenes ? {scenes} : {}),
+    ...(people ? {people} : {}),
     ...(s.ranger !== undefined ? {ranger:readRanger(s.ranger)} : {}),
     ...(s.dive !== undefined ? {dive:n(s.dive,1,16)} : {}),
     ...(s.motion !== undefined ? {motion:readMotion(s.motion)} : {}),

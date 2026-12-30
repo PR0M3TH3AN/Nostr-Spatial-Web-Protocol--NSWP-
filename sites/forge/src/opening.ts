@@ -12,11 +12,14 @@ import { needsNewer, newerWords, stateRoot, newRecipe, type Recipe } from "./vox
  *  of its own: it has no account, and what is tried there never touches a world kept here. */
 export const newRooms = "https://nswp-forge-preview.vercel.app/?tour=next-valley";
 
+/** The way back from a room that was put beside a preview, which has no halls of its own. */
+export const liveDevWorlds = "https://forge.bitblocks.network/dev/";
+
 // Shortcuts to our own pages. Carry only the headset request, never editor links or invitations.
 // The kit consumes the arrival fragment before the 320 m reporting eligibility check.
 // Whoever presses this meant to leave, so the browser isn't to ask "Leave site?": in a headset that question may never be
 // seen. What was drawn is kept on the device before this is called.
-export function openForgePage(path: TourPath | typeof DEV_WORLD | "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/" | typeof newRooms, immersive: boolean) {
+export function openForgePage(path: TourPath | typeof DEV_WORLD | "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/" | typeof newRooms | typeof liveDevWorlds, immersive: boolean) {
   const page = new URL(path, location.origin), target = page.href;
   // What this visit has is for our own pages alone: another site, ours too, learns only that they came in a headset.
   const to = immersive ? buildArrivalUrl(target, { ...(page.origin === location.origin ? sameVisit() : {}), immersive: true }) : target;

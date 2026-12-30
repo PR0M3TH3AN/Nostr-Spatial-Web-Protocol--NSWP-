@@ -162,3 +162,19 @@ it("two people place characters, change them and take them away, and each sees t
   expect(there()).toEqual([["mara", 6000, 90, 150, "follow"]]);
   expect(a.f.root).toBe(b.f.root);
 });
+
+it("whoever deletes one that speaks is told what goes along, both lose the same words, and Undo gives them back to both", async () => {
+  const { cast, lab, people, MARLOW } = await import("./lab-scene.js"), { studio: empty } = await import("../src/voxel/studio.js"), { ChrLevel } = await import("../src/character-level.js"), { a, b, beat } = await together();
+  const rows = new Map<string, { act(v?: string): unknown }>(), tool = b.f.cast = new ChrLevel(b.f.kit, b.f); tool.actions((r) => rows.set(r.id, r));
+  const settle = async (work: unknown) => { let over = false; void Promise.resolve(work).then(() => { over = true; }); for (let i = 0; i < 12 && !over; i++) await beat(1); expect(over).toBe(true); await beat(2); };
+  const told = () => [a, b].map(({ f }) => { const s = f.recipe().studio!; return [s.cast ?? [], s.scenes ?? [], s.people ?? []]; });
+  await settle(a.f.change({ ...empty(), ...a.f.recipe().studio, cast, scenes: [lab], people }));
+  expect(told()).toEqual([[cast, [lab], people], [cast, [lab], people]]);
+  tool.open(); (tool as any).select(MARLOW); b.said.length = 0;
+  await settle(rows.get("fg-cast-remove")!.act());
+  expect(b.said).toContain("Marlow and 2 lines deleted. Undo brings them back.");
+  const [x, y] = told(); expect(y).toEqual(x); expect(x).toMatchObject([[cast[0]], [{ lines: [{ id: 1 }, { id: 4 }] }], [people[0]]]);
+  // As it says.
+  await settle(b.f.undo());
+  expect(told()).toEqual([[cast, [lab], people], [cast, [lab], people]]);
+});

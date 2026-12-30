@@ -1,0 +1,122 @@
+import * as T from "three";
+import { CAPTION_BOX, IN_SCENE } from "nswp-sdk/music";
+
+/** A text in rows no wider than `width`. A word that is wider by itself is cut. */
+export function fold(text: string, width: number, measure: (s: string) => number): string[] {
+  const rows: string[] = [];
+  let row = "";
+  for (let word of text.split(/\s+/u).filter(Boolean)) {
+    if (row && measure(row + " " + word) <= width) { row += " " + word; continue; }
+    if (row) rows.push(row);
+    while (measure(word) > width) {
+      const letters = [...word];
+      let n = letters.length - 1;
+      while (n > 1 && measure(letters.slice(0, n).join("")) > width) n--;
+      rows.push(letters.slice(0, n).join(""));
+      word = letters.slice(n).join("");
+    }
+    row = word;
+  }
+  if (row) rows.push(row);
+  return rows;
+}
+
+const yellow = "#ffd779";
+const W = 1024, H = 384, size = 52, step = 64, side = 40;
+/** In a headset it hangs lower than a song's words do, over legs and not over hands, and is a little smaller. */
+export const low = { ahead: IN_SCENE.ahead, below: 0.57, width: 1.15 };
+/** What a character says, always in view: at the foot of the screen, or low ahead in a headset. It is drawn again for a new line only. */
+export class StoryWords {
+  private readonly canvas = document.createElement("canvas");
+  private readonly g = this.canvas.getContext("2d")!;
+  private readonly map: T.CanvasTexture;
+  private readonly material: T.MeshBasicMaterial;
+  readonly ahead: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
+  readonly box = document.createElement("div");
+  private readonly name = document.createElement("div");
+  private readonly text = document.createElement("div");
+  private said = "";
+  private placed = false;
+  private readonly eye = new T.Vector3();
+  private readonly want = new T.Vector3();
+  constructor(private readonly group: T.Object3D, private readonly page: { append(e: HTMLElement): void } = document.body) {
+    this.canvas.width = W;
+    this.canvas.height = H;
+    this.map = new T.CanvasTexture(this.canvas);
+    this.map.colorSpace = T.SRGBColorSpace;
+    this.map.generateMipmaps = false;
+    this.map.minFilter = T.LinearFilter;
+    this.material = new T.MeshBasicMaterial({ map: this.map, transparent: true, depthWrite: false, toneMapped: false, fog: false });
+    this.ahead = new T.Mesh(new T.PlaneGeometry(1, H / W), this.material);
+    this.ahead.name = "Forge words ahead";
+    this.ahead.visible = false;
+    this.ahead.raycast = () => {};
+    group.add(this.ahead);
+    // From edge to edge, so that a line folds at the edge of a phone and not at the middle of it.
+    Object.assign(this.box.style, CAPTION_BOX, { left: "0", right: "0", margin: "0 auto", width: "fit-content", transform: "none", boxSizing: "border-box", maxWidth: "min(92vw, 760px)" });
+    Object.assign(this.name.style, { color: yellow, fontSize: "0.7em" });
+    this.box.append(this.name, this.text);
+    this.box.className = "forge-story-words";
+    // Read out once by a screen reader, when it changes.
+    this.box.setAttribute("role", "status");
+    this.page.append(this.box);
+  }
+  /** `inside`: worn, where no page is seen over the world. */
+  show(name: string, text: string, view: { eye: T.Vector3Like; forward: T.Vector3Like; inside: boolean }, dt: number) {
+    const said = name + "\n" + text;
+    if (said !== this.said) {
+      this.said = said;
+      this.draw(name, text);
+      this.name.textContent = name;
+      this.text.textContent = text;
+    }
+    this.eye.copy(view.eye);
+    this.box.style.opacity = view.inside ? "0" : "1";
+    this.ahead.visible = view.inside;
+    if (!view.inside) { this.placed = false; return; }
+    const { x, z } = view.forward, n = Math.hypot(x, z) || 1;
+    this.want.set(this.eye.x + (x / n) * low.ahead, this.eye.y - low.below, this.eye.z + (z / n) * low.ahead);
+    // It follows gently, and doesn't sway with each small turn of the head.
+    if (this.placed) this.ahead.position.lerp(this.want, 1 - Math.exp(-dt / 0.5));
+    else this.ahead.position.copy(this.want);
+    this.placed = true;
+    this.ahead.scale.setScalar(low.width);
+    this.turn(this.ahead);
+  }
+  private turn(m: T.Object3D) {
+    const { x, y, z } = m.position;
+    m.rotation.set(-Math.atan2(this.eye.y - y, Math.hypot(this.eye.x - x, this.eye.z - z)), Math.atan2(this.eye.x - x, this.eye.z - z), 0, "YXZ");
+  }
+  hide() {
+    this.placed = false;
+    this.said = "";
+    this.ahead.visible = false;
+    this.box.style.opacity = "0";
+    if (this.name.textContent) this.name.textContent = this.text.textContent = "";
+  }
+  private draw(name: string, text: string) {
+    const { g } = this;
+    g.clearRect(0, 0, W, H);
+    g.font = `600 ${size}px system-ui, sans-serif`;
+    const rows = fold(text, W - 2 * side, (s) => g.measureText(s).width).slice(0, 4);
+    const tall = 74 + rows.length * step + 22, top = H - tall;
+    g.fillStyle = "rgba(8, 12, 16, 0.78)";
+    g.beginPath();
+    g.roundRect(4, top + 4, W - 8, tall - 8, 28);
+    g.fill();
+    g.textAlign = "center";
+    g.fillStyle = "#f2f3f6";
+    rows.forEach((row, i) => g.fillText(row, W / 2, top + 74 + step * i + size * 0.86));
+    g.font = "600 34px system-ui, sans-serif";
+    g.fillStyle = yellow;
+    g.fillText(name, W / 2, top + 52);
+    this.map.needsUpdate = true;
+  }
+  dispose() {
+    this.box.remove();
+    this.ahead.removeFromParent();
+    this.ahead.geometry.dispose();
+    this.material.dispose();
+    this.map.dispose();
+  }
+}

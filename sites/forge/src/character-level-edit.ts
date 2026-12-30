@@ -4,6 +4,7 @@ import { studio, type Studio } from "./voxel/studio.js";
 import { entrance } from "./entities.js";
 import { chrBehavior, chrLevelCards, chrPeople, chrLimit, chrRadius, chrRead, chrWrites,
   type ChrAnchor, type ChrBehavior, type ChrPerson } from "./character-level-data.js";
+import { namedHere, personOf, withoutPerson } from "./story-data.js";
 
 export type ChrEdit = {
   do: "place" | "change" | "remove";
@@ -59,17 +60,20 @@ export type ChrLevelSite = {
 // Headless Workshop pages have no controller. Each such page is one visit.
 const chrPages=new WeakMap<Page,ChrVisit>();
 export function chrEndVisit(page:Page){chrPages.delete(page);}
-function chrSession(page:Page){
+export function chrSession(page:Page){
   if(page.cast)return page.cast.visit;
   let visit=chrPages.get(page);
   if(!visit)chrPages.set(page,visit=new ChrVisit());
   return visit;
 }
 
-/** By chance, so that two who each add one on a device of their own seldom give the same number (character-join.ts). */
-export const chrPick={free(taken:(id:number)=>boolean){
+/**
+ * By chance, so that two who each add one on a device of their own seldom give the same number (character-join.ts), and a new one
+ * hardly ever gets that of one long gone. `most`: the highest that every reader takes.
+ */
+export const chrPick={free(taken:(id:number)=>boolean,most=2147483647){
   let id=0;
-  do id=1+Math.floor(Math.random()*999999);while(taken(id));
+  do id=1+Math.floor(Math.random()*most);while(taken(id));
   return id;
 }};
 
@@ -90,9 +94,12 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
   const list=[...source.cast??[]], ids:number[]=[], following=new Set(visit.following);
   const limits=recipe.boundsMm;
   // Never one that this visit has met, also if it was removed in this job.
-  const made=new Set<number>();
+  const made=new Set<number>(),named=namedHere(source);
+  // What they say goes with them.
+  let told=source;
+  const also:string[]=[];
   const allocate=()=>{
-    const id=chrPick.free(id=>id<visit.next||visit.reserved.has(id)||made.has(id)||!!source.cast?.some(a=>a.id===id));
+    const id=chrPick.free(id=>id<visit.next||visit.reserved.has(id)||made.has(id)||named.has(id)||!!source.cast?.some(a=>a.id===id));
     made.add(id);
     return id;
   };
@@ -111,6 +118,10 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
       if(Object.keys(step).length!==2) throw Error("Give just the character number to remove.");
       following.delete(old.id);
       list.splice(index,1);
+      const name=told.people?.map(personOf).find(p=>p?.id===old.id)?.name??chrLevelCards.find(c=>c.who===old.who)!.title;
+      const {studio:rest,lines}=withoutPerson(told,old.id);
+      told=rest;
+      if(lines)also.push(name+" and "+(lines===1?"1 line":lines+" lines")+" deleted.");
       continue;
     }
     const mm=(n:number)=>Math.round(n*1000)+0; // + 0: a world holds no -0
@@ -138,12 +149,12 @@ function chrPlan(page:Page, steps:readonly ChrEdit[], visit:ChrVisit) {
     else if(a.mode!=="follow")following.delete(a.id);
     ids.push(a.id);
   }
-  const value={...source};
+  const value={...told};
   if(list.length)value.cast=chrRead(list,limits[3]);
   else delete value.cast;
   // A job can remove its own placement. Only return numbers for residents
   // still present when the job finishes.
-  return {value,ids:ids.filter(id=>list.some(a=>a.id===id)).map(id=>visit.handle(id)),following,made};
+  return {value,ids:ids.filter(id=>list.some(a=>a.id===id)).map(id=>visit.handle(id)),following,made,also:also.join(" ")};
 }
 
 // Normalization can change field order when a file is reopened.
@@ -158,7 +169,7 @@ export async function chrApply(page:Page, steps:ChrEdit[], preview=false, by?:Au
     const busy=page.busy();
     if (busy&&!preview) return {ok:false,busy:true,error:busy};
     const recipe=page.recipe(), visit=chrSession(page), before=visit.following;
-    const {value,ids,following,made}=chrPlan(page,steps,visit);
+    const {value,ids,following,made,also}=chrPlan(page,steps,visit);
     const original=recipe.studio?.cast;
     const changed=!chrSame(original,value.cast);
     const invited=before.size!==following.size||[...before].some(id=>!following.has(id));
@@ -177,7 +188,7 @@ export async function chrApply(page:Page, steps:ChrEdit[], preview=false, by?:Au
       visit.reserve(original??[]);
       for(const id of made)visit.reserved.add(id);
     }
-    return {ok:true,ids,preview,available:chrLimit-(value.cast?.length??0),
+    return {ok:true,ids,preview,...(also?{also:also+" Undo brings them back."}:{}),available:chrLimit-(value.cast?.length??0),
       characters:value.cast?.map(a=>chrShow(a,visit,following))??[]};
   } catch(e){return {ok:false,error:(e as Error).message};}
 }
@@ -188,7 +199,7 @@ export async function chrApply(page:Page, steps:ChrEdit[], preview=false, by?:Au
  */
 export async function chrShare(page:Page, steps:ChrEdit[], send:(value:Studio)=>Promise<unknown>):Promise<Answer> {
   try {
-    const visit=chrSession(page), was=page.recipe().studio?.cast, {value,ids,following,made}=chrPlan(page,steps,visit);
+    const visit=chrSession(page), was=page.recipe().studio?.cast, {value,ids,following,made,also}=chrPlan(page,steps,visit);
     if(!chrSame(was,value.cast)){
       await send(value);
       const now=page.recipe().studio?.cast??[], find=(list:readonly ChrAnchor[]|undefined,id:number)=>list?.find(a=>visit.handle(a.id)===id);
@@ -199,7 +210,7 @@ export async function chrShare(page:Page, steps:ChrEdit[], send:(value:Studio)=>
     }
     visit.following=following;
     visit.refresh?.();
-    return {ok:true,ids};
+    return {ok:true,ids,...(also?{also:also+" Undo brings them back."}:{})};
   } catch(e){return {ok:false,error:(e as Error).message};}
 }
 

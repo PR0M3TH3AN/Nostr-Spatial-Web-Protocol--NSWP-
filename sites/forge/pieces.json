@@ -122,6 +122,22 @@
       "due": 75
     },
     {
+      "name": "Story",
+      "gives": "Write what characters say, and when. Worlds with such scenes open and play already",
+      "where": ["switch:--story"],
+      "missing": "Open it in the first update after the one that reads world format 58",
+      "who": "Orchestrator",
+      "due": 76
+    },
+    {
+      "name": "The Acting Lab",
+      "gives": "Hand something over or wave, and two characters do what you did",
+      "where": ["switch:--acting"],
+      "missing": "Try it in a headset with real hands",
+      "who": "Orchestrator",
+      "due": 76
+    },
+    {
       "name": "World tour",
       "gives": "Visit example worlds and meet characters",
       "where": ["branch:800675c93524", "branch:9ea418c43dfa", "branch:90628a23f8ca", "branch:a3325a3d511d", "branch:3bee9eb1cd5e", "branch:ef5208af6e1b", "branch:5039de4b7140"],
