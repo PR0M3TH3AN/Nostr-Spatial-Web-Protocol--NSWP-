@@ -4,6 +4,7 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge: world format 53 is read, kept and drawn: trees in winter** (`sites/forge/src/bare-controls.ts`, `bare-branches.ts`): crooked, bare, split or broken, hung with vines, fallen, or a pile of brush; and low plants from 5 cm to 4 m. No tool here makes one yet; that follows at least one release later. A world with a survey van too says 56, and whoever reads 56 reads 53.
 - **The Forge has one Library** (`--library`): plants, materials, models, lights, effects, skies and weather in one place, with one search, on a desk, a phone
   and in a headset. Select chooses a model that stands in the level, to move, turn, size or delete that very copy. Building together, ready models and new kinds
   of plants go in for everyone, and whoever has to reload first is named.
