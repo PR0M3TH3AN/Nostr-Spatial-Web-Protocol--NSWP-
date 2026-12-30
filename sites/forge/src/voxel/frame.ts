@@ -105,7 +105,7 @@ export function freeWall(a: number[], end: number[], height: number, thickness: 
   const w = Math.round(Math.hypot(dx,dz)*1000);
   const x = Math.round((a[0]+end[0])*500-w/2);
   const z = Math.round((a[2]+end[2])*500-thickness/2);
-  const b: Block = { x,z,y:Math.round(a[1]*1000),w,d:thickness,h:height,finish,thickness,type:"wall" };
+  const b: Block = { x,z,y:Math.round(a[1]*1000),w,d:thickness,h:height,finish,thickness:Math.min(500,thickness),type:"wall" };
   const frame = angleFrame(b, Math.round(Math.atan2(dz,dx)*18000/Math.PI));
   if (frame) b.frame = frame;
   return b;

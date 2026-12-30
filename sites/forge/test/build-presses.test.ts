@@ -6,6 +6,7 @@ import {useTool} from "../src/build-tools.js";
 import {faceCuts,roundShapes} from "../src/new-kinds.js";
 import {newRecipe,recipeText} from "../src/voxel/recipe.js";
 import {entrance} from "../src/voxel/openings.js";
+import {freeWall} from "../src/voxel/frame.js";
 import {layout} from "../src/voxel/studio.js";
 import {selection} from "../src/transform-selection.js";
 import {buildPage,rooms} from "./build-page.js";
@@ -264,4 +265,46 @@ it("offers a real arch on the page of the shape, where the offer goes with its b
     expect(b.penFace.meant).toBeUndefined();
     expect(say.mock.calls).toEqual([["Now it's a real arch."]]);
   }finally{faceCuts.open=cutsWere;roundShapes.open=roundWere;}
+});
+
+it("Curve stands beside Wall, and Edge and Point are offered only where they do something",async()=>{
+  const {partFits,partTool,toolOn}=await import("../src/build-tools.js");
+  const {f,b}=await buildPage(),say=vi.spyOn(f.kit.controls,"say");
+  chooseMode(f,"Build");
+  useTool(f,"Curve",()=>{});
+  expect([b.tool,b.tracing,toolOn(f,"Curve"),toolOn(f,"Wall")]).toEqual(["wall",true,true,false]);
+  useTool(f,"Wall",()=>{});
+  expect([b.tool,b.tracing,toolOn(f,"Curve"),toolOn(f,"Wall")]).toEqual(["wall",false,false,true]);
+  b.pick=null;
+  expect([partFits(f,"Edge"),partFits(f,"Point")]).toEqual([true,true]);
+  await f.change({...b.state,blocks:[...b.state.blocks,freeWall([0,5,20],[4,5,20],2500,200,"gray")]});
+  f.setMode("off","select");b.pick={index:b.state.blocks.length-1,light:false};
+  expect([partFits(f,"Face"),partFits(f,"Edge"),partFits(f,"Point")]).toEqual([true,false,false]);
+  partTool(f,"Edge");
+  expect(say.mock.lastCall?.[0]).toBe("A wall has only its ends to pull. Take Scale for them.");
+  // A free wall has no doors yet: it stays chosen, and the tool stays as it was.
+  useTool(f,"Doors & windows",()=>{});
+  expect(say.mock.lastCall?.[0]).toBe("Only rooms take this for now.");
+  expect(b.selectedBlock?.type).toBe("wall");
+  b.pick=null;useTool(f,"Material",()=>{});
+  expect(say.mock.lastCall?.[0]).toBe("Press the wall, floor or ceiling you want first.");
+});
+
+it("each tool in Build keeps its own thickness, which says where it ends, and outside it one number goes for all",async()=>{
+  const {f,b,row}=await buildPage(),slider=()=>row("fg-tune-width").slider as {value():number;max():number;text():string};
+  b.thickness=200;
+  chooseMode(f,"Build");
+  useTool(f,"Wall",()=>{});await row("fg-tune-width").act(String(slider().max()));
+  expect([b.thickness,slider().text()]).toEqual([3000,"3 m, the most"]);
+  useTool(f,"Floor",()=>{});expect(b.thickness).toBe(200);
+  await row("fg-tune-width").act("250");expect([b.thickness,slider().text()]).toEqual([350,"0.35 m"]);
+  useTool(f,"Curve",()=>{});expect([b.thickness,slider().text()]).toEqual([500,"0.5 m, the most"]);
+  useTool(f,"Room",()=>{});expect([b.thickness,slider().max()]).toEqual([200,400]);
+  useTool(f,"Wall",()=>{});expect(b.thickness).toBe(3000);
+  // As thick as it was drawn, in a form that every reader takes.
+  const thick=freeWall([0,5,20],[4,5,20],2500,3000,"gray");
+  expect([thick.d,thick.thickness]).toEqual([3000,500]);
+  expect(layout({...b.state,blocks:[...b.state.blocks,thick]}).blocks.at(-1)).toMatchObject({d:3000,thickness:500});
+  chooseMode(f,"World");
+  expect(b.thickness).toBe(200);
 });

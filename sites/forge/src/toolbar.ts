@@ -872,7 +872,9 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     const drawingTool=b.tool==="wall" || b.tool==="room" || b.tool==="floor";
     plants.hidden=!wide.matches && !!b.tool && b.tool!=="plant";
 
-    trace.hidden=!drawingTool;
+    // Build has Curve in its rack, beside Wall.
+    trace.hidden=!drawingTool||b.building&&b.tool==="wall";
+    label(trace,b.building?"Curve":"Trace");
     hints.hidden=!drawingTool && b.tool!=="path" && !b.selectedBlock?.sketch;
     label(hints,b.alignment.mode==="Off"?"No hints":b.alignment.mode);
     const spawn=b.tool==="spawn";

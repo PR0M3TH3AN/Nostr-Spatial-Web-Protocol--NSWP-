@@ -213,7 +213,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   // Sliders on the desk and in a headset alike. They replace the buttons that stepped these values.
   const shapeHidden = () => b.tool!=="room" && b.tool!=="wall";
   environment.slider("fg-tune-wall-height","Wall height",shapeHidden,()=>b.height,async n=>{b.height=Math.round(n/50)*50; c.add();},12000,2500,metres);
-  environment.slider("fg-tune-width","Thickness",()=>shapeHidden()&&b.tool!=="floor",()=>b.thickness,async n=>{b.thickness=Math.round(n/10)*10; c.add();},500,100,metres);
+  environment.slider("fg-tune-width","Thickness",()=>shapeHidden()&&b.tool!=="floor",()=>b.thickness,async n=>{b.thickness=Math.round(n/10)*10; c.add();},()=>b.thickest,100,
+    n=>metres(n)+(b.building&&n===b.thickest?", the most":""));
   environment.slider("fg-tune-path","Path width",()=>b.tool!=="path",()=>b.pathWidth,async n=>{b.pathWidth=Math.round(n/50)*50;c.add();},6000,400,metres);
   function sectionFor(id: Tool) {
     return id === "light" ? "lighting" : id === "select" ? f.panel : "build";
@@ -257,8 +258,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   tool("select", "Select", "pin");
   tool("path", "Path", "raise");
   add({
-    id: "fg-trace", label: "Trace", icon: "raise",
-    hidden: () => b.tool!=="wall" && b.tool!=="floor" && b.tool!=="room",
+    id: "fg-trace", label: () => b.building ? "Curve" : "Trace", icon: "raise",
+    hidden: () => b.building && b.tool==="wall" || b.tool!=="wall" && b.tool!=="floor" && b.tool!=="room",
     on: () => b.tracing,
     act() { b.tracing=!b.tracing; b.alignment.reset(); },
   });
@@ -528,7 +529,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   faces.forEach((face, side) => add({
     id: "fg-join-" + side, icon: "room",
     hidden: () => !neighbour(side),
-    label: () => (neighbour(side)?.remove ? "Disconnect" : "Connect rooms") + " · " + face,
+    label: () => (neighbour(side)?.remove ? "Disconnect" : "Connect rooms") + " · " + (b.building ? wallName(b.selectedBlock!,face).toLowerCase() : face),
     act: () => change(s => toggleConnection(s,b.pick!.index,face)),
   }));
   add({

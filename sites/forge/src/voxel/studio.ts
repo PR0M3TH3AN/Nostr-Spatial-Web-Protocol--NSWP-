@@ -365,7 +365,7 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
       w = n(b.w, 100, frame ? 91000 : 64000),
       d = n(b.d, 100, frame ? 91000 : 64000),
       h = n(b.h, 100, 12000),
-      thickness = n(b.thickness, 100, 500);
+      thickness = n(b.thickness, 100, MOST_THICK);
     if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d,half)) || p.y + h > top || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
     if (tall && type==="room" && p.y-thickness<bottom) throw Error("Raise the room floor.");
@@ -580,6 +580,8 @@ export function approach(room: Block, neighbours: Block[]): Face | undefined {
   return result;
 }
 
+/** The most that a piece's `thickness` can say. */
+export const MOST_THICK = 500;
 export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish, edge?: 0 | 2, exactStart=false, exactEnd=false): Block {
   const round = (v: number) => Math.round((v * 1000) / snap) * snap || 0;
   // When extending an off-grid building, keep its seam and storey exact
@@ -591,7 +593,7 @@ export function footprint(type: Brush, start: number[], end: number[], snap: num
   const w = Math.abs(x1 - x),
     d = Math.abs(z1 - z),
     y = exactStart || snap === 1 || edge !== undefined ? Math.round(start[1]*1000) || 0 : Math.round((start[1] * 1000) / 50) * 50 || 0;
-  const b = { type, x: Math.min(x, x1), z: Math.min(z, z1), y, w, d, h: height, thickness, finish };
+  const b = { type, x: Math.min(x, x1), z: Math.min(z, z1), y, w, d, h: height, thickness: Math.min(MOST_THICK, thickness), finish };
   if (type === "wall") {
     if (w >= d) {
       b.z = z - thickness / 2;

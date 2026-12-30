@@ -1508,6 +1508,12 @@ export class Forge {
   get shapingGround() { return this.mode === "add" || (this.mode === "dig" && !this.volume); }
   /** Dig: a sphere cut out where the brush is, for tunnels and caves. */
   get digging() { return this.mode === "dig" && this.volume; }
+  /** What a press on nothing says. */
+  private get noSpot() {
+    return this.pen.enabled ? "Choose terrain or a building surface." :
+      this.blockout.building && this.mode === "off" ? "Nothing there: that is sky, or too far away." :
+      "Point at the ground to sculpt it: that is sky, or too far away.";
+  }
   useShape() {
     this.volume = false;
     this.setMode(this.lowering ? "dig" : "add");
@@ -6293,7 +6299,7 @@ export class Forge {
         // A brush is chosen: a press on the view is a stroke, or is told why it isn't (never a walk, never nothing).
         e.stopPropagation();
         if (this.takeEffect(at)) return;
-        if (!at) return this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
+        if (!at) return this.refuse(this.noSpot);
         this.begin(at, "mouse");
       },
       { capture: true },
@@ -6534,13 +6540,13 @@ export class Forge {
     if(!key||this.offered.has(key))return false;
     this.offered.add(key);
     // On the page it stands right over its button, and goes with it. In a headset the next line takes its place.
-    if(!this.inXR&&this.blockout.building)buildMode(this).show("Draw & pull");
+    if(!this.inXR&&this.blockout.building)buildMode(this).show("Draw & pull",true);
     else this.kit.controls.say("That looks like an arch. Press “Make it a real arch” for a smooth one.");
     return true;
   }
   /** In, Through and Out stand on a page that a phone and a headset don't show by themselves. */
   private askDepth(){
-    if(buildEnabled&&roundShapes.open&&this.blockout.building&&this.blockout.penFace.drawn)buildMode(this).show("Draw & pull");
+    if(buildEnabled&&roundShapes.open&&this.blockout.building&&this.blockout.penFace.drawn)buildMode(this).show("Draw & pull",true);
   }
   private closeOutline(){
     try{this.blockout.penFace.close();this.offerArch();this.askDepth();}catch(e){this.refuse((e as Error).message);}
@@ -6861,12 +6867,12 @@ export class Forge {
         this.view.stopArrival();
         if (this.takeEffect(at)) continue;
         if (!at && this.drawsOnMap && this.hand === undefined) this.late.miss(i, performance.now());
-        else if (!at) this.refuse(this.pen.enabled ? "Choose terrain or a building surface." : "Point at the ground to sculpt it: that is sky, or too far away.");
+        else if (!at) this.refuse(this.noSpot);
         else this.begin(at, i);
       } else {
         const came = this.late.look(i, held, !!at, performance.now());
         if (came === "begin") this.begin(at!, i);
-        else if (came) this.refuse("Point at the ground to sculpt it: that is sky, or too far away.");
+        else if (came) this.refuse(this.noSpot);
       }
       if (held && this.hand === i && this.landforms?.peak && !this.landforms.handStarted) this.landforms.hand(o.y);
     }

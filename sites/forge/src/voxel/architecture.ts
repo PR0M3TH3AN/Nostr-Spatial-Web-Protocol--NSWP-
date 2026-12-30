@@ -362,7 +362,7 @@ export function extendRoom(s:Studio,index:number,side:Face,depth:number){
     const rims=other.sketch ? solids(other).map(p=>p.rim) : [[[other.x,other.z],[other.x+other.w,other.z],
       [other.x+other.w,other.z+other.d],[other.x,other.z+other.d]] as Point[]];
     if(rims.some(rim=>intersectRims(footprint,rim.map(p=>worldPoint(other,p)))))
-      throw Error("That wing would overlap another brush. Choose a free wall or reduce its depth.");
+      throw Error("That room would overlap another piece. Choose a free wall or make it less deep.");
   }
   if(!seam(source,wing))throw Error("Move the stairs or choose a free wall.");
   const next={...s,blocks:[...s.blocks,wing],joints:[...(s.joints??[]),[index,s.blocks.length] as [number,number]]};

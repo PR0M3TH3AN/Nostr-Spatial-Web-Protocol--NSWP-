@@ -6,20 +6,23 @@ import { roomLooks } from "./room-looks.js";
 import { roundShapes } from "./new-kinds.js";
 import { offered } from "./decal-data.js";
 import { canClip,corners } from "./voxel/face-edit.js";
+import { isStrip } from "./voxel/sketch.js";
 import { toPlan } from "./voxel/frame.js";
 
+/** A free wall takes neither openings nor finishes yet. */
+export const onlyRooms="Only rooms take this for now.";
 /** What was pulled out of a wall has the color of its room, and none of its own yet. */
 export const noMaterialYet="This piece can't take a material yet.";
 export const rack=[
   ["Tools",["Select","Pan","Library"]],
-  ["Shape",["Room","Wall","Floor","Draw & pull"]],
+  ["Shape",["Room","Wall","Curve","Floor","Draw & pull"]],
   ["Openings",["Doors & windows"]],
   ["Surface",["Material","Decal"]],
   ["Special",["Volumes","Signs"]],
   ["Ground and light",["Dig","Light"]],
 ] as const;
 export type ToolName=typeof rack[number][1][number];
-export const symbols:Partial<Record<ToolName,ArmTool>>={Pan:"Pan",Library:libraryEnabled?"Library":"Kits","Doors & windows":"Room","Draw & pull":"Trace",Material:"Surfaces",Decal:"Paint"};
+export const symbols:Partial<Record<ToolName,ArmTool>>={Pan:"Pan",Library:libraryEnabled?"Library":"Kits","Doors & windows":"Room","Draw & pull":"Raise",Curve:"Trace",Material:"Surfaces",Decal:"Paint"};
 export const gridName=(b:{free:boolean;snap:number})=>"Grid "+(b.free?"off":b.snap/1000+" m");
 export const tabs=["Materials","Pieces","Decals"] as const;
 export type Tab=typeof tabs[number];
@@ -36,10 +39,16 @@ export function recent(f:Forge,tab:Tab){
 export function partTool(f:Forge,part:Part){
   const b=f.blockout,s=buildMode(f);
   if(f.busyDrawing)return;
-  const p=b.selectedBlock;
-  if(part==="Point"&&p&&!p.sketch&&!canClip(p,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index))))
-    return f.refuse("Choose a separate room or a traced outline for points.");
+  if(!partFits(f,part))
+    return f.refuse(b.selectedBlock!.type==="wall"?"A wall has only its ends to pull. Take Scale for them.":"Choose a separate room or a drawn outline for points.");
   s.select(part);
+}
+/** Whether the chosen piece has edges, or points, that can be taken hold of. With nothing chosen the part goes for the next one. */
+export function partFits(f:Forge,part:Part){
+  const b=f.blockout,p=b.selectedBlock;
+  if(!p||part==="Object"||part==="Face")return true;
+  if(part==="Edge")return p.sketch?!isStrip(p):p.type!=="wall";
+  return !!p.sketch||canClip(p,!!b.state.joints?.some(pair=>pair.includes(b.pick!.index)));
 }
 export function toolOn(f:Forge,name:ToolName){
   const s=buildMode(f),b=f.blockout;
@@ -48,13 +57,16 @@ export function toolOn(f:Forge,name:ToolName){
   if(f.library?.active)return false;
   if(name==="Pan")return !f.editing;
   if(b.tool==="select")return name===(s.page==="Materials"?"Material":s.page==="Openings"?"Doors & windows":s.page==="Draw & pull"?s.page:"Select");
+  if(name==="Wall"||name==="Curve")return b.tool==="wall"&&b.tracing===(name==="Curve");
   return name==="Dig"?f.digging:b.tool===(name==="Volumes"?"zone":name==="Signs"?"sign":name.toLowerCase());
 }
 export function useTool(f:Forge,name:ToolName,native:(name:ArmTool)=>void){
   if(f.busyDrawing||f.transitioning||f.playing)return;
   const s=buildMode(f),b=f.blockout;
+  const room=name==="Draw & pull"||name==="Doors & windows";
+  if(room&&b.selectedBlock&&b.selectedBlock.type!=="room")return f.refuse(onlyRooms);
   // The tool of a shape in hand opens its page, and the shape stays.
-  if(name==="Draw & pull"&&b.penFace?.inHand){f.panel="build";return s.show(name);}
+  if(name==="Draw & pull"&&b.penFace?.inHand){f.panel="build";return s.show(name,true);}
   // Looking for something changes no tool, and a finish goes on the face that is chosen.
   if(libraryEnabled&&name==="Library")return native("Library");
   b.handles.clip=undefined;b.handles.focus="Object";
@@ -67,14 +79,15 @@ export function useTool(f:Forge,name:ToolName,native:(name:ArmTool)=>void){
       f.setMode("off");f.panel="build";s.update();return;
     case "Draw & pull": case "Doors & windows": case "Material":
       s.select("Face",name==="Draw & pull"?name:name==="Material"?"Materials":"Openings");
-      if(b.selectedBlock?.type!=="room"&&!(name==="Material"&&b.selectedBlock))f.refuse("Select a room in the world.");
+      if(!b.selectedBlock)f.refuse(room?"Press a room first.":"Press the wall, floor or ceiling you want first.");
       return;
     case "Decal": f.panel="entities";f.setMode("off","decal");return s.show();
     case "Library":return native("Kits");
-    case "Room":case "Floor":case "Wall":case "Light":
+    case "Room":case "Floor":case "Wall":case "Curve":case "Light":
       track(s.pieces,name);
       f.panel=name==="Light"?"lighting":"build";
-      f.setMode("off",name==="Light"?"light":name==="Room"?"room":name==="Wall"?"wall":"floor");
+      f.setMode("off",name==="Light"?"light":name==="Room"?"room":name==="Floor"?"floor":"wall");
+      b.tracing=name==="Curve";
       return s.show();
     default: native(name);
   }
@@ -95,7 +108,8 @@ export function reuse(f:Forge,tab:Tab,label:string,native:(name:ArmTool)=>void,i
     useTool(f,"Decal",native);f.stickers.kind=label as typeof offered[number];f.stickers.erase=false;
     track(buildMode(f).stamps,label);buildMode(f).update();return;
   }
-  if(f.blockout.selectedBlock?.type!=="room")return f.refuse("Select a room face first.");
+  const p=f.blockout.selectedBlock;
+  if(p?.type!=="room")return f.refuse(p?onlyRooms:"Press the wall, floor or ceiling you want first.");
   if(f.blockout.penFace?.selected){
     if(!roundShapes.open)return f.refuse(noMaterialYet);
     return invoke("fg-skin-look-"+label.toLowerCase().replace(" ","-"));

@@ -272,7 +272,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           b.alignment.mode === "Magnet",
           114,
         ]);
-      if (items.has("fg-trace")) options.push(["fg-trace", "Trace", "Trace", b.tracing, 97]);
+      if (items.has("fg-trace")) options.push(["fg-trace", build ? "Curve" : "Trace", "Trace", b.tracing, 97]);
       if (options.length) {
         panel(
           optionX,

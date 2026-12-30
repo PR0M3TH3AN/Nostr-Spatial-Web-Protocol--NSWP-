@@ -3,7 +3,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import type { ArmTool } from "./arm-workspace.js";
 import { buildMode,chooseMode,modes,parts } from "./build-mode.js";
-import { partTool,rack,recent,reuse,symbols,tabs,toolOn,useTool } from "./build-tools.js";
+import { partFits,partTool,rack,recent,reuse,symbols,tabs,toolOn,useTool } from "./build-tools.js";
 
 type Button=(id:string,label:string,x:number,y:number,w:number,h:number,on?:boolean,symbol?:ArmTool,vertical?:boolean,fill?:boolean)=>void;
 const tools=rack.flatMap(([,names])=>[...names]);
@@ -50,7 +50,8 @@ export function armBar(f:Forge,button:Button,x:number,y:number){
   const s=buildMode(f),b=f.blockout;
   const onTable=f.view.active;
   button("act:arm-b-"+(onTable?"stand":"table"),onTable?"Stand inside":"On the table",x+448,y,136,40);
-  parts.forEach((part,i)=>button("act:arm-b-"+part,part,x+74*i,y,72,40,b.tool==="select"&&s.part===part));
+  // The others keep their places.
+  parts.forEach((part,i)=>(partFits(f,part)||s.part===part)&&button("act:arm-b-"+part,part,x+74*i,y,72,40,b.tool==="select"&&s.part===part));
   button("act:arm-b-grid","Grid",x+296,y,66,40,!b.free);
   button("act:arm-b-view","View ▾",x+364,y,82,40);
 }
