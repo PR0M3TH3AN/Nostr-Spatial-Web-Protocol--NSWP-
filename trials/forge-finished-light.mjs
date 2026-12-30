@@ -85,14 +85,14 @@ for (const [level, views] of Object.entries(levels)) {
         // Water, a rock or a steep slope keeps one off some spots beside a house: the next one along that side is taken, for either light the same.
         stood[view] ??= await page.evaluate(async ([from, floor, yaw, pitch, side]) => {
           const f = window.__forge.theForge(), kit = window.__nswpTest, a = yaw * Math.PI / 180, back = [Math.sin(a), Math.cos(a)];
-          for (const [off, along] of side ? [[0, 0], [-2, 0], [2, 0], [0, 4], [0, -4], [-3.5, 0], [-2, 4], [-2, -4], [4, 0], [6, 3]] : [[0, 0]]) {
+          for (const [off, along] of side ? [[0, 0], [-2, 0], [2, 0], [0, 4], [0, -4], [-3.5, 0], [-2, 4], [-2, -4], [4, 0], [6, 3], [-4.5, 0], [-4.5, 4], [-4.5, -4], [-5.2, 6], [-5.2, -6]] : [[0, 0]]) {
             const x = from[0] + off * back[0] + along * back[1], z = from[1] + off * back[1] - along * back[0];
             f.groundOffset = floor; kit.teleport(x, z); kit.face(yaw, pitch);
             await new Promise((r) => setTimeout(r, 500));
             const eye = f.localEye;
             if (!side) return { from: [x, z], floor };
-            // Down at the water's edge one is lifted to where the house stands.
-            if (Math.hypot(eye.x - x, eye.z - z) < .5) return { from: [x, z], floor: floor + Math.max(0, floor + 1.6 - eye.y) };
+            // Not under water, nor down in a ditch.
+            if (Math.hypot(eye.x - x, eye.z - z) < .5 && eye.y > floor + 1) return { from: [x, z], floor };
           }
           return { from, floor, nowhere: true };
         }, [from, floor, yaw, pitch, view.startsWith("side")]);

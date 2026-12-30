@@ -8,7 +8,7 @@ import {radians,toPlan} from "./voxel/frame.js";
 import {RoomMask,roomMaskPars,roomShareVertex,maskDark,maskLive} from "./room-mask.js";
 import {RoomNear} from "./room-near.js";
 import {original} from "./catalog.js";
-import {PlaceLight,pictured,placeChunk,placePars,placeVertex} from "./place-light.js";
+import {PlaceLight,pictured,placeChunk,placeFirst,placePars,placeVertex} from "./place-light.js";
 import { H, W, SITES } from "./probe-grid.js";
 import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
@@ -366,6 +366,7 @@ if(fgLit){
 `;
 /** For the vertex shader of whatever the lamps' shares were baked for. */
 export const roomShares=(way:RoomWay)=>way==="finished"?placeVertex:way==="oldShadows"?roomShareVertex:"";
+export const roomLightFirst=(way:RoomWay,fragment:string)=>way==="finished"?placeFirst(fragment):fragment;
 export const roomLightPars=(way:RoomWay)=>way==="finished"?placePars:livePars+(way==="oldShadows"?"\n#define FG_ROOM_MASK\n"+roomMaskPars:"")+lampPars;
 export function roomLightChunk(lights:string,way:RoomWay) {
   if(way==="finished")return placeChunk(lights);

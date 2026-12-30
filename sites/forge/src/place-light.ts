@@ -29,8 +29,9 @@ uniform ivec3 fgPlaceAt;
 // From this one on they are the open air around a building. There the picture holds the lamps alone, and the rest is lit as ever.
 uniform int fgPlaceInner;
 uniform vec4 fgPlaceMin[${placeRooms}],fgPlaceMax[${placeRooms}],fgPlaceHash;
-flat varying int fgPlaceK,fgPlaceRoom;
+flat varying int fgPlaceKs,fgPlaceRooms;
 flat varying vec4 fgPlaceA,fgPlaceB;
+int fgPlaceK=-2,fgPlaceRoom=-2,fgPlacePast=-2;
 vec4 fgPlacePage(int i){return texelFetch(fgPlaceBook,ivec2(i%${wide},i/${wide}),0);}
 // -1: under the open sky, for certain. -2: in a room whose light isn't in the picture, or perhaps in one.
 int fgPlaceIn(vec3 p){
@@ -64,6 +65,22 @@ void fgPlanePlaced(vec3 p,vec3 n){
   #endif
   // The room is that of the face's middle: all four corners have to agree.
   int room=fgPlaceIn(c+n*.01);
+  #ifdef USE_INSTANCING
+  // A wall that goes on past its room, into the open or into the next one, or a door's outer side: what is there, too. Every corner
+  // looks at the same places in the same order. Each pixel then takes its own side (fgPlaceHere).
+  vec3 reach=abs(p-c);
+  for(int i=0;i<7&&fgPlacePast==-2;i++){
+    vec3 e=c+n*.06;
+    if(i>0){int k=(i-1)/2;if(reach[k]<.1)continue;e[k]+=(i%2==0?1.:-1.)*(reach[k]-.05);}
+    int at=fgPlaceIn(e);
+    if(at!=room&&at!=-2&&room!=-2&&!((at<0||at>=fgPlaceInner)&&(room<0||room>=fgPlaceInner)))fgPlacePast=at;
+  }
+  // The room is the one whose box is asked, whichever of the two the middle lies in.
+  if(fgPlacePast>=0&&fgPlacePast<fgPlaceInner&&(room<0||room>=fgPlaceInner)){
+    fgPlaceRoom=fgPlacePast;fgPlaceK=7;fgPlacePast=room;
+    return;
+  }
+  #endif
   if(room<0){fgPlaceK=room;return;}
   fgPlaceRoom=room;fgPlaceK=7;
   vec3 a=abs(n);
@@ -109,7 +126,12 @@ void fgPlaceLamps(){
 #else
 void fgPlaceLamps(){}
 #endif
-void fgPlaceAround(){if(fgPlaceK>=0&&fgPlaceRoom>=fgPlaceInner)fgPlaceK+=8;}
+void fgPlaceAround(){
+  if(fgPlaceK>=0&&fgPlaceRoom>=fgPlaceInner)fgPlaceK+=8;
+  fgPlaceKs=fgPlaceK;fgPlaceRooms=fgPlaceRoom;
+  if(fgPlacePast==-2||fgPlaceK<0)return;
+  fgPlaceKs|=(fgPlacePast<0?1:fgPlacePast<fgPlaceInner?9:17)<<5;fgPlaceRooms|=(fgPlacePast+2)<<5;
+}
 void fgSharePlane(vec3 p,vec3 n){fgPlanePlaced(p,n);fgPlaceLamps();fgPlaceAround();}
 void fgSharePiece(vec3 origin,vec3 p,vec3 n){fgPiecePlaced(origin,p,n);fgPlaceLamps();fgPlaceAround();}
 `;
@@ -122,7 +144,8 @@ uniform bool fgRoomOn,fgRoomIndirect;
 // The sun is in the picture.
 const bool fgRoomDay=false;
 ${without("noMirrors","const bool fgRoomCapture=false;","uniform bool fgRoomCapture;")}uniform float fgRoomFade;
-flat varying int fgPlaceK,fgPlaceRoom;
+flat varying int fgPlaceKs,fgPlaceRooms;
+int fgPlaceK=-2,fgPlaceRoom=-2;
 flat varying vec4 fgPlaceA,fgPlaceB;
 // A model is lit from its own part or from the air. The walls' picture would be one of the sixteen a headset has, for nothing.
 #ifndef FG_LOOSE
@@ -134,13 +157,21 @@ uniform vec3 fgPlaceWide,fgPlacePiece,fgPlaceDeep;
 // program, and the walls' programs were refused there.
 uniform highp sampler2D fgPlaceBook;
 vec4 fgPlaceRow(int kind,int i){return texelFetch(fgPlaceBook,ivec2(kind*${tableWide}+i,0),0);}
+// First of all in every pixel: which room this is. Only a wall that goes on past its room has to ask.
+void fgPlaceHere(vec3 p){
+  fgPlaceK=fgPlaceKs;fgPlaceRoom=fgPlaceRooms;
+  if(fgPlaceRooms<32)return;
+  fgPlaceK&=31;fgPlaceRoom&=31;
+  if(all(greaterThanEqual(p,fgPlaceRow(0,fgPlaceRoom).xyz))&&all(lessThanEqual(p,fgPlaceRow(1,fgPlaceRoom).xyz)))return;
+  fgPlaceK=(fgPlaceKs>>5)-2;fgPlaceRoom=(fgPlaceRooms>>5)-2;
+}
 // The room's main lamp, and how bright it is just now. Beside it the strongest of the others.
 #ifdef FG_LAMPS
 flat varying vec4 fgLampNow,fgLampBeside;
 flat varying vec2 fgLampMoves;
-vec4 fgPlaceLamp(int room){return fgLampNow;}
-vec4 fgPlaceBeside(int room){return fgLampBeside;}
-vec2 fgPlaceMoves(int room){return fgLampMoves;}
+vec4 fgPlaceLamp(int room){return room==(fgPlaceRooms&31)?fgLampNow:fgPlaceRow(4,room);}
+vec4 fgPlaceBeside(int room){return room==(fgPlaceRooms&31)?fgLampBeside:fgPlaceRow(8,room);}
+vec2 fgPlaceMoves(int room){return room==(fgPlaceRooms&31)?fgLampMoves:fgPlaceRow(5,room).xy;}
 #else
 vec4 fgPlaceLamp(int room){return fgPlaceRow(4,room);}
 vec4 fgPlaceBeside(int room){return fgPlaceRow(8,room);}
@@ -248,6 +279,12 @@ export const placeChunk = (lights: string) => {
   const lamp = "if (any(notEqual(pointLight.color,vec3(0.))) &&";
   if (!lights.includes(lamp)) throw Error("The lamp shader has changed.");
   return "fgPlaceRead(fgRoomP,fgRoomN);\n" + lights.replace(lamp, "if (!(fgPlaceHit && pointLight.decay>2.0005) && any(notEqual(pointLight.color,vec3(0.))) &&") + placeWalls;
+};
+
+/** Before anything else in a pixel, for whichever chunk asks first. */
+export const placeFirst = (fragment: string) => {
+  if (!fragment.includes("void main() {")) throw Error("The shader's start has changed.");
+  return fragment.replace("void main() {", "void main() {\n  fgPlaceHere(fgRoomP+fgRoomN*.06);");
 };
 
 export const placeFill = `
