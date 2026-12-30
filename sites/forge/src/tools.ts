@@ -839,7 +839,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   add({ id:"fg-sculpt-curve", icon:"raise", hidden:()=>f.mode==="off" || f.digging,
     label:()=>"Curve · "+f.curveLabel, act() {
       // Lowering with a sphere is Dig, its own tool. Raising may still add a sphere.
-      const curves = f.mode==="add" ? ["round","ridge","linear","level","volume"] as const : ["round","ridge","linear","level"] as const;
+      const curves = !f.shaping ? ["round","ridge","linear"] as const :
+        f.mode==="add" ? ["round","ridge","linear","level","volume"] as const : ["round","ridge","linear","level"] as const;
       const next = curves[(curves.findIndex(c => c === (f.spherical ? "volume" : f.curve))+1)%curves.length]!;
       if(next==="volume"||next==="level")f.form=undefined;
       if (f.shaping) f.volume = next === "volume";
@@ -1053,8 +1054,8 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
     act() { b.fallsSeed = b.fallsSeed % 65535 + 1; },
   });
   const applyRiver = async (action: "update" | "delete-layer" | "remove" | "reset" | number) => {
-    if (f.soon(() => applyRiver(action))) return;
-    if (!f.ready) return f.refuse("Finish the current edit first.");
+    // Queue the edit through change with its original drawing. Looking up
+    // the last layer or selected rock after waiting can target another one.
     try {
       await f.change(action === "update" ? b.updateRiver() : action === "delete-layer" ? b.removeLayer() : b.editRock(action));
     } catch (e) {

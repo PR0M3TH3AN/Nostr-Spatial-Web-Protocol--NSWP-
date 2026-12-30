@@ -19,7 +19,8 @@ import {FacePen} from "./face-pen.js";
 import { touched, type Target } from "./room-material.js";
 import { sameAgain } from "./held-choice.js";
 import type { ChosenWater } from "./water-choice.js";
-import { ceiling, flora, isLow, realScale, species } from "./flora.js";
+import { ceiling, flora, isLow, maxScale, realScale, species } from "./flora.js";
+import { off as distanceSquared } from "./sown.js";
 import { rootStride } from "./prepared-roots.js";
 import {padsFor,padWeight} from "./voxel/foundations.js";
 import { nearCrowns, StrokeProbes, type Touched } from "./stroke-probes.js";
@@ -531,6 +532,15 @@ export class Blockout {
       const reduced=pts.filter(keep);
       pts.splice(0,pts.length,...reduced);
     }
+    if(pts.length>=96 && (m.kind==="forest"||m.kind==="clear"||m.kind==="grow"||m.kind==="shrink")){
+      // Forest brushes follow segments. Only discard points exactly on
+      // the line between their neighbors. Keep corners and turnarounds.
+      for(let i=pts.length-2;i>0;i-=2){
+        const [u,v]=pts[i];
+        if(distanceSquared({points:[pts[i-1],pts[i+1]]},u,v)!==0)continue;
+        pts.splice(i,1);this.samples.splice(i,1);this.heights.splice(i,1);
+      }
+    }
     if(pts.length>=96){this.traceError="Use a shorter stroke.";return;}
     let h=m.kind==="outcrop"?y:0;
     if(m.facing){h=y;m.facing.push(this.facingAt!(x,y,z));}
@@ -947,7 +957,7 @@ export class Blockout {
   private plant(at:THREE.Vector3){
     const list=this.draftPlants!, kind=this.seed;
     const x=Math.round(at.x*1000),z=Math.round(at.z*1000);
-    if(Math.abs(x)>this.halfExtent || Math.abs(z)>this.halfExtent)return;
+    if(Math.abs(x)>this.halfExtent || Math.abs(z)>this.halfExtent){this.lastDab=undefined;return;}
     if(this.pickPlant){
       if(this.plantChanged||this.traceError)return;
       let match:Plant|undefined,score=Infinity;
@@ -971,9 +981,12 @@ export class Blockout {
     }
     const r=this.singlePlant?0:this.plantRadius;
     if (this.lastDab && (x-this.lastDab[0])**2+(z-this.lastDab[1])**2 < Math.min(r*.3,350)**2) return;
+    const prior=this.lastDab;
     this.lastDab=[x,z];
     if(kind==="erase"){
-      const kept=list.filter(p=>(x-p.x)**2+(z-p.z)**2>r*r);
+      const path:Pick<Mark,"points">={points:[[x,z,0]]};
+      if(prior)path.points.push([prior[0],prior[1],0]);
+      const kept=list.filter(p=>distanceSquared(path,p.x,p.z)>r*r);
       if(kept.length===list.length)return;
       this.draftPlants=kept;
     } else {
@@ -3127,9 +3140,9 @@ export class Blockout {
       if(mark.kind==="grow"||mark.kind==="shrink"||mark.kind==="clear"){
         s.plants=s.plants?.filter(p=>{
           if(p.form)return true;
-          if(!mark.points.some(([x,z])=>(p.x-x)**2+(p.z-z)**2<=mark.radius**2))return true;
+          if(distanceSquared(mark,p.x,p.z)>mark.radius**2)return true;
           if(mark.kind==="clear")return false;
-          p.scale=Math.min(250,Math.max(20,Math.round((p.scale??100)*(mark.kind==="grow"?1.25:.8))));
+          p.scale=Math.min(maxScale,Math.max(20,Math.round((p.scale??100)*(mark.kind==="grow"?1.25:.8))));
           return true;
         });
       }
