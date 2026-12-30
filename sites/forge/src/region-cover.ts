@@ -8,6 +8,7 @@ import { Landscape, small, waterHeight } from "./landscape.js";
 import { plantHeight } from "./growth.js";
 import { architecture, chipsOf, forShade, isBox, type BoxPart } from "./voxel/architecture.js";
 import { inWay } from "./voxel/shapes.js";
+import { tracedBoxes } from "./voxel/traced-boxes.js";
 import { sockets } from "./voxel/joints.js";
 import {original} from "./catalog.js";
 import {prepareRoots,type PreparedRoots} from "./prepared-roots.js";
@@ -92,6 +93,12 @@ export function clearance(s:Studio,contacts?:Contacts):Clear{
           new Vector3(p.x+p.w,p.y+p.h,p.z+p.d).multiplyScalar(.001));
         contacts.add(box.getCenter(new Vector3()).applyMatrix4(turn),box.getSize(new Vector3()),rotation,undefined,isBox(piece)?undefined:piece.shape);
       }
+    }
+    if(contacts)for(const t of tracedBoxes(block,forShade)){
+      const turn=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),Math.atan2(-t.along[1],t.along[0]));
+      const at=toPlan(block.frame,t.x,t.z);
+      contacts.add(new Vector3(at.x,(t.low+t.high)/2,at.z).multiplyScalar(.001),new Vector3(t.w,t.high-t.low,t.d).multiplyScalar(.001),
+        new Quaternion().setFromAxisAngle(new Vector3(0,1,0),-radians(block.frame)).multiply(turn),undefined,t.one);
     }
     return {frame:block.frame,pieces};
   });

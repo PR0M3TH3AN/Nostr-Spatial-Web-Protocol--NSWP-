@@ -10,6 +10,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
   and phones, under a flat sky and in airless space. A room with a finished light file uses that (`roomWay` in `room-light.ts`): what a room has
   decides, no longer the page's address. Off only where a world's maker said so by hand, or a visitor with **Light that fills rooms · This visit**,
   **Bounced light · This device** and **Sun shadows · This device**. Saved worlds stay byte for byte.
+- **In the Forge, a lamp throws shadows in a room drawn by hand and out in the open too** (`voxel/traced-boxes.ts`, `serves` in `room-light.ts`): walls, floors
+  and roofs somebody traced are walls to the light now, for lamps and for what comes back from them. Before, a world of only such rooms had no lamp shadows at all.
+  A lamp in a world without a single wall has the shadows of furniture and other models.
 - **In the Forge, a shutter keeps the light that comes back out of a room too, and stained glass dyes it** (`lighting-probes.ts`, `stained.ts`): a shutter or a lift counts
   once it rests, and every 3 s where it never does. A closed room gets no light through its corners any more. Under finished light, a headset's walls have their
   short way for the one lamp that counts back (`surface-close.ts`), and `trials/forge-headset-limits.mjs` fails if it is lost.
