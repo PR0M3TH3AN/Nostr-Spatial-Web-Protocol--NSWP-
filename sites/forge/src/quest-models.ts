@@ -26,7 +26,7 @@ export function van(): QuestScene {
       const van = new FieldParty07();
       van.group.position.set(0, forge.groundBelow(recipe, 0, -1, recipe.boundsMm[4]/1000) ?? forge.groundOffset, -1);
       van.group.rotation.y = -0.64;
-      exhibit(forge, van.group);
+      exhibit(forge, van.group, true);
       onExit(() => van.dispose());
       if (!await van.preload("far")) throw Error("Could not load the survey van.");
       update = () => van.update(kit.head);

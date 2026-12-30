@@ -11,16 +11,18 @@ export const levelGround = () => normalize({
   studio: { ...studio(), azimuth: 109, atmosphere: { minutes: 860, clouds: 20, scale: 65, speed: 20, haze: 12, shadows: true } },
 });
 
-/** Puts what a hall shows on its ground. */
-export function exhibit(forge: Forge, root: Object3D) {
+/** Puts what a hall shows on its ground. `closed`: it is a solid body all round, also where its paint is drawn from both sides. */
+export function exhibit(forge: Forge, root: Object3D, closed = false) {
   root.userData.hall = true;
+  root.userData.closed = closed;
   forge.group.add(root);
 }
 
 /** Marks what is solid the way walls are (shade.ts), so that it never lies in its own shade: a flat side the sun only grazes, like a van's, was
- *  covered in fine stripes. Leaves and glass let light through, and keep theirs. */
-export function solid(m: Material) {
-  if (m.transparent || m.alphaTest > 0 || m.side === DoubleSide || !("isMeshStandardMaterial" in m || "isMeshLambertMaterial" in m || "isMeshPhongMaterial" in m)) return;
+ *  covered in fine stripes. Leaves and glass let light through, and keep theirs; so does anything thin that is drawn from both sides, unless
+ *  whoever shows it says that it is a `closed` body. */
+export function solid(m: Material, closed = false) {
+  if (m.transparent || m.alphaTest > 0 || m.side === DoubleSide && !closed || !("isMeshStandardMaterial" in m || "isMeshLambertMaterial" in m || "isMeshPhongMaterial" in m)) return;
   if (m.defines && "FG_SOLID" in m.defines) return;
   m.defines = { ...m.defines, FG_SOLID: "" };
   m.needsUpdate = true;
@@ -38,21 +40,21 @@ export function inTheSun(scene: QuestScene): QuestScene {
       let last = "";
       look = () => {
         let now = "";
-        const visit = (o: Object3D) => {
+        const visit = (o: Object3D, closed: boolean) => {
           if (!o.visible) return;
           const mesh = o as Mesh;
           const made = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           if (mesh.isMesh && !made.every((m) => m.transparent)) {
             if (!mesh.castShadow) castsWhole(mesh);
-            made.forEach(solid);
+            made.forEach((m) => solid(m, closed));
             mesh.receiveShadow = true;
             now += mesh.geometry.id + ";";
           }
-          for (const child of o.children) visit(child);
+          for (const child of o.children) visit(child, closed);
         };
         for (const o of forge.group.children) if (o.userData.hall) {
           now += [...o.position.toArray(), o.rotation.y, o.scale.x].join() + ":";
-          visit(o);
+          visit(o, !!o.userData.closed);
         }
         if (now !== last) { last = now; forge.blockout.atmosphere.invalidate(); }
       };
