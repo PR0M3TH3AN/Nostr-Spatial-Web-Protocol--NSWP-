@@ -106,7 +106,7 @@ async function run(name) {
     await wear("work");
     await stand(5, 6.5, 270, phone ? -8 : -12); await shot("work-desk");
     if (!phone) {
-      await page.mouse.down({ button: "right" }); await wait(1200); await shot("work-sights"); await page.mouse.up({ button: "right" }); await wait(800);
+      await ev(() => window.__nswpTest.sight(true)); await wait(1200); await shot("work-sights"); await ev(() => window.__nswpTest.sight(false)); await wait(800);
       await page.keyboard.press("f"); await wait(900); await shot("work-flashlight"); await page.keyboard.press("f"); await wait(500);
     }
     const cost = await ev(() => {
