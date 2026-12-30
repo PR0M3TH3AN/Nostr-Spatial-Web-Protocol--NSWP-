@@ -1,3 +1,4 @@
+import {skyFor} from "./open-sky.js";
 // Disposable rehearsals only. Use the real staged instances and the light counts of
 // the incoming drawing. Never attach a temporary lamp to the visitor's scene.
 import * as T from "three";
@@ -64,6 +65,7 @@ type Program = { isReady?(): boolean; getUniforms?(): unknown };
 type Draw = T.Mesh & { isInstancedMesh?: boolean; instanceColor?: unknown };
 export async function warmScene(renderer: T.WebGLRenderer, world: T.Group, camera: T.Camera, scene: T.Scene,
   s: Studio, maps: RegionMaps, stage: RegionStage, valid: () => boolean, time: Time, wide: boolean, particles: T.Object3D, kit: WorldKit, b: Blockout, offset:number) {
+  s=skyFor(s,b.skyMode);
   const target = new T.Scene(), lamps: T.Light[] = [], draws = new Map<string, Draw>();
   function compile(mesh:T.Object3D, environment:T.Scene) {
     const alone = { traverse: (visit: (o:T.Object3D)=>void) => visit(mesh), traverseVisible: () => {} } as unknown as T.Object3D;

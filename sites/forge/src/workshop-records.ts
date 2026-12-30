@@ -35,7 +35,7 @@ export type EditRecord = { v: 1; n: string; by: string; who?: Author; prev?: num
 
 export type Lists = Record<What, Map<string, Content>>;
 type Hold = { effect: number; as: "studioBody" | "studioFace"; thing: string };
-const landscape = ["marks","atmosphere"] as const;
+const landscape = ["marks","atmosphere","azimuth"] as const;
 const settings = [...(farScenery ? ["backdrop"] as const : []), "ranger", "rules", "dive", "atmosphere", "climate", "light", "sounds", "paint", "sky", "sun", "fill", "azimuth", "surface"] as const;
 /** A layout by names. `done`: the last record of each author in it. */
 export type State = { scene?: boolean; rest: Studio; lists: Lists; holds: Hold[]; done: Record<string, number> };

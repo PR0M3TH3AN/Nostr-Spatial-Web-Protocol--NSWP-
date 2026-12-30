@@ -1214,14 +1214,14 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       max,min,key==="range"?metres:n=>n+" cd");
   environment.slider("fg-light-height","Placement height",()=>false,()=>Math.round(b.lightHeight/100),
     async n=>{b.lightHeight=n*100;c.add();},40,5,n=>metres(n*100));
-  add({id:"fg-sky", kind:"field", holds:()=>hex(b.state.sky), fits:"color", hidden:()=>!!b.state.atmosphere,
+  add({id:"fg-sky", kind:"field", holds:()=>hex(b.state.sky), fits:"color", hidden:()=>!!b.skyState.atmosphere,
     label:()=>"Sky · "+hex(b.state.sky), act(value){
       if(!value || !/^#?[0-9a-f]{6}$/i.test(value.trim())) return f.refuse("Use a color such as #637184.");
       return change(s=>{s.sky=parseInt(value.trim().replace("#",""),16);});
     }});
   for(const [key,name,max] of [
     ["fill","Ambient",400],["sun","Sun",600],["azimuth","Sun direction",359],["elevation","Sun altitude",90]
-  ] as const) environment.slider("fg-tune-"+key,name,()=>!!b.state.atmosphere,
+  ] as const) environment.slider("fg-tune-"+key,name,()=>!!b.skyState.atmosphere,
     ()=>b.state[key], n=>change(s=>{s[key]=n;}), max,0,
     n=>key==="fill"||key==="sun"?n+"%":n+"°");
 

@@ -75,10 +75,14 @@ export interface CloudPreview {
   skyEffect(effect: SkyEffect, on: boolean): Promise<Answer>;
 }
 
+function hasAir(b: Forge["blockout"]) {
+  const day=(b.skyState??b.state).atmosphere;
+  return !!day&&!day.space;
+}
 export async function previewCloudShadows(f: Forge, on: boolean): Promise<Answer> {
   const b = f.blockout;
   if (typeof on !== "boolean") return { ok: false, error: "Choose on or off." };
-  if (on && (!b.state.atmosphere || b.state.atmosphere.space)) return { ok: false, error: "Choose a sky with air first." };
+  if (on && !hasAir(b)) return { ok: false, error: "Choose a sky with air first." };
   try {
     await b.atmosphere.setCloudShadows(on);
     return { ok: true, on: b.atmosphere.cloudShadows };
@@ -91,7 +95,7 @@ export function cloudShadowControl(f: Forge): UiAction {
   const b = f.blockout;
   return {
     id: "fg-day-cloud-shadows", kind: "tile", picture: cloudPicture, label: "Cloud shadows", careful: false,
-    hidden: () => !b.state.atmosphere || !!b.state.atmosphere.space,
+    hidden: () => !hasAir(b),
     on: () => b.atmosphere.cloudShadows,
     async act() {
       const answer = await previewCloudShadows(f, !b.atmosphere.cloudShadows);
@@ -111,7 +115,7 @@ export async function previewSkyEffect(f:Forge, effect:SkyEffect, on:boolean): P
   const b=f.blockout;
   if(typeof effect!=="string" || !Object.hasOwn(labels,effect) || typeof on!=="boolean")
     return {ok:false,error:"Choose an effect and turn it on or off."};
-  if(on && (!b.state.atmosphere || b.state.atmosphere.space))return {ok:false,error:"Choose a sky with air first."};
+  if(on && !hasAir(b))return {ok:false,error:"Choose a sky with air first."};
   try {
     await b.atmosphere.setSkyEffect(effect,on);
     return {ok:true,on:b.atmosphere.skyEffectOn(effect)};
@@ -148,7 +152,7 @@ export function skyEffectControls(f:Forge):UiAction[] {
     const on=()=>b.atmosphere.skyEffectOn(key);
     return {
       id:"fg-day-air-"+key, kind:"tile", label:labels[key], careful:false, on,
-      hidden:()=>!b.state.atmosphere || !!b.state.atmosphere.space,
+      hidden:()=>!hasAir(b),
       picture:()=>picture??=airPicture(key),
       async act(){
         const answer=await previewSkyEffect(f,key,!on());

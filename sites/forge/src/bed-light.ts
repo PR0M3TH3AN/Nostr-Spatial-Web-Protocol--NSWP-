@@ -80,7 +80,7 @@ export class BedLight {
     const sun=bedSun.value,sky=b.atmosphere;
     sun.w=0;
     if(!b.water.visible||sky.sunBeforeClouds<=0)return;
-    if(!b.state.atmosphere){
+    if(!b.skyState.atmosphere){
       const a=b.state.azimuth*Math.PI/180,h=b.state.elevation*Math.PI/180;
       sun.set(Math.sin(a)*Math.cos(h),Math.sin(h),Math.cos(a)*Math.cos(h),1);
     }else{
@@ -91,7 +91,7 @@ export class BedLight {
     sun.w=Math.min(1,sky.sunBeforeClouds*.65)*T.MathUtils.smoothstep(sun.y,.05,.55)*
       (1-T.MathUtils.smoothstep(rain,0,.2));
     if(!sun.w)return;
-    if(!sky.cloudShadows&&b.state.atmosphere)sun.w*=clearSky(b,sun);
+    if(!sky.cloudShadows&&b.skyState.atmosphere)sun.w*=clearSky(b,sun);
     if(!sun.w)return;
     // The ground's moving shadow varies on a scale of 83 m or more.
     // Interpolate its incident sunlight over the 30 m patch in recipe space.

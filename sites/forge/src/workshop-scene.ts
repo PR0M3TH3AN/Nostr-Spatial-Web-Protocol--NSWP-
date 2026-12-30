@@ -1,3 +1,4 @@
+import {hasChosenSky,skyFor} from "./open-sky.js";
 // Optional, local, visit-only additions to the workshop. Each use goes through the same draft and the editor's layout check.
 import { farScenery } from "./far-switch.js";
 import { sceneryStep, placement as farPlacement } from "./far-workshop.js";
@@ -45,14 +46,24 @@ function setting(d: Draft, k: keyof Studio, is: unknown) {
 }
 function sky(d: Draft, set: Content) {
   if (!Object.keys(set).length) throw Error("Give a time or a sky setting.");
+  const now = d.lists.rest;
+  const raw={...d.state.rest,atmosphere:now.get("atmosphere")?.is,azimuth:now.get("azimuth")?.is,
+    fill:now.get("fill")?.is,sun:now.get("sun")?.is,sky:now.get("sky")?.is,light:now.get("light")?.is,climate:now.get("climate")?.is} as Studio;
   if (set.color !== undefined) {
     if (Object.keys(set).length !== 1) throw Error("Choose a flat sky color alone or set the time and weather.");
     setting(d, "atmosphere", undefined);
-    return setting(d, "sky", colorOf(set.color));
+    const sky=colorOf(set.color), flat={...raw,sky,atmosphere:undefined};
+    // As in the panel, keep a deliberate flat choice distinguishable
+    // from an untouched start, even for the original gray-blue.
+    if(!hasChosenSky(flat))setting(d,"azimuth",skyFor(flat,1).azimuth);
+    return setting(d, "sky", sky);
   }
-  const now = d.lists.rest;
-  const s = { ...d.state.rest, light: now.get("light")?.is,
-    atmosphere: { ...noon, ...now.get("atmosphere")?.is as Studio["atmosphere"] } } as Studio;
+  const view=skyFor(raw);
+  if(view!==raw){
+    setting(d,"azimuth",view.azimuth);
+    setting(d,"atmosphere",view.atmosphere);
+  }
+  const s={...view,atmosphere:{...noon,...view.atmosphere}};
   const day = s.atmosphere!;
   if (set.hour !== undefined) day.minutes = Math.min(1439, Math.round(Number(set.hour) * 60));
   for (const k of ["clouds", "haze"] as const) if (set[k] !== undefined) day[k] = Number(set[k]);
@@ -205,6 +216,7 @@ export class Scene {
   }
   search(s: Studio, input: Content) { return this.library.search(s, input); }
   world(s: Studio) {
+    s=skyFor(s);
     const a = s.atmosphere;
     return { rehearsal: true, firstPage, store:this.library.storeIds,
       cuts:!!this.commands.find(c=>c.name==="build")!.inputSchema.properties!.steps.items!.properties!.set.properties!.cuts,

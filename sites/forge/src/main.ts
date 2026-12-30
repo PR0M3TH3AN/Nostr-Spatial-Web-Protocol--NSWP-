@@ -688,7 +688,7 @@ else void startWorld({
         forge.updateEffects(dt);
         forge.blockout.water.update(kit,dt,forge.groundOffset,forge.view.active,forge.blockout.state.sky,forge.busyDrawing);
         const b=forge.blockout;
-        if (!level && forge.view.active && !b.state.atmosphere && b.state.surface === "gray" && b.state.sky === 0x637184) {
+        if (!level && forge.view.active && !b.skyState.atmosphere && b.state.surface === "gray" && b.state.sky === 0x637184) {
           const sky = kit.scene.background;
           if (sky instanceof THREE.Color && sky !== backdrop) {
             originalSky = sky;

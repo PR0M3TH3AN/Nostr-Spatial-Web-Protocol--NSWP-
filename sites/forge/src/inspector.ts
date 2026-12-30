@@ -173,7 +173,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     if (!previewingSky) return;
     previewingSky = false;
     const b = f.blockout;
-    b.atmosphere.apply(b.state, b.water.sky, b.water.sunlight);
+    b.atmosphere.apply(b.skyState, b.water.sky, b.water.sunlight);
   }
   document.addEventListener("visibilitychange",()=>{if(document.hidden){restoreSky();stopVoice();f.pen.reviews.cancelSend();}});
   window.addEventListener("pagehide",stopVoice);
@@ -453,7 +453,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
             control.addEventListener("input", () => {
               if (!f.view.active || !f.ready) return;
               const b = f.blockout;
-              const preview = previewSky(b.state, row.id, Number(control.value));
+              const preview = previewSky(b.skyState, row.id, Number(control.value));
               if (!preview) return;
               previewingSky = true;
               b.atmosphere.apply(preview, b.water.sky, b.water.sunlight);

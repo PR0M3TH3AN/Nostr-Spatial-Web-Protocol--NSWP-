@@ -1,3 +1,4 @@
+import {skyFor,skyStart,type SkyStart} from "./open-sky.js";
 import type { PlacedModels } from "./studio-instances.js";
 import { canonical } from "./voxel/canonical.js";
 import { highlightPair } from "./build-openings.js";
@@ -1099,6 +1100,26 @@ export class Blockout {
   private lastKnot?:Point;
   private moving: number[] = [];
   state = studio();
+  skyMode:SkyStart=skyStart;
+  private lit?:{from:Studio;view:Studio};
+  // The editor copies state for every edit, even a change to one chair.
+  // Only drawing and the sky panel may see this separate, resolved view.
+  get skyState(){
+    if(this.lit?.from!==this.state)this.lit={from:this.state,view:skyFor(this.state,this.skyMode)};
+    return this.lit.view;
+  }
+  setSkyMode(mode:SkyStart){
+    if(mode===this.skyMode)return;
+    const before=this.skyState;
+    this.skyMode=mode;
+    this.lit=undefined;
+    if(before!==this.skyState)this.drawSky();
+  }
+  private drawSky(){
+    const sky=this.skyState;
+    this.atmosphere.apply(sky,this.water.sky,this.water.sunlight);
+    this.scene.background=sky.atmosphere?this.water.sky:new THREE.Color(sky.sky);
+  }
   tool: Tool | null = null;
   snap: number = construction[0].settings.snap;
   height: number = construction[0].settings.height;
@@ -1351,7 +1372,7 @@ export class Blockout {
     const palette=this.palette(s);
     // A spatial swap keeps the same sky, material library and textures.
     if(!region){
-      this.atmosphere.apply(s,this.water.sky,this.water.sunlight);
+      this.drawSky();
       this.cladding.shade.set(palette.effects?.shade);
       this.cladding.maps.set(palette.effects?.pack);
       this.cladding.shade.programs.touch();
@@ -1363,7 +1384,6 @@ export class Blockout {
         this.ground.color.setHex(palette[s.surface]);
         this.wornGrid.color.copy(this.ground.color);
       }
-      this.scene.background = s.atmosphere ? this.water.sky : new THREE.Color(s.sky);
     }
     const key=this.keyOf(s,palette);
     const changed=this.structureKey!==key;

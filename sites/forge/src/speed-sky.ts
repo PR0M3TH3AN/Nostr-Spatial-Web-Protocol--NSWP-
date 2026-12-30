@@ -11,7 +11,7 @@ export function skyStep({kit, forge}: StepContext): SpeedStep {
     finished,
     start() {
       const world = forge.blockout;
-      if (!world.state.atmosphere || world.state.atmosphere.space || world.water.submerged) {
+      if (!world.skyState.atmosphere || world.skyState.atmosphere.space || world.water.submerged) {
         finish({outcome:"skipped",note:"No open sky here"});
         return;
       }

@@ -1,3 +1,4 @@
+import {skyFor} from "./open-sky.js";
 import { noon } from "./environment.js";
 import type { Draft, Page, Schema } from "./workshop.js";
 import type { Content } from "./workshop-names.js";
@@ -46,7 +47,9 @@ export function landscape(d:Draft,command:string,i:Content){
   const s=d.state.rest;
   if(command==="sky"){
     if(i.hour===undefined&&i.clouds===undefined&&i.haze===undefined)throw Error("Give an hour, clouds or haze.");
-    const day={...noon,...s.atmosphere};
+    const view=skyFor(s);
+    if(view!==s)set("azimuth",view.azimuth);
+    const day={...noon,...view.atmosphere};
     if(i.hour!==undefined)day.minutes=Math.min(1439,Math.round(Number(i.hour)*60));
     for(const k of ["clouds","haze"] as const)if(i[k]!==undefined)day[k]=Number(i[k]);
     set("atmosphere",day);
