@@ -338,7 +338,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     const buckets = new Map<string, typeof section.items>();
     if (!studio) for (const item of section.items) {
       const id = item.id;
-      if (made && !(id.startsWith("fg-tab-") || build.side && (build.page !== "Room" || /^fg-(room-|join-|turn$|cutaway$)/.test(id)))) continue;
+      if (made && !(id.startsWith("fg-tab-") || made.piece === "shape" && id.startsWith("fg-shape-") || build.side && (build.page !== "Room" || /^fg-(room-|join-|turn$|cutaway$)/.test(id)))) continue;
       if(id==="fg-plant-open"||plants&&!/^fg-(plant-|range-plant|size-terrain)/.test(id))continue;
       if(f.panel==="entities"&&f.cast?.active&&!id.startsWith("fg-cast-"))continue;
       if(current==="effect"&&f.panel==="entities"&&!id.startsWith("fg-fx"))continue;
@@ -692,8 +692,8 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
         fields.stop();
         return;
       }
-      if(f.blockout.penFace.mode||f.blockout.fitOpening){
-        f.cancel();f.blockout.penFace.cancel();f.blockout.fitOpening=undefined;c.add();
+      if(f.blockout.penFace.mode||f.blockout.fitOpening||f.blockout.shapeAct){
+        f.cancel();f.blockout.penFace.cancel();f.blockout.fitOpening=f.blockout.shapeAct=undefined;c.add();
         e.stopPropagation();e.preventDefault();return;
       }
       e.stopPropagation();

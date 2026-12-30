@@ -12,6 +12,8 @@ import {connected,rotate,toPlan,translate} from "./voxel/frame.js";
 import {resize} from "./voxel/joints.js";
 import {settle} from "./voxel/skins.js";
 import {knots,reshape} from "./voxel/sketch.js";
+import {copyChosen} from "./shape-tools.js";
+import {sizeShape,standing,turnShape} from "./voxel/shape-edit.js";
 import {boxOfPath,isPath,piecesOf,scalePath,type Rules} from "./voxel/long-path.js";
 import {plantHeight} from "./growth.js";
 import type {Operation,Subject} from "./transform-handles.js";
@@ -40,6 +42,7 @@ export function transformBlock(s:Studio,index:number,op:Operation,v:number,rules
     return;
   }
   if(isPath(p))return scalePath(s,index,v,rules);
+  if(p.shape){s.blocks[index]=sizeShape(p,{w:round(p.w*v),h:round(p.h*v),d:round(p.d*v)});return;}
   const x=p.x+p.w/2,z=p.z+p.d/2;
   let next={...p,w:round(p.w*v),h:round(p.h*v),d:round(p.d*v),thickness:T.MathUtils.clamp(round(p.thickness*v),100,500)};
   next.x=round(x-next.w/2);next.z=round(z-next.d/2);
@@ -185,7 +188,19 @@ export function selection(f:Forge):Subject|undefined{
     }
     if(!p||tool!=="select"||b.handles.clipping)return;
     const box=isPath(p)?{...p,...boxOfPath(s.blocks,piecesOf(s.blocks,i))}:p,c=toPlan(p.frame,box.x+box.w/2,box.z+box.d/2);
-    return subject(xyz(c.x,p.y+p.h/2,c.z),size(box),all,-(p.frame?.angle??0)*rad/100,(n,op,v)=>transformBlock(n,i,op,v,b.pathRules));
+    const yaw=-(p.frame?.angle??0)*rad/100,made=subject(xyz(c.x,p.y+p.h/2,c.z),size(box),p.shape?all+"uv":all,yaw,(n,op,v)=>transformBlock(n,i,op,v,b.pathRules));
+    if(made){
+      const plain=made.commit;
+      made.commit=(op,v)=>{if(b.copying&&(op==="x"||op==="y"||op==="z"))void copyChosen(f,{[op]:v});else plain(op,v);};
+    }
+    if(!made||!p.shape)return made;
+    // Over its own side or its own end, whichever way it looks.
+    const about=(axis:"x"|"y"|"z")=>new T.Vector3(+(axis==="x"),+(axis==="y"),+(axis==="z")).applyAxisAngle(new T.Vector3(0,1,0),yaw);
+    made.lean={yaw,pose:standing(p),commit:(axis,v)=>void f.editShape(q=>turnShape(q,about(axis),v)),
+      preview:(axis,v)=>b.draftShape(turnShape(p,about(axis),v))};
+    made.preview=(op,v)=>{if(op==="turn")b.draftShape(turnShape(p,about("y"),v));};
+    made.restore=()=>b.draftShape();
+    return made;
   }
   if(tool==="plant"&&!b.pickPlant&&b.seed!=="erase"&&!f.treePen?.enabled()){
     const p=b.selectedPlant;
@@ -289,7 +304,7 @@ export class EditorHandles extends TransformHandles {
           break;
         case "select":
           // A room grip in front of a face must not take either press of a cut.
-          if(!b.handles.clipping&&!b.penFace?.editing&&!b.penFace?.selected)key=b.pick??b.copy;
+          if(!b.handles.clipping&&!b.shapeAct&&!b.penFace?.editing&&!b.penFace?.selected)key=b.pick??b.copy;
           break;
         case "light":if(!b.handles.clipping)key=b.pick;break;
         case "spawn":key=f.arrival??b.state.entities??b;break;

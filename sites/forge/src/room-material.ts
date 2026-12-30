@@ -6,6 +6,8 @@ import { coated } from "./voxel/shape-dots.js";
 import { front, hosts, type Host } from "./voxel/openings.js";
 import { basis, beside, isFlat, ownSkin, placing, placingLimits, putSkin, skinOf, type Flat, type Placing, type Side, type Skin } from "./voxel/skins.js";
 import type { Block, Studio } from "./voxel/studio.js";
+import type { ShapeSide } from "./voxel/free-shapes.js";
+import { coatShape } from "./voxel/shape-edit.js";
 import { entranceSizes, wallMaterials } from "./new-kinds.js";
 
 export type Surface = Host | Flat;
@@ -71,6 +73,17 @@ export function finishCut(b: Block, c: FaceCut, part: CutPart, edit: FinishChang
   if (part === "front" && c.depth === -limits(b, c.on).thickness) throw Error("A hole has only its inner sides.");
   placing(edit);
   return coated(c, part, edit.reset ? undefined : finished(cutSkin(b, c, part), edit));
+}
+
+/** One side of a piece that stands by itself. */
+export function finishShape(b: Block, on: ShapeSide, edit: FinishChange): Block {
+  if (edit.lineUp) throw Error("A shape's material can't be lined up with a wall.");
+  if (edit.reset && Object.keys(edit).length > 1) throw Error("Reset a surface on its own.");
+  placing(edit);
+  if (edit.reset) return coatShape(b, on);
+  const now = b.shape!.skins?.find((k) => k.on === on) ?? { finish: b.finish, ...(b.tint === undefined ? {} : { tint: b.tint }), ...(b.cladding ? { cladding: b.cladding } : {}), ...b.look };
+  const { on: _, ...coat } = { on, ...finished(now as Omit<Skin, "on" | "side">, edit) };
+  return coatShape(b, on, coat);
 }
 
 /** Resolve a single request on the caller's draft. Only the finished numbers travel to another builder. */

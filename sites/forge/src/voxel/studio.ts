@@ -598,7 +598,7 @@ export function approach(room: Block, neighbours: Block[]): Face | undefined {
 export const MOST_THICK = 500;
 /** The most that Build draws a straight wall or a floor with. */
 export const THICKEST = 3000;
-export function footprint(type: Brush, start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish, edge?: 0 | 2, exactStart=false, exactEnd=false): Block {
+export function footprint(type: Brush | "shape", start: number[], end: number[], snap: number, height: number, thickness: number, finish: Finish, edge?: 0 | 2, exactStart=false, exactEnd=false): Block {
   const round = (v: number) => Math.round((v * 1000) / snap) * snap || 0;
   // When extending an off-grid building, keep its seam and storey exact
   // even if the next corner uses the spacing grid.

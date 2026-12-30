@@ -78,6 +78,8 @@ import { chips, inWay, scaled, struck, touches, underfoot, type Shape, type Spot
 import { shownParts } from "./voxel/backed-trim.js";
 import { Handles, pull } from "./handles.js";
 import type { TransformTool } from "./transform-handles.js";
+import { copyPiece, cutShape, drawnShape, layOn, middleOf, standing } from "./voxel/shape-edit.js";
+import { readShape, type ShapeKind, type ShapeSide } from "./voxel/free-shapes.js";
 import {sampleMaps,applyNormal} from "./packed-maps.js";
 import * as THREE from "three";
 import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MOST_THICK, THICKEST, MAX_LIGHTS, MAX_GRASS, MAX_TREES, type Plant, type Mark, type Layer, type Block, type Brush, type Finish, type Studio } from "./voxel/studio.js";
@@ -85,7 +87,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MOST_THICK,
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 import { isReal } from "./environment.js";
 
-export type Tool = Brush | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
+export type Tool = Brush | "shape" | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -1012,6 +1014,19 @@ export class Blockout {
   tool: Tool | null = null;
   snap: number = construction[0].settings.snap;
   height: number = construction[0].settings.height;
+  /** Which shape the Shapes tool makes, and how high the next one is. */
+  shapeKind: ShapeKind = "block";
+  shapeHeight = 2000;
+  /** Which of its sides takes the next material. Undefined: all of them. */
+  shapeSide?: ShapeSide;
+  /** What the next press does with the chosen shape: it lies down on what is pressed, or a line across it cuts it. */
+  shapeAct?: "lay" | "cut";
+  private acting?: { act: "lay" | "cut"; from: Block; own: boolean; at: THREE.Vector3; normal: THREE.Vector3; plane: THREE.Plane };
+  get shapeHint() {
+    return this.shapeAct === "lay" ? "Press the ground, a wall or another piece: its foot goes there" : this.shapeAct === "cut" ? "Drag a line across the shape. The smaller part goes" : undefined;
+  }
+  /** Ctrl is held: what is dragged stays, and a second one goes along. */
+  copying = false;
   private usualThickness: number = construction[0].settings.thickness;
   private thick: Partial<Record<Tool, number>> = {};
   /** In Build each tool remembers its own. */
@@ -2002,8 +2017,9 @@ export class Blockout {
       const hit=this.penFace.project(this.ray,this.at);
       if(hit!==undefined)return hit;
     }
+    if (this.acting) return this.acting.act === "lay" ? this.at.copy(this.acting.at) : this.ray.intersectPlane(this.acting.plane, this.at);
     if (this.handles.active !== undefined) return this.handles.project(this.ray, this.at);
-    if (this.tool === "select" && !landing && !this.penFace.editing && !this.fitOpening && !this.penFace.selected && this.handles.mesh.visible) {
+    if (this.tool === "select" && !this.shapeAct && !landing && !this.penFace.editing && !this.fitOpening && !this.penFace.selected && this.handles.mesh.visible) {
       const handle = this.handles.hit(this.ray, this.at);
       if (handle) return handle;
     }
@@ -2023,7 +2039,7 @@ export class Blockout {
       for (let i=group.start; i<group.end; i++) {
         const { box, index, floor, ceiling, detail } = this.colliders[i];
         if (detail || this.hiddenFloor(i) || (this.groundCutaway && this.colliders[i].upper) || (ceiling && this.roofs.cutaway) || !local.intersectBox(box, this.tmp)) continue;
-        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light") && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
+        if((this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light"||this.shapeAct) && this.contact.copy(this.tmp).applyMatrix4(group.matrix).distanceToSquared(o)<=best){
           const n=this.faceNormal.set(0,0,0);
           let edge=Infinity;
           for(const axis of ["x","y","z"] as const)for(const side of ["min","max"] as const){
@@ -2040,7 +2056,7 @@ export class Blockout {
         hit = landing && !floor ? null : this.at.copy(this.tmp);
       }
     }
-    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light"?this.faceNormal:undefined);
+    const sketch=this.sketches.aim(this.ray,best,this.at,this.tool==="sign"||this.tool==="effect"||this.tool==="decal"||this.tool==="light"||this.shapeAct?this.faceNormal:undefined);
     if (sketch) {
       best=o.distanceToSquared(this.at);
       this.hover={index:sketch.index,light:false};
@@ -2068,7 +2084,7 @@ export class Blockout {
         }
       }
       // Drawing on a face and fitting a door or window go before a model that stands there.
-      const model = this.penFace.mode || this.fitOpening ? undefined : this.models?.pick(this.ray, Math.sqrt(best));
+      const model = this.penFace.mode || this.fitOpening || this.shapeAct ? undefined : this.models?.pick(this.ray, Math.sqrt(best));
       if (model) {
         best = o.distanceToSquared(model.at);
         this.hoverCopy = { hash: model.hash, copy: model.copy };
@@ -2161,6 +2177,18 @@ export class Blockout {
       const i=this.pick.index;
       const target=this.hover?.index===i&&!this.hover.light?touched(this.selectedBlock,at,this.wallAt(i,at)):undefined;
       return this.penFace.begin(this.state,i,target?.side==="out"||typeof target?.on==="number"?undefined:target?.on,at,this.interval,this.screenUp,this.aimDir);
+    }
+    if(this.tool==="select" && this.shapeAct && this.selectedBlock?.shape){
+      const own=!!this.hover && !this.hover.light && this.hover.index===this.pick!.index,normal=this.faceNormal.clone();
+      // On open ground the slope under the hand, from one pace to each side.
+      if(!this.hover && this.soil){
+        const h=(x:number,z:number)=>this.soil!(at.x+x,at.z+z) ?? at.y,slope=[h(-.5,0)-h(.5,0),h(0,-.5)-h(0,.5)];
+        if(slope.every(Number.isFinite))normal.set(slope[0]!,1,slope[1]!).normalize();
+      }
+      this.acting={act:this.shapeAct,from:this.selectedBlock,own,at:at.clone(),normal,plane:new THREE.Plane().setFromNormalAndCoplanarPoint(normal,at)};
+      this.start=at.toArray();
+      this.act(at);
+      return true;
     }
     if(this.tool==="select" && this.fitOpening){
       const fit=this.fitOpening,room=this.roomToFit();if(!fit.preview)this.fitOpening=undefined;
@@ -2346,7 +2374,9 @@ export class Blockout {
     }
   }
   private addTo(layer:SketchLayer,b:Block){
-    layer.add(b,0,b.tint ?? this.state.paint?.finishes?.[b.finish]?.color ?? (this.state.paint ?? original)[b.finish]);
+    const color=b.tint ?? this.state.paint?.finishes?.[b.finish]?.color ?? (this.state.paint ?? original)[b.finish];
+    if(b.shape)layer.addShapes(b,0,(architecture(b) as ShapePart[]).map(part=>({part,kind:0,color,roof:false})));
+    else layer.add(b,0,color);
   }
   /** The middle line of a whole path, on its surface. */
   private drawPath(blocks:Block[],valid=true){
@@ -2434,7 +2464,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="light" || tool==="plant" || tool==="land" || tool==="water") return;
+    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="shape" || tool==="light" || tool==="plant" || tool==="land" || tool==="water") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -2499,6 +2529,7 @@ export class Blockout {
     if(p && p.at.distanceTo(at)>Math.max(.15,.012/this.model.scale.x) && at.distanceTo(p.from)>.05 &&
       p.at.clone().sub(p.from).angleTo(at.clone().sub(p.from))>.012)this.pressed=undefined;
     if(this.penFace.drawing)return this.penFace.move(at);
+    if(this.acting)return this.act(at);
     if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
       this.draftZone=drawZone(this.zoneKind,this.start,at.toArray(),this.interval,this.zoneChannel,this.zoneLevel,this.zoneCue,
@@ -2622,10 +2653,30 @@ export class Blockout {
         this.alignment.show(guide,at.y+0.03,this.model.scale.x,[start.x,start.z]);
         const lock=guide && this.alignment.mode==="Magnet";
         const end=toPlan(this.workPlane,lock ? guide.x : at.x*1000,lock ? guide.z : at.z*1000,true);
-        b = footprint(this.tool,this.start,[end.x/1000,at.y,end.z/1000],this.interval,this.height,this.thickness,this.finish,this.sharedEdge,this.anchorGuide,!!lock);
+        b = footprint(this.tool,this.start,[end.x/1000,at.y,end.z/1000],this.interval,this.tool==="shape"?this.shapeHeight:this.height,this.thickness,this.finish,this.sharedEdge,this.anchorGuide,!!lock);
+        if (this.tool==="shape" && b.w>=100 && b.d>=100) b = drawnShape(b,this.shapeKind,this.start,[end.x/1000,at.y,end.z/1000]);
         if (this.workPlane) b.frame = this.workPlane;
       }
       this.pending = b;
+      if (b.shape) {
+        // The thing itself follows the hand, not small boxes.
+        this.traceError="";
+        this.preview.reset();
+        const chosen=this.selectedBlock?.shape && this.pick!.index;
+        try {
+          readShape(b,b.shape);
+          if (chosen!==undefined && !(this.copying && this.handles.active==="move")) this.sketches.mask(chosen);
+          this.showSketch(b);
+          this.outline.material.color.setHex(0xffbb58);
+        } catch (e) {
+          this.traceError=(e as Error).message;
+          this.outline.material.color.setHex(0xff6a56);
+        }
+        this.orientOutline(b);
+        this.outline.scale.set(b.w,b.h,b.d).multiplyScalar(.001);
+        this.outline.visible=true;
+        return;
+      }
       if (b.sketch) {
         this.traceError="";
         this.preview.reset();
@@ -2697,6 +2748,42 @@ export class Blockout {
     }
     this.outline.visible = true;
   }
+  /** The chosen shape as it lies on what was pressed, or with the line drawn so far cut through it. */
+  private act(to: THREE.Vector3) {
+    const { act, from, own, at, normal } = this.acting!, index = this.pick!.index;
+    this.pending = null;
+    this.traceError = "";
+    if (act === "lay") {
+      if (own) this.traceError = "Press what it should lie on, not the shape itself.";
+      else this.pending = layOn(from, at.clone().multiplyScalar(1000), normal);
+    } else if (!own) this.traceError = "Start the cut on the chosen shape.";
+    else {
+      // The grid lies in the face that is cut, from the middle of the piece.
+      const middle = middleOf(from), right = Math.abs(normal.y) > .99 ? new THREE.Vector3(1, 0, 0).applyQuaternion(standing(from)).projectOnPlane(normal).normalize() : new THREE.Vector3(0, 1, 0).cross(normal).normalize();
+      const over = normal.clone().cross(right), step = this.interval, deep = at.clone().multiplyScalar(1000).sub(middle).dot(normal);
+      const near = (p: THREE.Vector3) => { const v = p.clone().multiplyScalar(1000).sub(middle); return middle.clone().addScaledVector(normal, deep).addScaledVector(right, Math.round(v.dot(right) / step) * step).addScaledVector(over, Math.round(v.dot(over) / step) * step); };
+      const a = near(at), z = near(to), line = z.clone().sub(a);
+      if (line.length() < 100) this.traceError = "Drag a longer line across the shape.";
+      else {
+        const way = line.normalize().cross(normal);
+        // What the middle of the piece belongs to stays.
+        if (middle.clone().sub(a).dot(way) > 0) way.negate();
+        this.pending = cutShape(from, a, way);
+        this.drawLine([[a.x, a.z], [z.x, z.z]], 0, false, true, [a.y, z.y]);
+      }
+    }
+    if (this.pending) try { readShape(this.pending, this.pending.shape); } catch (e) { this.traceError = (e as Error).message; }
+    this.preview.reset();
+    this.sketches.mask(...(this.pending && !this.traceError ? [index] : []));
+    if (this.pending && !this.traceError) this.showSketch(this.pending);
+  }
+  /** The chosen shape as it would stand, while a ring is dragged. */
+  draftShape(b?: Block) {
+    this.preview.reset();
+    this.sketches.mask(...(b && this.pick ? [this.pick.index] : []));
+    if (b) this.showSketch(b);
+    else this.highlight();
+  }
   private framed = false;
   /** The frame round the chosen model, where it is now. */
   private frameCopy() {
@@ -2713,7 +2800,8 @@ export class Blockout {
   }
   private orientOutline(b: Block) {
     boxOf(b).getCenter(this.outline.position).applyMatrix4(this.transform(b.frame,this.previewFrame));
-    this.outline.rotation.y = -radians(b.frame);
+    if (b.shape) this.outline.quaternion.copy(standing(b));
+    else this.outline.rotation.set(0,-radians(b.frame),0);
   }
   private showOpening(b?: Block) {
     this.pane.visible = false;
@@ -2773,6 +2861,7 @@ export class Blockout {
   cancel() {
     this.penFace.cancel();
     this.fitOpening=undefined;
+    this.acting=undefined;
     this.draftMark=undefined;
     this.rockDrag=undefined;
     if(this.draftZone){this.draftZone=undefined;this.onZonePreview?.();}
@@ -3012,6 +3101,14 @@ export class Blockout {
     }
     const s = structuredClone(this.state);
     const b = this.pending;
+    if (this.acting) {
+      const error = this.traceError, index = this.pick!.index;
+      this.cancel();
+      if (error || !b) throw Error(error || "Choose a shape first.");
+      this.shapeAct = undefined;
+      s.blocks[index] = b;
+      return layout(s,this.halfExtent,this.maxHeightM>24);
+    }
     const pulled = this.handles.active;
     const tapped = this.tapped;
     const spawn=this.draftSpawn,zone=this.draftZone;
@@ -3088,6 +3185,10 @@ export class Blockout {
         for (const [i, laid] of edit) put(s, i, laid);
         const line = piecesOf(s.blocks, this.pick.index);
         if (typeof pulled === "number" && line.length > 1) refit(s, line, this.follow ? this.terrain : undefined);
+      } else if (pulled === "move" && this.copying) {
+        const to = copyPiece(s, this.pick.index, { x: b.x-p.x, z: b.z-p.z }), next = layout(s,this.halfExtent,this.maxHeightM>24);
+        this.pick = { light: false, index: to };
+        return next;
       } else if (pulled === "move") translate(s, this.pick.index, b.x-p.x, b.z-p.z);
       else resize(s, this.pick.index, b);
       return layout(s,this.halfExtent,this.maxHeightM>24);

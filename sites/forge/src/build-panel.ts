@@ -7,8 +7,8 @@ import { drawPlan, roomPlan } from "./room-plan.js";
 import { sockets } from "./voxel/joints.js";
 
 export const buildStyle = `
- main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-]){display:inline-flex;flex-direction:column;gap:2px;width:31%;margin:2px 1%;padding:4px;font-size:12px;align-items:center;justify-content:center}
- main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-]) canvas{width:46px;height:46px;margin:0}
+ main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-],[data-id^=fg-shape-kind-],[data-id^=fg-shape-top-],[data-id^=fg-shape-over-]){display:inline-flex;flex-direction:column;gap:2px;width:31%;margin:2px 1%;padding:4px;font-size:12px;align-items:center;justify-content:center}
+ main button:is([data-id^=fg-decal-card-],[data-id^=fg-room-card-],[data-id^=fg-shape-]) canvas{width:46px;height:46px;margin:0}
  :host([data-build]){left:max(156px,12vw);right:16px;top:auto;bottom:50px;width:auto;max-height:42dvh;border-radius:16px}
  :host([data-build][data-storey]){left:auto;right:12px;top:100px;bottom:54px;width:min(30vw,360px);max-height:none}
  :host([data-build]) header{padding:5px 12px}

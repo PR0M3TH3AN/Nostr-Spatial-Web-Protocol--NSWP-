@@ -22,7 +22,7 @@ import type { Block, Studio } from "./voxel/studio.js";
 /** How far off a face a sign or a decal still hangs on it, in millimetres. */
 const reach = 120;
 
-export const brushName = (b?: Block) => (b?.sketch?.width ? "path" : (b?.type ?? "piece"));
+export const brushName = (b?: Block) => (b?.sketch?.width ? "path" : b?.shape?.kind ?? b?.type ?? "piece");
 
 type Place = { x: number; y: number; z: number; soil?: true };
 /** Whether something at this place hangs on this piece, or on one wall of a room. What stands inside a room isn't on it. */

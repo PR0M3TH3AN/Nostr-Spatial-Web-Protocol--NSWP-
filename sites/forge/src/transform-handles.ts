@@ -3,6 +3,8 @@ import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {viewCentre} from "./editor-eye.js";
 
 export type Operation="x"|"y"|"z"|"turn"|"size";
+/** Shapes also lean, about their own X and Z. */
+export type Grip=Operation|"leanx"|"leanz";
 export type Subject={
   parent:T.Object3D;
   center:T.Vector3;
@@ -11,7 +13,7 @@ export type Subject={
   /** Vertical distance from the pivot to the centre of the outline, in metres. */
   rise?:number;
   basis?:number;
-  /** Available translations, yaw and uniform scale. */
+  /** Available translations, yaw, uniform scale, and leaning about X and Z (u and v). */
   axes:string;
   step:number;
   angle:number;
@@ -19,21 +21,26 @@ export type Subject={
   heightDot?:boolean;
   commit:(op:Operation,value:number)=>void;
   preview?:(op:Operation,value:number)=>void;
+  /** Two more rings, turned by `yaw`. `pose`: how the thing stands now. */
+  lean?:{yaw:number;pose:T.Quaternion;commit:(axis:"x"|"z",degrees:number)=>void;preview:(axis:"x"|"z",degrees:number)=>void};
   restore?:()=>void;
 };
-export function allows(axes:string,op:Operation){
-  return axes.includes(op==="turn"?"r":op==="size"?"s":op);
+export function allows(axes:string,op:Grip){
+  return axes.includes(op==="turn"?"r":op==="size"?"s":op==="leanx"?"u":op==="leanz"?"v":op);
 }
 /** What the small toolbar beside the axes chooses: one kind of grip at a time. */
 export type TransformTool="move"|"scale"|"rotate";
 export const transformTools:readonly TransformTool[]=["move","scale","rotate"];
-const gripsOf={move:"xyz",scale:"s",rotate:"r"} as const;
+const gripsOf={move:"xyz",scale:"s",rotate:"ruv"} as const;
 /** The grips a selection has for this tool. */
 export const gripsFor=(axes:string,tool:TransformTool)=>[...gripsOf[tool]].filter(a=>axes.includes(a)).join("");
 /** The chosen tool, or the first one this selection can use: a sound can't be turned. */
 export const usableTool=(axes:string,tool:TransformTool)=>[tool,...transformTools].find(t=>gripsFor(axes,t));
 const axes=["x","y","z"] as const;
-const colors={x:0xff6258,y:0x69eda5,z:0x56acff,turn:0xc69aff,size:0xffcc65};
+const colors={x:0xff6258,y:0x69eda5,z:0x56acff,turn:0xc69aff,size:0xffcc65,leanx:0xff6258,leanz:0x56acff};
+const rings=["turn","leanx","leanz"] as const;
+type Ring=typeof rings[number];
+const isRing=(op:Grip):op is Ring=>op==="turn"||op==="leanx"||op==="leanz";
 const unit=new T.Vector3(0,1,0);
 const radius=1.22;
 /** The part of an arrow that takes a press, and how far beside it one still does, in arrow lengths. */
@@ -42,15 +49,17 @@ const grab=[.36,1.03] as const,beside=.15;
 const endOn=[.17,.34] as const;
 /** The half of the ring behind the thing it turns. */
 const behind=.3;
-const neutral=(op:Operation)=>op==="size"?1:0;
+/** With three rings to choose from, how plainly the ones are seen that nothing points at. */
+const waits=.45;
+const neutral=(op:Grip)=>op==="size"?1:0;
 
-// All five grips share one draw. The arrows lie along the axes in space and the ring lies flat round the upright one, so each eye sees
+// All grips share one draw. The arrows lie along the axes in space and the ring lies flat round the upright one, so each eye sees
 // them where they are. Their pick tests are done on the centre lines.
 function makeHandles(){
   const pieces:T.BufferGeometry[]=[];
-  const spans=new Map<Operation,[number,number]>();
+  const spans=new Map<Grip,[number,number]>();
   let count=0;
-  for(const op of [...axes,"turn","size"] as const){
+  for(const op of [...axes,"turn","size","leanx","leanz"] as const){
     const add=(g:T.BufferGeometry)=>{
       const flat=g.index?g.toNonIndexed():g;
       flat.deleteAttribute("normal");flat.deleteAttribute("uv");
@@ -60,7 +69,7 @@ function makeHandles(){
       count+=n;
     };
     const first=count;
-    if(op==="turn")add(new T.TorusGeometry(radius,.031,4,48).rotateX(Math.PI/2));
+    if(isRing(op))add(new T.TorusGeometry(radius,.031,4,48).rotateX(Math.PI/2));
     else if(op==="size")add(new T.BoxGeometry(.24,.24,.24));
     else{
       add(new T.CylinderGeometry(.029,.029,.55,7).translate(0,.485,0));
@@ -105,8 +114,8 @@ export class TransformHandles {
   private readonly last=new T.Vector3(Infinity,0,0);
   private readonly lastUp=new T.Vector3();
   private subject?:Subject;
-  private over?:Operation;
-  private active?:Operation;
+  private over?:Grip;
+  private active?:Grip;
   private owner?:number;
   private span=1;
   private value=0;
@@ -210,6 +219,7 @@ export class TransformHandles {
     const pos=mesh.geometry.attributes.position;
     for(const [op,[from,end]] of spans){
       if(op==="x"||op==="z")this.q.setFromUnitVectors(unit,this.directions[op]);
+      else if(isRing(op))this.q.copy(this.ringTurn(op));
       else this.q.identity();
       const enabled=allows(grips,op);
       for(let i=from;i<end;i++){
@@ -227,13 +237,27 @@ export class TransformHandles {
     pos.needsUpdate=true;
     this.paint();
   }
+  /** How the level ring is turned to become this one, and the line it turns about. */
+  private ringTurn(op:Ring){
+    const q=this.ringPose;
+    if(op==="turn")return q.identity();
+    q.setFromAxisAngle(unit,this.subject?.lean?.yaw??0);
+    return q.multiply(this.ringTip.setFromUnitVectors(unit,this.around.set(op==="leanx"?1:0,0,op==="leanz"?1:0)));
+  }
+  private readonly ringPose=new T.Quaternion();
+  private readonly ringTip=new T.Quaternion();
+  private readonly around=new T.Vector3();
+  private readonly pivot=new T.Vector3();
   private paint(){
+    const three=allows(this.grips,"leanx");
     const colorsOut=this.art!.mesh.geometry.attributes.color;
     for(const [op,[from,to]] of this.art!.spans){
       const c=this.tint.setHex(op===this.over?0xffffff:colors[op]),base=this.art!.base;
       const clear=op==="x"||op==="y"||op==="z"?this.clear[op]:1;
-      for(let i=from;i<to;i++)colorsOut.setXYZW(i,c.r,c.g,c.b,op==="turn"
-        ? T.MathUtils.lerp(behind,1,T.MathUtils.smoothstep(base.getX(i)*this.normal.x+base.getZ(i)*this.normal.z,-.12,.12)) : clear);
+      // Seen from inside the ring's own plane, where its level half in front lies.
+      const from2=isRing(op)?this.a.copy(this.normal).applyQuaternion(this.ringTurn(op).invert()):this.a,shown=three&&isRing(op)&&op!==this.over?waits:1;
+      for(let i=from;i<to;i++)colorsOut.setXYZW(i,c.r,c.g,c.b,isRing(op)
+        ? shown*T.MathUtils.lerp(behind,1,T.MathUtils.smoothstep(base.getX(i)*from2.x+base.getZ(i)*from2.z,-.12,.12)) : clear);
     }
     colorsOut.needsUpdate=true;
   }
@@ -253,9 +277,9 @@ export class TransformHandles {
     const target=this.subject;
     if(!target||!this.visible||this.dragging)return false;
     this.ray.copy(ray).applyMatrix4(this.inverse);
-    let hit:Operation|undefined,best=Infinity;
+    let hit:Grip|undefined,best=Infinity;
     const grips=this.grips,{center}=target,span=this.span;
-    const near=(op:Operation,from:T.Vector3,to:T.Vector3,reach:number)=>{
+    const near=(op:Grip,from:T.Vector3,to:T.Vector3,reach:number)=>{
       const d=Math.sqrt(Math.max(0,this.ray.distanceSqToSegment(from,to,this.along)))/span;
       if(d<reach&&d/reach<best){best=d/reach;hit=op;this.start.copy(this.along);}
       return d<reach;
@@ -270,13 +294,14 @@ export class TransformHandles {
       this.a.copy(center).addScaledVector(this.directions.size,.84*span);
       near(corner,this.a,this.a,.18);
     }
-    if(allows(grips,"turn")){
+    for(const ring of rings)if(allows(grips,ring)){
+      const pose=this.ringTurn(ring);
       // From the side one ray meets the ring twice. The half in front is the bright one, so it is the one that is meant.
-      const at=(n:number,v:T.Vector3)=>v.set(Math.cos(n*Math.PI/24),0,Math.sin(n*Math.PI/24));
+      const at=(n:number,v:T.Vector3)=>v.set(Math.cos(n*Math.PI/24),0,Math.sin(n*Math.PI/24)).applyQuaternion(pose);
       const half=(front:boolean)=>{
         let met=false;
         for(let i=0;i<48;i++)if((at(i+.5,this.a).dot(this.normal)>=0)===front)
-          met=near("turn",at(i,this.a).multiplyScalar(radius*span).add(center),at(i+1,this.b).multiplyScalar(radius*span).add(center),.123)||met;
+          met=near(ring,at(i,this.a).multiplyScalar(radius*span).add(center),at(i+1,this.b).multiplyScalar(radius*span).add(center),.123)||met;
         return met;
       };
       if(!half(true))half(false);
@@ -287,12 +312,13 @@ export class TransformHandles {
       this.active=hit;this.owner=id;
       this.value=neutral(hit);this.sweep=0;
       this.edge=false;
-      if(hit==="turn"){
-        this.plane.setFromNormalAndCoplanarPoint(unit,center);
-        this.edge=Math.abs(this.normal.y)<.2||!this.project(ray);
+      if(isRing(hit)){
+        const pivot=this.pivot.copy(unit).applyQuaternion(this.ringTurn(hit));
+        this.plane.setFromNormalAndCoplanarPoint(pivot,center);
+        this.edge=Math.abs(this.normal.dot(pivot))<.2||!this.project(ray);
         if(this.edge){
-          this.spot.subVectors(this.start,center).setY(0).normalize();
-          this.follow(this.spot.set(this.spot.z,0,-this.spot.x));
+          this.spot.subVectors(this.start,center).projectOnPlane(pivot).normalize();
+          this.follow(this.spot.cross(pivot).negate());
         }
       }else if(hit==="size"){
         this.along.copy(this.directions.size);
@@ -313,13 +339,14 @@ export class TransformHandles {
   private bearing(){
     // As a turn round the upright axis counts, from wherever one looks.
     this.a.subVectors(this.at,this.subject!.center);
+    if(this.active&&isRing(this.active))this.a.applyQuaternion(this.ringTurn(this.active).invert());
     return Math.atan2(-this.a.z,this.a.x);
   }
   move(ray:T.Ray,id:number,fine=false){
     if(!this.owns(id)||!this.project(ray))return;
     const op=this.active!,s=this.subject!,delta=this.b.subVectors(this.at,this.start);
     let value:number;
-    if(op==="turn"){
+    if(isRing(op)){
       if(this.edge)this.sweep=delta.dot(this.along)/(radius*this.span);
       else{
         if(this.at.distanceToSquared(s.center)<this.span*this.span*.04)return;
@@ -375,10 +402,15 @@ export class TransformHandles {
     }
     g.position.y=(s.rise??0)*(op==="size"?v:1);
     g.scale.copy(s.extent).multiplyScalar(op==="size"?v:1);
-    g.rotation.y=s.yaw+(op==="turn"?v*Math.PI/180:0);
-    this.hint=op==="turn"?"Turn "+v+"°":op==="size"?"Scale "+Math.round(v*100)+"%":op.toUpperCase()+" "+v/1000+" m";
+    g.rotation.set(0,s.yaw+(op==="turn"?v*Math.PI/180:0),0);
+    if(s.lean){
+      g.quaternion.copy(s.lean.pose);
+      if(isRing(op))g.quaternion.premultiply(this.q.setFromAxisAngle(this.a.copy(unit).applyQuaternion(this.ringTurn(op)),v*Math.PI/180));
+    }
+    this.hint=isRing(op)?(op==="turn"?"Turn ":"Lean ")+v+"°":op==="size"?"Scale "+Math.round(v*100)+"%":op.toUpperCase()+" "+v/1000+" m";
     this.readout();
-    s.preview?.(op,v);
+    if(op==="leanx"||op==="leanz")s.lean?.preview(op==="leanx"?"x":"z",v);
+    else s.preview?.(op,v);
   }
   end(id:number,cancel=false){
     if(!this.owns(id))return;
@@ -389,6 +421,7 @@ export class TransformHandles {
     if(this.reading)this.reading.visible=false;
     this.root.position.copy(s.center);
     if(cancel||v===neutral(op))s.restore?.();
+    else if(op==="leanx"||op==="leanz")s.lean?.commit(op==="leanx"?"x":"z",v);
     else s.commit(op,v);
   }
   cancel(){if(this.owner!==undefined)this.end(this.owner,true);}

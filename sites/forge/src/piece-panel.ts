@@ -9,6 +9,7 @@ import { letGo } from "./list-keys.js";
 import { brushName } from "./delete-chosen.js";
 import { sharedWords } from "./material-links.js";
 import { boxOfPath, isPath } from "./voxel/long-path.js";
+import { shapeNames } from "./shape-tools.js";
 import { drawnPiece } from "./transform-toolbar.js";
 import { section, sectionStyle } from "./full-panel.js";
 
@@ -17,7 +18,7 @@ import { section, sectionStyle } from "./full-panel.js";
 // In dropdowns: exact size, material and drawing aids. Moving, scaling and turning are widgets in the scene, and Delete, Snap,
 // Hints and Trace stand on the bars. Every value here runs the same registered action as before, so Undo and team edits follow.
 
-export const pieces = ["wall", "room", "floor", "path"] as const;
+export const pieces = ["wall", "room", "floor", "path", "shape"] as const;
 export type Piece = (typeof pieces)[number];
 export type Shown = { piece: Piece; chosen: boolean } | { piece?: undefined; chosen: false };
 
@@ -25,7 +26,7 @@ export type Shown = { piece: Piece; chosen: boolean } | { piece?: undefined; cho
 export function pieceShown(f: Pick<Forge, "panel" | "blockout">, focus?: Focus): Shown | undefined {
   const b = f.blockout, tool = b.tool as string | null;
   if (f.panel !== "build" || focus) return;
-  const block = b.selectedBlock, name = block && brushName(block) as Piece;
+  const block = b.selectedBlock, name = block && (block.shape ? "shape" : brushName(block)) as Piece;
   if (name && (tool === "select" || (drawnPiece(f) && tool === name))) return { piece: name, chosen: true };
   if ((pieces as readonly string[]).includes(tool ?? "")) return { piece: tool as Piece, chosen: false };
   if (tool === "select") return { chosen: false };
@@ -151,7 +152,8 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
   /** Always open. What is set on a chosen piece also goes for the next one drawn. */
   function main(at: Shown): HTMLElement[] {
     const p = at.chosen ? b.selectedBlock : undefined, drawing = b.tool !== "select", tell = () => c.add(), most = b.building ? b.thickest : MOST_THICK;
-    if (!at.piece) return [];
+    // The rows of a shape stand below (shape-tools.ts).
+    if (!at.piece || at.piece === "shape") return [];
     if (p) {
       const size = (axis: "w" | "d" | "h") => (mm: number) => run("fg-size-" + axis, metres(mm));
       if (at.piece === "wall") {
@@ -221,7 +223,7 @@ export function piecePanel(kit: Pick<WorldKit, "controls">, f: Forge, host: HTML
   const wrap = (parts: HTMLElement[]) => { const box = el("div", "pp"); box.append(...parts); return box; };
   return {
     at: (focus?: Focus) => pieceShown(f, focus),
-    title: (at: Shown) => (at.piece ? at.piece[0]!.toUpperCase() + at.piece.slice(1) : "Select"),
+    title: (at: Shown) => (at.piece === "shape" ? (at.chosen ? shapeNames[b.selectedBlock!.shape!.kind] : "Shapes") : at.piece ? at.piece[0]!.toUpperCase() + at.piece.slice(1) : "Select"),
     top: (at: Shown) => wrap(main(at)),
     foot: (at: Shown) => wrap([...(at.chosen ? [exact(b.selectedBlock!)] : []), ...(at.piece ? [material(at)] : []), aids(at)]),
     /** `at` undefined: another panel is drawn. */

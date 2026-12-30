@@ -24,7 +24,9 @@ import { near } from "./device.js";
 import { whole } from "./day-names.js";
 import { dots, PRESSES, pressWords, type Press } from "./standing.js";
 import { flora, isGrown, isLow, realScale, species } from "./flora.js";
-import { highWater,newKinds,roomParts,roundShapes } from "./new-kinds.js";
+import { shapeRows } from "./shape-tools.js";
+import { sizeShape } from "./voxel/shape-edit.js";
+import { freeShapes,highWater,newKinds,roomParts,roundShapes } from "./new-kinds.js";
 import { onTallMaps } from "./heights.js";
 import { releveled } from "./water-mend.js";
 import { oceanEnds, oceanStarts } from "./ocean-start.js";
@@ -375,6 +377,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   const noneNamed=()=>buildEnabled&&(!!b.penFace?.selected||namedWall()===undefined);
   const onNamed=(act:()=>void|Promise<void>)=>noneNamed()?f.refuse("Press a wall of this room first."):act();
   if(buildEnabled)buildChoices(f,add,change,wall);
+  if(freeShapes.open)shapeRows(f,add,environment.slider);
   const cuts=()=>b.selectedBlock?.openings?.filter(o=>o.wall===wall())??[];
   const cut=()=>noneNamed()?undefined:chosenCut(cuts(),target()?.cut);
   const focusWall=(w:Host,which=0)=>{
@@ -740,6 +743,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
           if (!Number.isFinite(mm) || mm < 100) throw Error("Enter a dimension in metres.");
           const i = b.pick!.index;
           if (isPath(s.blocks[i])) each(s, i, p => { p.h = mm; });
+          else if (s.blocks[i].shape) s.blocks[i] = sizeShape(s.blocks[i], { [axis]: mm });
           else resize(s, i, { ...s.blocks[i], [axis]: mm });
           if(buildEnabled && b.building)anchorTransform(b.state,s,buildMode(f).anchor);
         }),

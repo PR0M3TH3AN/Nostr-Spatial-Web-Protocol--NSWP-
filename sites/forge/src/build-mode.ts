@@ -84,7 +84,7 @@ export class BuildMode {
     f.library?.reset();f.modelInHand?.drop();
     f.placing=undefined;
     this.part=part;
-    b.penFace?.cancel();b.fitOpening=undefined;
+    b.penFace?.cancel();b.fitOpening=b.shapeAct=undefined;
     if(part!=="Face"){b.wallTarget=undefined;b.chooseFace?.();}
     if(b.handles){
       b.handles.focus=part;
@@ -208,4 +208,4 @@ export function roomDrawn(f:Forge){
   s.update();
 }
 /** Whether a drag in Build draws a wall, a room or a floor. */
-export const drawsPieces=(f:Forge)=>buildEnabled&&!!f.blockout.building&&["room","wall","floor"].includes(f.blockout.tool??"");
+export const drawsPieces=(f:Forge)=>buildEnabled&&!!f.blockout.building&&["room","wall","floor","shape"].includes(f.blockout.tool??"");

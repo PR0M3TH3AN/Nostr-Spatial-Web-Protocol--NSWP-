@@ -3,7 +3,7 @@ import type { Forge } from "./forge.js";
 import type { ArmTool } from "./arm-workspace.js";
 import { libraryEnabled } from "./library-switch.js";
 import { roomLooks } from "./room-looks.js";
-import { roundShapes } from "./new-kinds.js";
+import { freeShapes, roundShapes } from "./new-kinds.js";
 import { offered } from "./decal-data.js";
 import { canClip,corners } from "./voxel/face-edit.js";
 import { isStrip } from "./voxel/sketch.js";
@@ -15,14 +15,14 @@ export const onlyRooms="Only rooms take this for now.";
 export const noMaterialYet="This piece can't take a material yet.";
 export const rack=[
   ["Tools",["Select","Pan","Library"]],
-  ["Shape",["Room","Wall","Curve","Floor","Draw & pull"]],
+  ["Shape",["Room","Wall","Curve","Floor",...(freeShapes.open?["Shapes"] as const:[]),"Draw & pull"]],
   ["Openings",["Doors & windows"]],
   ["Surface",["Material","Decal"]],
   ["Special",["Volumes","Signs"]],
   ["Ground and light",["Dig","Light"]],
 ] as const;
 export type ToolName=typeof rack[number][1][number];
-export const symbols:Partial<Record<ToolName,ArmTool>>={Pan:"Pan",Library:libraryEnabled?"Library":"Kits","Doors & windows":"Room","Draw & pull":"Raise",Curve:"Trace",Material:"Surfaces",Decal:"Paint"};
+export const symbols:Partial<Record<ToolName,ArmTool>>={Pan:"Pan",Library:libraryEnabled?"Library":"Kits","Doors & windows":"Room","Draw & pull":"Raise",Shapes:"Raise",Curve:"Trace",Material:"Surfaces",Decal:"Paint"};
 export const gridName=(b:{free:boolean;snap:number})=>"Grid "+(b.free?"off":b.snap/1000+" m");
 export const tabs=["Materials","Pieces","Decals"] as const;
 export type Tab=typeof tabs[number];
@@ -58,6 +58,7 @@ export function toolOn(f:Forge,name:ToolName){
   if(name==="Pan")return !f.editing;
   if(b.tool==="select")return name===(s.page==="Materials"?"Material":s.page==="Openings"?"Doors & windows":s.page==="Draw & pull"?s.page:"Select");
   if(name==="Wall"||name==="Curve")return b.tool==="wall"&&b.tracing===(name==="Curve");
+  if(name==="Shapes")return b.tool==="shape";
   return name==="Dig"?f.digging:b.tool===(name==="Volumes"?"zone":name==="Signs"?"sign":name.toLowerCase());
 }
 export function useTool(f:Forge,name:ToolName,native:(name:ArmTool)=>void){
@@ -83,10 +84,10 @@ export function useTool(f:Forge,name:ToolName,native:(name:ArmTool)=>void){
       return;
     case "Decal": f.panel="entities";f.setMode("off","decal");return s.show();
     case "Library":return native("Kits");
-    case "Room":case "Floor":case "Wall":case "Curve":case "Light":
+    case "Room":case "Floor":case "Wall":case "Curve":case "Shapes":case "Light":
       track(s.pieces,name);
       f.panel=name==="Light"?"lighting":"build";
-      f.setMode("off",name==="Light"?"light":name==="Room"?"room":name==="Floor"?"floor":"wall");
+      f.setMode("off",name==="Light"?"light":name==="Room"?"room":name==="Floor"?"floor":name==="Shapes"?"shape":"wall");
       b.tracing=name==="Curve";
       return s.show();
     default: native(name);

@@ -100,7 +100,7 @@ import { RidgeDrag } from "./voxel/sculpt-drag.js";
 import type { StrokeFrame, PreparedStroke } from "./voxel/stroke-job.js";
 import { LatePress } from "./late-press.js";
 import { updateProbes } from "./lighting-probes.js";
-import { comingNext, roundShapes, tooHigh, tooNew, waterJoins } from "./new-kinds.js";
+import { comingNext, freeShapes, roundShapes, tooHigh, tooNew, waterJoins } from "./new-kinds.js";
 import type { Page } from "./workshop.js";
 import type { SelectCommand } from "./studio-select-commands.js";
 import { previewCloudShadows, previewSkyEffect, type CloudPreview } from "./sky-controls.js";
@@ -2932,7 +2932,7 @@ export class Forge {
         const next = this.blockout.finishDrag(this.recipe().edits.at(-1)?.id ?? 0, !!(this.recipe().edits.length || this.recipe().terrain.heightMm));
         if (next !== this.blockout.state) {
           const {aside}=this.blockout,n=this.refused.n;
-          const drawn=buildEnabled&&(this.blockout.tool==="room"||this.blockout.building&&(this.blockout.tool==="wall"||this.blockout.tool==="floor"))&&next.blocks.length>this.blockout.state.blocks.length;
+          const drawn=buildEnabled&&(this.blockout.tool==="room"||this.blockout.building&&["wall","floor","shape"].includes(this.blockout.tool!))&&next.blocks.length>this.blockout.state.blocks.length;
           if(buildEnabled&&this.blockout.building&&this.blockout.tool==="select")anchorTransform(this.blockout.state,next,buildMode(this).anchor);
           await this.change(next);
           if(drawn&&this.refused.n===n&&this.blockout.state.blocks.length===next.blocks.length)roomDrawn(this);
@@ -3311,6 +3311,16 @@ export class Forge {
   async putBack(value:Studio){
     this.takesBack=true;
     try{await this.change(value);}finally{this.takesBack=false;}
+  }
+  /** Changes the chosen shape, as one step of Undo. */
+  async editShape(edit:(b:Block)=>Block){
+    const b=this.blockout,i=b.pick?.index;
+    if(i===undefined||!b.selectedBlock?.shape)return this.refuse("Choose a shape first.");
+    try{
+      const next=structuredClone(b.state);
+      next.blocks[i]=edit(next.blocks[i]);
+      await this.change(next);
+    }catch(e){this.refuse((e as Error).message);}
   }
   async change(value: Studio, visit?:(redo:boolean)=>void, from=this.onScreen, valid?: () => boolean) {
     if(this.stream)return this.refuse("Open Worlds and save a full copy to edit objects.");
@@ -5888,7 +5898,7 @@ export class Forge {
     if(!characters)this.cast?.close();
     this.far?.close();
     this.blockout.penFace.cancel();
-    this.blockout.fitOpening=undefined;
+    this.blockout.fitOpening=this.blockout.shapeAct=undefined;
     if(this.covers)this.covers.selected=undefined;
     this.blockout.clearRoad();
     this.elevation.close();
@@ -6273,6 +6283,7 @@ export class Forge {
         editorPointers.add(e.pointerId);
         this.renderer!.domElement.setPointerCapture(e.pointerId);
         if(handles.dragging){handles.cancel();return;}
+        this.blockout.copying=freeShapes.open&&this.blockout.building&&(e.ctrlKey||e.metaKey);
         if(!pan&&!orbit&&!fingers.size&&this.steers?.down(e)){this.brush.visible=false;return;}
         if(!pan&&!orbit&&!fingers.size&&this.camera&&handles.visible){
           this.syncHandles();

@@ -295,6 +295,7 @@ export class Wrist {
     if(this.page?.key==="draw")return this.f.blockout.penFace.hint?.replace("Esc cancels","Back cancels").replace("Hold Shift","Hold the grip") ?? "Choose a shape, then drag with the trigger on an inside face.";
     if(this.f.blockout.floorName)return this.f.blockout.floorName+" · Room details to show all floors";
     if (this.f.blockout.fitOpening)return this.f.blockout.fitOpening.hint??"Point at a wall to fit the opening";
+    if (this.f.blockout.shapeHint)return this.f.blockout.shapeHint;
     if (this.root) return this.f.exploring ? "Exploring on foot" : "";
     if (this.f.panel === "build" && !this.page && !this.f.blockout.selectedBlock) return "Choose a tool, adjust it here, then drag to build.";
     if (this.f.panel === "terrain" && !this.page)

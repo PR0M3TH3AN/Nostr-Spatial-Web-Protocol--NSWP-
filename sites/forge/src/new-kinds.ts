@@ -39,6 +39,9 @@ export const roomParts={get open(){return roomFittings.open||inBuild;}};
  */
 declare const __shapes:boolean;
 export const roundShapes={open:typeof __shapes!=="undefined"&&__shapes};
+/** Pieces that stand by themselves and aren't boxes. Only --free-shapes makes them until the live Forge reads format 59. */
+declare const __freeShapes:boolean;
+export const freeShapes={open:typeof __freeShapes!=="undefined"&&__freeShapes};
 /**
  * Water at the height of the ground on tall maps, above 24 m or below -8 m (format 49). It stayed closed for one release, so
  * that the Forge we would go back to reads it.
