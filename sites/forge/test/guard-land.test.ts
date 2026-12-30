@@ -3,11 +3,14 @@ import { Group, Scene, Vector3 } from "three";
 import { clashes, safeGap } from "../same-plane.js";
 import { Blockout, groundMaterial } from "../src/blockout.js";
 import { rooms } from "../src/bunker.js";
+import { Crags } from "../src/crags.js";
 import { Forge } from "../src/forge.js";
 import { furnishedExample } from "../src/furniture-examples.js";
 import { guardLand } from "../src/guard-land.js";
 import { checked, pack, sculptBudget } from "../src/library.js";
 import { faceCuts, roomFittings } from "../src/new-kinds.js";
+import { previewLevel } from "../src/preview-levels.js";
+import { resolveSky } from "../src/solar.js";
 import { grow, Standing } from "../src/sown.js";
 import { vanRim, vanRoad } from "../src/van-placement.js";
 import { BasinCache } from "../src/voxel/basins.js";
@@ -29,14 +32,17 @@ beforeAll(async () => {
   } finally { [faceCuts.open,roomFittings.open] = old; }
 });
 
-it("keeps the furnished rooms, lamps, poses, dusk and every block except the two shortened wings", async () => {
+it("keeps the furnished rooms, indoor lamps, poses, dusk and every block except the two shortened wings", async () => {
   const s = world.studio!, before = source.studio!;
   for (const [i,b] of before.blocks.entries()) {
     const wing = b.type === "wall" && b.z === 8000 && b.d === 5400;
     expect(s.blocks[i]).toEqual(wing ? {...b, d:1430} : b);
   }
-  for (const k of ["lights","models","zones","effects","signs","rules","decals","entities","atmosphere","joints","sea"] as const)
+  for (const k of ["zones","effects","signs","rules","entities","atmosphere","joints","sea"] as const)
     expect(s[k]).toEqual(before[k]);
+  expect(s.lights.filter(l=>l.z<=8000)).toEqual(before.lights.filter(l=>l.z<=8000));
+  expect(s.models!.map(a=>({...a,poses:a.poses.filter(p=>p.z<=8130)}))).toEqual(before.models);
+  expect(s.decals!.slice(0,before.decals!.length)).toEqual(before.decals);
   expect(s.paint!.finishes).toEqual(before.paint!.finishes);
   const text = recipeText(world);
   expect(recipeText(guardLand(source)) === text).toBe(true);
@@ -44,6 +50,33 @@ it("keeps the furnished rooms, lamps, poses, dusk and every block except the two
   const size = async (s:string) => (await pack(new TextEncoder().encode(s))).length;
   console.info({format:world.format, blocks:s.blocks.length, strokes:world.edits.length, marks:s.marks!.length,
     before:await size(recipeText(source)), packed:await size(text), bytes:text.length, work:sculptBudget(world)});
+});
+
+it("retains the tour's cellar cut and every indoor light when the basement uses the yard slot", async () => {
+  const old=[faceCuts.open,roomFittings.open];
+  try {
+    faceCuts.open=roomFittings.open=true;
+    const tour=await previewLevel("bunker"), land=guardLand(tour);
+    expect(land.studio!.lights).toEqual(tour.studio!.lights);
+    expect(fieldReader(land)(-5500,-1500,-1400)).toBeGreaterThan(0);
+  } finally { [faceCuts.open,roomFittings.open]=old; }
+});
+
+it("embeds the slate on the face and lintel in the actual slope", () => {
+  const batch=new Crags(new Group()).prepare(world.studio!.marks!,undefined,field.top);
+  const at=batch.geometry.attributes.position;
+  const slabs=batch.pieces.filter(p=>p.stone.z<10000);
+  expect(slabs.length).toBeGreaterThanOrEqual(5);
+  for(const p of slabs) {
+    const vertices=new Set(batch.full.slice(p.start,p.end));
+    let buried=0;
+    for(const i of vertices) {
+      if(field(Math.round(at.getX(i)*1000),Math.round(at.getY(i)*1000),Math.round(at.getZ(i)*1000))<0) buried++;
+    }
+    expect(buried/vertices.size).toBeGreaterThan(.4);
+    expect(buried/vertices.size).toBeLessThan(.95);
+  }
+  batch.geometry.dispose();
 });
 
 it("leaves air across all rooms, stairs, doorways, slit and both approaches, with stone above", () => {
@@ -81,7 +114,10 @@ it("seats the road, leaves the van level and keeps the wood off concrete and bar
   expect(vanRoad(v,field.top)?.fits).toBe(true);
   for (const [x,z] of vanRim(v)) expect(Math.abs(field.top(x,z)-v.y)).toBeLessThan(40);
   for (const b of s.blocks.slice(source.studio!.blocks.length)) {
-    expect(field.top(b.x+b.w/2,b.z+b.d/2)).toBeGreaterThan(b.y);
+    if (b.finish==="orange") {
+      // The steel post stands on its poured footing and carries the arm.
+      expect(s.blocks.some(a=>a!==b && a.y<b.y && a.y+a.h>=b.y && a.x<b.x+b.w && a.x+a.w>b.x && a.z<b.z+b.d && a.z+a.d>b.z)).toBe(true);
+    } else expect(field.top(b.x+b.w/2,b.z+b.d/2)).toBeGreaterThan(b.y);
     if (b.type === "floor") expect(field.top(b.x+b.w/2,b.z+b.d/2)).toBeLessThan(b.y+b.h);
   }
   const plants = [...s.plants!];
@@ -92,7 +128,7 @@ it("seats the road, leaves the van level and keeps the wood off concrete and bar
   console.info({plantCandidates:plants.length});
 });
 
-it("walks up from arrival and around the shoulder to the east door in both directions", () => {
+function visitor() {
   const s=world.studio!, b=new Blockout(new Scene(), new Group(), groundMaterial());
   b.halfExtent=world.boundsMm[3];
   b.soil=b.terrain=field.top;
@@ -106,6 +142,46 @@ it("walks up from arrival and around the shoulder to the east door in both direc
     volumes:{clear:(x:number,y:number,z:number,h:number)=>!solid.some(inside=>inside(x,y,z,h,.25))},
     displays:{clear:()=>true},
   });
+  return f;
+}
+
+it("admits eight people on the road at the actual soil and body heights", () => {
+  const f = visitor();
+  const arrival = f.checkEntrance();
+  expect(arrival.message).toBe("8/8 clear");
+  for (const {x,y,z} of arrival.spots) {
+    const feet = f.footing(world,x/1000,z/1000,y/1000+.5);
+    expect(feet).toBeCloseTo(y/1000,2);
+    f.groundOffset=y/1000;
+    f.lastHead.set(x/1000,1.65,z/1000);
+    expect(f.canStand(x/1000,z/1000)).toBe(true);
+  }
+});
+
+it("keeps the evening hour and lights the foot of the steps", () => {
+  const s = world.studio!;
+  expect(s.atmosphere?.minutes).toBe(1080);
+  expect(resolveSky(s).fillPower).toBeGreaterThan(2*resolveSky(source.studio!).fillPower);
+  expect(s.lights.some(l=>l.z>13000 && Math.hypot(l.x,l.z-17000,l.y+890)<l.range)).toBe(true);
+});
+
+it("has a person-sized flight with worn treads and clear gravel beyond the foot", () => {
+  const s=world.studio!;
+  const steps=s.blocks.filter(b=>b.type==="floor" && b.z>13390 && b.w>1000);
+  expect(steps.length).toBeGreaterThan(4);
+  for (const b of steps) {
+    expect(b.w).toBeLessThanOrEqual(1550);
+    expect(b.z+b.d).toBeLessThan(18000);
+  }
+  expect(s.decals!.filter(d=>d.z>13390).length).toBeGreaterThan(1);
+  expect(s.paint?.regions?.[0].layers?.some(l=>l.material==="leaves")).toBe(true);
+  for (const sign of [-1,1]) {
+    expect(s.blocks.filter(b=>b.type==="floor" && b.z>13390 && Math.sign(b.x)===sign && b.w===158).length).toBeGreaterThan(4);
+  }
+});
+
+it("walks up from arrival and around the shoulder to the east door in both directions", () => {
+  const f=visitor();
   const path=[[0,20],[0,7],[0,15.8],[6.5,17.2],[14,16.5],[21,9],[23,-8],[23,-13.5],[16,-13.5]];
   f.groundOffset=f.footing(world,0,20,1)!;
   f.lastHead.set(0,1.65,20);
@@ -120,7 +196,7 @@ it("walks up from arrival and around the shoulder to the east door in both direc
       f.lastHead.set(u,1.65,v);
     }
   }
-  console.info({rocks:b.water.crags.triangles});
+  console.info({rocks:f.blockout.water.crags.triangles});
 });
 
 it("counts full resolution ground in the original 64 m square, including the new heights", () => {

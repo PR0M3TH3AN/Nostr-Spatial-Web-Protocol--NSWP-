@@ -2,7 +2,7 @@ import { rooms } from "./bunker.js";
 import { highland } from "./geology.js";
 import { fieldReader } from "./voxel/field.js";
 import { normalize, WIDE_BOUNDS, type BrushProfile, type Recipe, type Stroke } from "./voxel/recipe.js";
-import type { Block, Mark } from "./voxel/studio.js";
+import type { Block, Mark, Studio } from "./voxel/studio.js";
 
 type Line = [number, number][];
 const mm = (m: number) => Math.round(m * 1000);
@@ -55,8 +55,17 @@ function valley(source: Recipe) {
   sweep(2, -.26, 0, [[8,14],[6,16],[4,20],[3.8,31]]);
   sweep(3, .5, 0, [[-9,15],[-8,21],[-7,32]], "talus", 70);
 
-  // Keep the original hollows, including the turns at the foot of both stairs.
-  for (const s of source.edits.slice(2, 2 + rooms.length)) stroke(s);
+  // Banks of litter drift across the missing curb sections. Leave the
+  // center of each tread clear and the road level under the whole group.
+  stroke({op:"add",radiusMm:400,pointsMm:[[-990,-285,13500],[-895,-420,14200],[-1090,-760,15150]]});
+  stroke({op:"add",radiusMm:440,pointsMm:[[1080,-550,14400],[875,-656,15100],[965,-850,15800]]});
+  stroke({op:"add",radiusMm:380,pointsMm:[[-1080,-875,15600],[-790,-945,16300],[-945,-1170,17250]]});
+
+  // Only replace the two old hills and four portal cuts. The tour also
+  // has an excavation after those cuts, under the generator.
+  const roomsEnd = 2 + rooms.length;
+  for (const s of source.edits.slice(2, roomsEnd)) stroke(s);
+  for (const s of source.edits.slice(roomsEnd + 4)) stroke(s);
 
   // Parallel drilling passes. The scallops between passes end *inside*
   // the poured concrete. Leave intact stone over the lintel.
@@ -92,7 +101,8 @@ function valley(source: Recipe) {
 
 // The two walls already cast at the mouth become the first lifts of
 // the wings. Keep their slots in the plan and all room indices intact.
-function approach(blocks: Block[], top: (x:number,z:number) => number) {
+function approach(s: Studio, top: (x:number,z:number) => number) {
+  const {blocks} = s;
   const poured = (type: "wall"|"floor", x:number, z:number, w:number, d:number, y:number, h:number, tint:number) =>
     blocks.push({ type, finish: "gray", cladding: "panels", thickness: Math.min(300, w, d, h), x, z, w, d, y, h, tint });
   for (const left of [true, false]) {
@@ -105,18 +115,40 @@ function approach(blocks: Block[], top: (x:number,z:number) => number) {
       z += d;
     }
   }
-  // Two courses of frost-heaved concrete. Each slab bears into the
-  // roadbed at its low end. Stagger the joints and leave a gravel gutter.
-  for (const side of [-1, 1]) {
-    let z = 13410;
-    const lengths = side < 0 ? [1080,740,655,850,960,1830,2760,2380,3200] : [870,810,725,780,675,1420,2710,2900,3110];
-    for (const [i,d] of lengths.entries()) {
-      const edge = i === 6 ? 1610 : i >= 5 ? 2000 : 2150 + (i*97 % 135);
-      const x = side < 0 ? -edge : 22;
-      const crest = Math.max(top(side*1000,z), top(side*1000,z+d)) + (i%3)*9 + 38;
-      poured("floor", x, z, edge-22, d-22, Math.round(crest)-360, 360, [0x706f67,0x77776e,0x656561][(i+side+1)%3]);
-      z += d;
+  // One short flight. The bottom riser stands clear of the gravel.
+  // Arrival uses bare soil for all eight feet, including the back row.
+  const treads = [-12,-77,-171,-278,-396,-515,-636,-733];
+  for (const [i,y] of treads.entries()) {
+    const z = 13410 + i*445;
+    const left = i===1 || i===6 ? -686 : -735;
+    const right = i===3 ? 676 : 735;
+    poured("floor",left,z,right-left,432,y-315,315,[0x908b80,0x9c988a,0x878578][i%3]);
+    for (const side of [-1,1]) {
+      if ((side<0 && (i===1 || i===6)) || (side>0 && i===3)) continue;
+      const cap = y + (i===7 ? 98 : 113 + side*9);
+      // A boot can step over a curb. A wall here blocks even a low step.
+      poured("floor",side<0 ? -900 : 742,z,158,434,cap-440,440,0x777165);
     }
+  }
+  for (const [i,x,kind,angle,size] of [
+    [0,-362,"Hairline",38,340], [2,375,"Split",109,320],
+    [4,-246,"Scuff",55,355], [6,192,"Settling",210,330], [7,-461,"Damp",0,297],
+  ] as const) s.decals!.push({kind,x,y:treads[i],z:13625+i*445,angle,size,normal:[0,1000,0],opacity:74});
+
+  // The gate retains its downward spotlight. Hang its second, diffuse
+  // light over the flight on a galvanized post. Never borrow an indoor
+  // light from a layout which has already spent the yard's slot.
+  const lamp = s.lights.find(l=>l.x===0 && l.z===8980);
+  const housing = s.models!.find(a=>a.model.parts[0].name==="Housing")!;
+  if (lamp) {
+    const x=-1350, z=14700, y=Math.round(top(x,z));
+    Object.assign(lamp,{x,y:1810,z,color:0xffdfad,power:19,range:10800});
+    const steel = (x:number,y:number,z:number,w:number,d:number,h:number,tint:number) =>
+      blocks.push({type:"wall",finish:"orange",thickness:100,x,y,z,w,d,h,tint});
+    poured("wall",-1930,14520,350,360,-680,660,0x77776d);
+    steel(-1815,-38,14640,120,120,2360,0x53594f);
+    steel(-1825,2200,14625,880,150,112,0x626761);
+    housing.poses.push({x,y,z,scale:118,yaw:0,liftMm:2150-y});
   }
 }
 
@@ -146,7 +178,9 @@ function winter(marks: Mark[]) {
 export function guardLand(recipe: Recipe): Recipe {
   const world = normalize({ ...recipe, format: undefined, boundsMm: WIDE_BOUNDS, edits: valley(recipe) });
   const s = world.studio!, { top } = fieldReader(world);
-  approach(s.blocks, top);
+  approach(s, top);
+  // Keep the sun on the horizon and lift the light coming from open sky.
+  s.fill = 178;
   const marks = s.marks ??= [];
   function paint(kind: Mark["kind"], radius: number, line: Line): Mark {
     const m: Mark = { kind, radius: mm(radius), points: line.map(([x,z]) => [mm(x), mm(z), Math.min(24000,Math.round(top(mm(x),mm(z))))]) };
@@ -154,26 +188,34 @@ export function guardLand(recipe: Recipe): Recipe {
     marks.push(m);
     return m;
   }
-  paint("soil", 3.5, [[-.2,14],[0,30],[2,38]]);
-  paint("road", 2.3, [[0,24],[0,35],[2,40],[12,50],[22,60]]).road = { surface:"gravel", walk:0, line:"None" };
-  paint("soil", 1.25, [[22,-13.5],[23,-8],[21,8],[15,14],[8,17],[2,16]]);
+  paint("soil", 3.5, [[0,20],[0,30],[2,38]]);
+  paint("road", 2.3, [[0,19.5],[0,35],[2,40],[12,50],[22,60]]).road = { surface:"gravel", walk:0, line:"None" };
+  paint("soil", 1.25, [[22,-13.5],[23,-8],[21,8],[15,14],[8,17],[2.8,16]]);
   paint("mineral", .65, [[-5,13],[-4,16],[-6.1,18],[-6.8,24],[-4,28]]);
   paint("mineral", .55, [[8,14],[6,16],[4,20],[3.8,31]]);
   paint("rock", 2, [[-9,6],[-5,7],[-3,4],[6,3],[11,6]]);
   const stone = (radius:number, rise:number, density:number, line:Line) => {
     paint("outcrop",radius,line).formation = { stone:"slate", rise, density, seed:708+marks.length };
   };
-  stone(1.45, 122, 24, [[-4,7.7],[-2.7,7.9],[-1,7.65]]);
-  stone(.86, 71, 29, [[.75,8],[2.5,7.9],[4,8]]);
-  stone(1.8, 104, 33, [[5,7.65],[7.2,7.8],[9,7.1]]);
+  // Single dabs keep the large beds on the shelf, clear of its vertical
+  // drop. Short, shallow flakes interlock with the rock behind them.
+  stone(1.45, 60, 14, [[-3.65,7.34]]);
+  stone(.86, 54, 14, [[1.8,7.68]]);
+  stone(1.8, 59, 14, [[6.9,7.35]]);
   stone(.65, 96, 21, [[-3,12.5],[-3,13.9],[-3.6,14.5]]);
   stone(.93, 76, 27, [[7.9,13.8],[8.6,14.9],[10,15]]);
-  stone(4, 163, 33, [[-17,8],[-11,6],[-6,2]]);
-  stone(3.7, 131, 33, [[4,1],[11,3],[13,8]]);
+  stone(3.1, 58, 14, [[-9,5]]);
+  stone(2.8, 64, 14, [[9.8,5.4]]);
   winter(marks);
+  for (const side of [-1,1]) {
+    const edge=paint("region",.94,[[side*1.05,13.6],[side*.98,15.3],[side*1.22,17.15]]);
+    edge.set=1;
+    edge.softness=49;
+  }
   s.plants = [{kind:"treeB",x:-5980,z:14700,scale:79},{kind:"treeC",x:10900,z:18600,scale:66}];
   s.paint = { ...s.paint!, grass:[205,168,108], rock:[176,164,154], soil:[192,154,110],
     geology:{...highland, stone:"slate", soil:"gravel", accent:"mud", snow:23500, damp:54},
+    regions:[{name:"Leaf drift", layers:[{material:"humus"},{material:"leaves",coverage:84,breakup:57}]}],
     layers:[
       {material:"needles"},
       {material:"straw", color:0x94805b, slope:[0,34], coverage:68, breakup:76},
