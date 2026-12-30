@@ -205,10 +205,18 @@ await build({
       }));
     }
   }]} : {
-  plugins: process.argv.includes("--characters") && readdirSync(join(dir,"src")).includes("figure-index.ts")
-    ? [{name:"chrFigures", setup(b){ b.onResolve({filter:/^\.\/character-source\.js$/},()=>({path:join(dir,"src","figure-index.ts")})); }}] : [],
+  plugins: [
+    // Resolve the Travel entry only in the separate X10 bundle. Even a folded
+    // branch in the shared module can change minified names in the normal app.
+    ...(x10 ? [{name:"x10-engine", setup(b){
+      b.onResolve({filter:/^\.\/room-costs-stop\.js$/}, ({importer}) =>
+        importer === join(dir,"src","quest-stops.ts") ? {path:join(dir,"src","x10-engine-stop.ts")} : undefined);
+    }}] : []),
+    ...(process.argv.includes("--characters") && readdirSync(join(dir,"src")).includes("figure-index.ts")
+    ? [{name:"chrFigures", setup(b){ b.onResolve({filter:/^\.\/character-source\.js$/},()=>({path:join(dir,"src","figure-index.ts")})); }}] : []),
+  ],
   }),
-  define: { ...common.define, __plantStart:JSON.stringify(plantStart), __rifleToTry: JSON.stringify(rifleToTry), __speedExhibit: JSON.stringify(tour && process.argv.includes("--speed-tests") ? createHash("sha256").update(readFileSync(join(out,"speed-guard.json"))).digest("hex") : ""),
+  define: { ...common.define, ...(x10 ? { __engineSent: JSON.stringify(process.argv.includes("--engine-sent")) } : {}), __plantStart:JSON.stringify(plantStart), __rifleToTry: JSON.stringify(rifleToTry), __speedExhibit: JSON.stringify(tour && process.argv.includes("--speed-tests") ? createHash("sha256").update(readFileSync(join(out,"speed-guard.json"))).digest("hex") : ""),
     __openSkyTrial: JSON.stringify(process.argv.includes("--open-sky")),
     __speedTests: JSON.stringify(process.argv.includes("--speed-tests")),
     __finishedStreams: JSON.stringify(finishedStreams),
