@@ -70,6 +70,7 @@ import { nearest } from "./voxel/sketch.js";
 import { distance, type Ground, isStrip, knots, knotHeights, pathDoor, MAX_SAMPLES, reshape, simplify, trace, validateSketch, worldPoint, type Point } from "./voxel/sketch.js";
 import { boxOfPath, endNear, isPath, layPath, likePath, noRoom, PathPen, pathLine, piecesOf, put, refit, relay, type Rules } from "./voxel/long-path.js";
 import { SketchLayer } from "./sketch-layer.js";
+import { tracedBoxes } from "./voxel/traced-boxes.js";
 import { BEFORE_GROUND } from "./before-ground.js";
 import { angleFrame, connected, freeWall, radians, shifted, toPlan, translate, type Frame } from "./voxel/frame.js";
 import { Roofs } from "./roofs.js";
@@ -1108,6 +1109,7 @@ export class Blockout {
       m.polygonOffsetFactor=1/16;
       m.polygonOffsetUnits=1;
     }
+    this.cladding.shade.lamps=()=>this.renderLamps.length;
     this.water=new Water(model,this.wind);
     this.weather=new Weather(scene);
     this.planting=new Planting(model,this.wind,undefined,this.cladding.shade.wood);
@@ -1296,7 +1298,7 @@ export class Blockout {
     if (changed || this.wheelKey !== wheelKey) {
       const contacts = this.cladding.shade.contacts;
       contacts.clear();
-      this.fixedShapes(contacts.add,forShade);
+      this.fixedShapes(contacts.add,forShade,true);
       if(prepared?.contacts)contacts.install(prepared.contacts);
       else contacts.bake(wheels);
       // Now it is known whether anything stands here: the first programs are the right ones.
@@ -1720,6 +1722,8 @@ export class Blockout {
     }
     const before=this.renderLamps.length;
     this.renderLamps=[...s.lights,...this.details.lamps];
+    // As for the first wall: with a lamp the first programs are the right ones too.
+    if(before!==this.renderLamps.length)this.cladding.shade.programs.touch();
     // The same lamps in the same building: somebody moves or turns one.
     const edited=!changed && !region && before===this.renderLamps.length;
     this.bulbs.length=this.renderLamps.length;
@@ -1869,8 +1873,9 @@ export class Blockout {
     }
     return base;
   }
-  /** The standing building as boxes. What isn't one comes as small boxes that follow it, unless whoever asks takes `sketches.facets` for it. */
-  fixedShapes(add:(center:THREE.Vector3,size:THREE.Vector3,rotation:THREE.Quaternion,tint:number,one?:Shape)=>void,small=60){
+  /** The standing building as boxes. What isn't one comes as small boxes that follow it, unless whoever asks takes `sketches.facets` for it.
+   * `traced`: what somebody drew by hand comes too. Who doesn't say so takes it from `sketches`. */
+  fixedShapes(add:(center:THREE.Vector3,size:THREE.Vector3,rotation:THREE.Quaternion,tint:number,one?:object)=>void,small=60,traced=false){
     const palette=this.palette(this.state);
     for(const group of this.ranges){
       const q=new THREE.Quaternion().setFromRotationMatrix(group.matrix);
@@ -1887,6 +1892,13 @@ export class Blockout {
         const host=this.state.blocks[this.ranges.indexOf(group)];
         for(const {shape} of group.shapes)for(const c of chips(shape,small/1000))
           add(new THREE.Vector3(c.x+c.w/2,c.y+c.h/2,c.z+c.d/2).applyMatrix4(group.matrix),new THREE.Vector3(c.w,c.h,c.d),q,host.tint??palette[host.finish],shape);
+      }
+      const host=traced ? this.state.blocks[this.ranges.indexOf(group)] : undefined;
+      if(host?.sketch)for(const t of tracedBoxes(host,small)){
+        const side=t.role==="roof" ? "ceiling" : t.role==="foundation" ? "floor" : undefined,skin=host.skins && side ? skinOf(host,side) : undefined;
+        const turn=new THREE.Quaternion().setFromAxisAngle(up,Math.atan2(-t.along[1],t.along[0]));
+        add(new THREE.Vector3(t.x,(t.low+t.high)/2,t.z).multiplyScalar(.001).applyMatrix4(group.matrix),new THREE.Vector3(t.w,t.high-t.low,t.d).multiplyScalar(.001),q.clone().multiply(turn),
+          skin ? skin.tint??baseColor(palette,skin.finish) : host.tint??palette[host.finish],t.one);
       }
     }
   }

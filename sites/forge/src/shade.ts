@@ -29,12 +29,14 @@ export class Shade {
   readonly probes=new LightingProbes(this.air);
   readonly rooms = new RoomLight();
   readonly programs = new LightPrograms(()=>({
-    // Open land without a single wall has no room to light.
-    rooms:this.rooms.needed && (this.rooms.testing || this.contacts.sources.length>0),
+    // Open land without a single wall and without a lamp has nothing to light.
+    rooms:this.rooms.needed && (this.rooms.testing || this.contacts.sources.length>0 || this.lamps()>0),
     probes:this.probes.asked && !this.rooms.compare, finished:this.rooms.place.ready, oldShadows:this.rooms.compare,
     ...this.unused(),...(this.things() && {paint:true,metal:true,wood:true,cloth:true})}));
   /** Whether painted and metal things are to show their fine detail (things-choice.ts). */
   things:()=>boolean=()=>false;
+  /** How many lamps the world has. Whoever hangs them says so (blockout.ts). */
+  lamps:()=>number=()=>0;
   /** What the walls can go without just now. Whoever knows says so (coating-shader.ts). */
   unused:()=>Partial<Record<LightPart,boolean>>=()=>({});
   readonly contacts = new Contacts(this.air);
