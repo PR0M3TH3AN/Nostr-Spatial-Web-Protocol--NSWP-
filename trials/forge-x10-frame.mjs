@@ -284,7 +284,7 @@ try {
   const page=await ctx.newPage();
   page.setDefaultTimeout(60000);
   page.on("pageerror",e=>errors.push(e.message));
-  page.on("console",m=>{if(m.type()==="error"||/GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push(m.text().slice(0,300));});
+  page.on("console",m=>{if(m.type()==="error"||/GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push((m.text()+" "+m.location().url).slice(0,300));});
   await page.goto(origin+"/?tour=guard&costs=short");
   await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"]&&window.__forge.theForge().group.userData.x10Tour);
   await page.evaluate(()=>{window.__xr.position.set(0,1.6,0);window.__nswpTest.controls.run("vr");});

@@ -180,7 +180,7 @@ try {
       const page=await ctx.newPage(), errors=[];
       page.setDefaultTimeout(60000);
       page.on("pageerror",e=>errors.push(e.message));
-      page.on("console",m=>{if(m.type()==="error"||/GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push(m.text().slice(0,350));});
+      page.on("console",m=>{if(m.type()==="error"||/GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push((m.text()+" "+m.location().url).slice(0,350));});
       if(!checked){
         await page.goto("about:blank");
         checked=await page.evaluate(calibration);
