@@ -2871,48 +2871,39 @@ export class Forge {
     return this.stroke ? this.stroke === st : this.ending === st && !this.playing && !this.switching && !this.kit.crossingActive?.();
   }
   private aimed?: { recipe: Recipe; tiles: ReadonlyMap<string,Tile>; x: number; y: number; z: number; radius: number; volume: boolean; near: ReadonlyMap<string,Tile> };
-  private lookedAhead = 0;
-  /** Where the brush came to rest, and when. */
-  private resting = { x: 0, y: 0, z: 0, since: 0 };
-  /** The ground as it was at the last look, and since when. */
-  private calm = { recipe: undefined as Recipe | undefined, since: 0 };
-  /**
-   * While a sculpting brush is over the ground, helpers with nothing to do work out what the older strokes made of the pieces
-   * under it and around it, nearest first. The first stroke at a place then finds them ready. While one is drawn, it looks a
-   * little ahead of the hand, and what the hand itself waits for always goes first. For half a second after a stroke or an
-   * Undo it makes nothing: somebody who goes on at once has the helpers alone.
-   */
-  private lookAhead(now: number): void {
-    if (!groundAhead.open || now - this.lookedAhead < 100) return;
-    this.lookedAhead = now;
-    const radius = Math.round(this.radiusM*1000), { tiles } = this;
-    // A broad stroke moves all the ground it reaches, so nothing kept would help it.
-    if (!tiles || this.stream || this.pending || (this.spherical && this.stroke) || this.mode === "off" || !this.brush.visible || !this.built || this.switching || this.playing || this.brushPitch || radius > 12000 ||
-        this.elevation.open || this.pen.enabled || this.blockout.tool || this.placing || this.bench?.active) {
-      if (this.aimed) this.jobs.ahead();
+  /** Use the same first point and partition as preview(). Recheck the
+   * stopping conditions every picture, even if the hand hasn't moved. */
+  private lookAhead(): void {
+    if (!groundAhead.open && !this.aimed) return;
+    const { tiles, mode, aimed } = this;
+    if (!groundAhead.open || !tiles || this.pending || this.stroke || this.refining || this.waitingFocus || this.hydrating || this.view?.landing ||
+        (mode !== "add" && mode !== "dig") || !this.brush.visible || !this.built || this.switching || this.playing ||
+        this.brushPitch || this.elevation.open || this.pen.enabled || this.blockout.tool || this.placing || this.bench?.active) {
+      if (aimed) this.jobs.ahead();
       this.aimed = undefined;
       return;
     }
-    const recipe = this.editBase(), [x,y,z] = this.toMm(this.brush.position), was = this.aimed, still = this.resting;
-    // A hand that only passes over the map asks for nothing.
-    if (hypot3(still.x-x,still.y-y,still.z-z) > 2000) this.resting = { x, y, z, since: now };
-    if (this.calm.recipe !== recipe) this.calm = { recipe, since: now };
-    if (now - this.calm.since < 500 || !this.stroke && now - this.resting.since < 200) return this.jobs.ahead();
-    if (!was || was.recipe !== recipe || was.tiles !== tiles || was.radius !== radius || was.volume !== this.spherical || hypot3(was.x-x,was.y-y,was.z-z) > 1000) {
-      // A tunnel needs solid blocks even where the displayed tile is a height grid.
-      // Pass the same conversion map and radius as the real preview (8 m cutoff).
-      const wanted = new Map<string,Tile>(), reach = this.spherical ? radius : radius + 4000;
-      previewTiles(recipe, tiles, { id: 1, op: "add", radiusMm: reach, pointsMm: [[x,y,z]],
-        ...(this.spherical ? {} : { profile: { curve: "round", core: 0, height: this.brushHeight, noise: 0, scale: 4000 } }) }, wanted, this.spherical ? new Map() : undefined);
-      const on = this.stroke && was ? Math.min(3, 4000/Math.max(1,Math.hypot(x-was.x,z-was.z))) : 0, X = x + (was ? x-was.x : 0)*on, Z = z + (was ? z-was.z : 0)*on;
-      const far = ({ x: a, z: c, cy, span, surface }: Tile) => {
-        const off = (v: number, from: number) => Math.max(0, from*1000 - v, v - (from + span)*1000);
-        return Math.hypot(off(X,a), off(Z,c), surface ? 0 : off(y,cy*span));
+    const recipe = this.editBase(), [x,y,z] = this.toMm(this.brush.position), volume = this.spherical;
+    const radius = Math.round(pulledRadius(this.radiusM,this.brushPull(this.brush.position),this.narrows)*1000);
+    if (!aimed || aimed.recipe !== recipe || aimed.tiles !== tiles || aimed.radius !== radius || aimed.volume !== volume ||
+        x !== aimed.x || y !== aimed.y || z !== aimed.z) {
+      const wanted = new Map<string,Tile>(), point:Stroke["pointsMm"][number]=[x,y,z];
+      const first:Stroke = { id:1, op:mode, radiusMm:radius, pointsMm:[point] };
+      // project() switches to a skin over a hollow. Only its footprint
+      // matters here, so don't sample the brush patch on the page.
+      if (!volume) {
+        if (landscapeWriter.open && this.touchesLayers(recipe,first,point)) first.skin={patches:[]};
+        else first.profile=this.profile;
+      }
+      previewTiles(recipe,tiles,first,wanted,new Map());
+      const far = ({ x:a, z:c, cy, span, volume, surface }: Tile) => {
+        const off = (v:number, from:number) => Math.max(0,from*1000-v,v-(from+span)*1000);
+        return Math.hypot(off(x,a),off(z,c),surface || span>8 && !volume ? 0 : off(y,cy*span));
       };
-      const near = new Map([...wanted].map(([key,tile]) => [far(tile),key,tile] as const).sort((a,b) => a[0] - b[0]).slice(0,24).map(([,key,tile]) => [key,tile] as const));
-      this.aimed = { recipe, tiles, x, y, z, radius, volume: this.spherical, near };
+      const near = new Map([...wanted].map(([key,tile]) => [far(tile),key,tile] as const).sort((a,b) => a[0]-b[0]).map(([,key,tile]) => [key,tile]));
+      this.aimed = { recipe, tiles, x, y, z, radius, volume, near };
     }
-    this.jobs.ahead(recipe, this.aimed!.near, this.inXR || matchMedia("(pointer:coarse)").matches ? 1 : 2);
+    this.jobs.ahead(recipe,this.aimed!.near,this.inXR || matchMedia("(pointer:coarse)").matches ? 1 : 2);
   }
 
   /** A preview of the stroke so far: one job at a time; what is asked meanwhile goes with the next. */
@@ -6369,7 +6360,7 @@ export class Forge {
       if(this.frameProbe && args[0].xr.enabled && args[2]===args[0].xr.getCamera())
         this.frameProbe.end(performance.now(),this.performancePlace);
       if (args[0].xr.isPresenting ? args[0].xr.enabled && args[2]===args[0].xr.getCamera() : !args[0].getRenderTarget())
-        {this.strokeClock.frame(performance.now());this.lookAhead(performance.now());}
+        {this.strokeClock.frame(performance.now());this.lookAhead();}
       this.elevation.after();
       this.previewMode.end(this.kit.scene, this.blockout.water);
       this.blockout.coatings.shade.probes.end();

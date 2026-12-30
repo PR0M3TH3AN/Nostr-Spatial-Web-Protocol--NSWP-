@@ -1494,7 +1494,12 @@ export function profileSegments(s: Stroke, x:number, z:number, span:number) {
 }
 
 /** How much ground of older strokes one worker keeps, and how many strokes lower it stays while one takes strokes back. */
-const KEEP_BYTES = 12 * 1024 * 1024, KEEP_LETTERS = 4_000_000, BACK = 8;
+export const KEEP_BYTES = 12 * 1024 * 1024;
+const KEEP_LETTERS = 4_000_000, BACK = 8;
+// The same coordinates can name an 8 m block or a 16/32 m conversion.
+// Only the local cache distinguishes them. Mesh keys stay unchanged.
+type FieldKey = ChunkKey & { cellMm?: number };
+const fieldKey = (r:Recipe,c:FieldKey) => c.cellMm && c.cellMm !== r.grid.cellMm ? c.cellMm+":"+keyOf(c) : keyOf(c);
 /** A piece of ground before water and floors. `of` names the strokes in it, in order; `asked` is how many the last question had. */
 type Kept = { field: ChunkField; of: number[]; asked: number; run: number; /** Made ahead, and nobody has drawn here yet. */ guess?: boolean };
 const holds = (kept: Kept, of: readonly number[]) => kept.of.length <= of.length && kept.of.every((n, i) => n === of[i]);
@@ -1528,7 +1533,9 @@ export class BrushCache {
   get kept() { return this.bytes; }
   get lettersKept() { return this.letters; }
   checkpointHits = 0;
-  constructor(private readonly limit = KEEP_BYTES, private readonly texts = KEEP_LETTERS) {}
+  constructor(private readonly budget = KEEP_BYTES, private readonly texts = KEEP_LETTERS,
+    private readonly reserved?: () => number) {}
+  private get limit() { return this.budget - (this.reserved?.() ?? 0); }
   private clear() { this.gone++; this.fields.clear(); this.names.clear(); this.known = new WeakMap(); this.bytes = this.letters = 0; }
   /** Gives the memory back. Nothing is kept again before the next change to the ground. */
   forget() { this.clear(); this.resting = true; }
@@ -1550,7 +1557,7 @@ export class BrushCache {
    * keep the very last stroke. In a preview that stroke is still moving. */
   prepare(r: Recipe, keep = true, checkpoint = r.edits.length, batch?: readonly ChunkKey[], settled = false) {
     if (!keep) this.forget();
-    if (!r.edits.length || !keep) return (c: ChunkKey) => chunkField(r, c, this.hills, undefined, 0, true);
+    if (!r.edits.length || !keep) return (c: FieldKey) => chunkField(r, c, this.hills, undefined, 0, true, c.cellMm);
     this.land(r);
     const run = ++this.run, start = settled ? r.edits.length : r.edits.length - 1;
     const base = { ...r, studio: undefined, edits: settled ? r.edits : r.edits.slice(0, start) };
@@ -1569,17 +1576,18 @@ export class BrushCache {
         columns.set(id, group);
       }
     }
-    return (c: ChunkKey) => {
+    return (c: FieldKey) => {
+      const cell = c.cellMm ?? r.grid.cellMm, span = cell * r.grid.chunkCells;
       // Finished ground is made piece by piece, and the hand may be on another map by now: a late piece is made whole and not kept.
-      if (this.ground !== ground) return chunkField(r, c, this.hills, undefined, 0, true);
-      const { origin, size } = chunkSpan(r, c), cell = r.grid.cellMm, span = cell * r.grid.chunkCells;
-      if ([c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return chunkField(r, c, this.hills);
+      if (this.ground !== ground) return chunkField(r, c, this.hills, undefined, 0, true, cell);
+      const { origin, size } = chunkSpan(r, c);
+      if ([c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return chunkField(r, c, this.hills, undefined, 0, false, cell);
       const over = all.filter(({ b }) => !origin.some((v, i) => v*cell > b[i+3]! || (v+size-1)*cell < b[i]!));
       const newest = over.at(-1)?.at === start ? over.pop() : undefined;
       // A broad stroke moves all of it, and reaches far more pieces than there is room for.
-      if (newest?.broad) return chunkField(r, c, this.hills, undefined, 0, true);
-      if (!over.length) return chunkField(r, c, this.hills, undefined, start, true);
-      if (columns?.size) {
+      if (newest?.broad) return chunkField(r, c, this.hills, undefined, 0, true, cell);
+      if (!over.length) return chunkField(r, c, this.hills, undefined, start, true, cell);
+      if (columns?.size && cell === r.grid.cellMm) {
         const id = c.cx + "," + c.cz, group = columns.get(id);
         if (group) {
           columns.delete(id);
@@ -1589,7 +1597,7 @@ export class BrushCache {
         }
       }
       const of = over.map(({ s }) => this.name(s));
-      const key = keyOf(c), prior = this.fields.get(key), asked = of.length + (newest ? 1 : 0);
+      const key = fieldKey(r,c), prior = this.fields.get(key), asked = of.length + (newest ? 1 : 0);
       const again = (kept: Kept) => { this.fields.delete(key); this.fields.set(key, kept); kept.asked = asked; kept.run = run; kept.guess = false; this.checkpointHits++; };
       // A commit can advance past the checkpoint a preview left behind.
       // Its predecessor (if still resident) also answers an immediate Undo.
@@ -1600,13 +1608,13 @@ export class BrushCache {
           this.fields.delete("undo:" + key);
           this.bytes -= fieldBytes(prior.field);
           again(undo);
-          return chunkField(r, c, this.hills, undo.field, start, true);
+          return chunkField(r, c, this.hills, undo.field, start, true, cell);
         }
       }
       // One stroke was taken back: what is kept is this very ground.
       if (prior && newest && prior.of.length === asked && holds(prior, [...of, this.name(newest.s, false)])) {
         again(prior);
-        return chunkField(r, c, this.hills, prior.field, start + 1, true);
+        return chunkField(r, c, this.hills, prior.field, start + 1, true, cell);
       }
       const back = !!prior && asked < prior.asked;
       // Everything up to the last broad stroke stands or falls with it.
@@ -1633,7 +1641,7 @@ export class BrushCache {
         }
       }
       const from = kept.of.length === of.length ? start : over[kept.of.length]!.at;
-      return chunkField(r, c, this.hills, kept.field, from, true);
+      return chunkField(r, c, this.hills, kept.field, from, true, cell);
     };
   }
   /** Only requested blocks, each in its normal cache slot. No tall temporary
@@ -1675,24 +1683,33 @@ export class BrushCache {
     });
   }
   /** Makes a piece of the strokes that are there, a few at a time, so that the next stroke finds it. Between two parts anything else may be asked. */
-  *ahead(r: Recipe, c: ChunkKey): Generator<undefined, void> {
-    const { origin, size } = chunkSpan(r, c), cell = r.grid.cellMm, span = cell * r.grid.chunkCells;
+  *ahead(r: Recipe, c: FieldKey, settled = false): Generator<undefined, void> {
+    const { origin, size } = chunkSpan(r, c), cell = c.cellMm ?? r.grid.cellMm, span = cell * r.grid.chunkCells;
     if (!r.edits.length || [c.cx,c.cy,c.cz].some((v,i) => v*span < r.boundsMm[i]! || v*span >= r.boundsMm[i+3]!)) return;
+    // An aim must not flush another revision's checkpoints or name table.
+    if (settled && this.fields.size && (this.letters > this.texts ||
+        this.ground !== JSON.stringify([r.seed,r.district,r.grid,r.boundsMm,r.terrain]))) return;
     this.land(r);
     const over = this.reaches(r).filter(({ b }) => !origin.some((v, i) => v*cell > b[i+3]! || (v+size-1)*cell < b[i]!));
-    const of = over.map(({ s }) => this.name(s)), key = keyOf(c), prior = this.fields.get(key), gone = this.gone, run = ++this.run;
+    const of = over.map(({ s }) => this.name(s)), key = fieldKey(r,c), prior = this.fields.get(key), gone = this.gone, run = ++this.run;
     const from = prior && holds(prior, of) && !over.slice(prior.of.length).some((o) => o.broad) ? prior : undefined;
-    // One stroke short is as good: every question works out the newest by itself.
-    if (from && from.of.length >= of.length - 1) return;
+    // The next moving tip is not in a settled world. Its predecessor is
+    // already real, even when this block last saw it as the moving tip.
+    if (!of.length || (from && from.of.length >= of.length - (settled ? 0 : 1))) return;
+    if (settled) {
+      if (prior && !prior.guess && !from) return;
+      const need = size**3 * (over.some(o => o.s.op==="erode" && !o.s.shapeOnly) ? 3 : 2);
+      if (this.bytes + need - (prior ? fieldBytes(prior.field) : 0) > this.limit) return;
+    }
     const base = { ...r, studio: undefined };
-    // So it stops there: taking the newest back would throw all of it away. A broad one is always in it.
+    // A broad stroke is always in the initial hills.
     let least = over.length;
     while (least && !over[least - 1]!.broad) least--;
-    const count = Math.max(1, least, of.length - 1);
+    const count = settled ? of.length : Math.max(1, least, of.length - 1);
     let last = prior, have = from;
     const scratch = {resume:false};
     for (let n = have?.of.length ?? 0; n < count;) {
-      const next = Math.min(count, n + 4);
+      const next = Math.min(count, n + (settled && !over[n]!.s.profile ? 1 : 4));
       // Detach the buffer before changing it. Even a failed speculative
       // slice must not leave a half-updated checkpoint in the cache.
       if (scratch.resume && last === have && last) {
@@ -1726,7 +1743,7 @@ export class BrushCache {
     for (const [k, old] of this.fields) {
       const over = !!kept.guess && guesses > most;
       if (this.bytes + size <= this.limit && !over) break;
-      if (!old.guess && (over || old.run === kept.run)) continue;
+      if (!old.guess && (kept.guess || old.run === kept.run)) continue;
       this.fields.delete(k);
       this.bytes -= fieldBytes(old.field);
       if (old.guess) guesses -= fieldBytes(old.field);

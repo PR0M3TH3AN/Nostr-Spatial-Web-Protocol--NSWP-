@@ -20,7 +20,7 @@ function apply(f: number, dy: number, far: number, w: number, delta: number) {
 }
 
 /** With `keep`, what the older strokes made of this piece is remembered for the next stroke on it. With `ahead` nobody draws yet, and only that is made ready. */
-export function profileHeight(r: Recipe, x: number, z: number, span: number, keep?: KeptHeights, ahead = false) {
+export function profileHeight(r: Recipe, x: number, z: number, span: number, keep?: KeptHeights, ahead = false): (u:number,v:number)=>number {
   let strokes = profiles.get(r);
   if (!strokes) {
     strokes = r.edits.filter(s => s.profile && !s.profile.pitchMm).map(s => ({s,box:strokeBox(s)}));
@@ -45,7 +45,13 @@ export function profileHeight(r: Recipe, x: number, z: number, span: number, kee
     basin.minZ<=(z+span)*1000+margin && basin.minZ+250*basin.size>=z*1000-margin ? basin : undefined;
   if (!over.length && !pads.length && !bed) return (u:number,v:number) => hillsHeight(r,u,v);
 
-  if (kept) return keptHeight(r,over,kept,keep!,reaching,pads,bed ?? null,ahead);
+  if (kept) {
+    // A seam can ask for extra columns after the storage limit is
+    // reached. Read those straight from the recipe.
+    let plain: ((u:number,v:number)=>number) | undefined;
+    return keptHeight(r,over,kept,keep!,reaching,pads,bed ?? null,ahead,
+      (u,v)=>(plain ??= profileHeight(r,x,z,span))(u,v));
+  }
 
   // The strokes that touch one column, five numbers each: how far they are lifted, their target, weight, change and reach.
   const active = new Float64Array(local.length*5), waves: Waves = {size:-1,x:0,z:0,warp:0,wide:0,grain:0};
@@ -96,7 +102,8 @@ export function profileHeight(r: Recipe, x: number, z: number, span: number, kee
 type Reaching = { s: Stroke; box: Entry["box"]; near: NonNullable<ReturnType<typeof pathContact>>; reach: number; blend: boolean };
 /** The same search over what is kept. A column that is new, or whose ground moved to heights nobody asked for yet, is worked out whole. */
 function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeights["piece"]>>, counts: KeptHeights,
-  reaching: (some: Entry[]) => Reaching[], pads: ReturnType<typeof foundations>, bed: ReturnType<typeof sculptedBasin>, ahead: boolean) {
+  reaching: (some: Entry[]) => Reaching[], pads: ReturnType<typeof foundations>, bed: ReturnType<typeof sculptedBasin>, ahead: boolean,
+  uncached:(u:number,v:number)=>number) {
   const total = over.length, older = total-1, bottom = r.boundsMm[1], top = r.boundsMm[4], depth = p.depth;
   const waves: Waves = {size:-1,x:0,z:0,warp:0,wide:0,grain:0}, single = new Map<number, Reaching | undefined>();
   const one = (n: number) => { if (!single.has(n)) single.set(n,reaching([over[n]!])[0]); return single.get(n); };
@@ -113,13 +120,14 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
   const clamp = (n: number) => Math.max(-32767,Math.min(32767,n));
   return (u: number, v: number) => {
     const c = p.column(u,v);
+    if(c<0)return uncached(u,v);
     let known = p.done[c]!==UNKNOWN, end = -1;
-    if (ahead && known && p.done[c]!>=older) return 0;
+    if (ahead && known && p.done[c]===total) return 0;
     // Whole millimetres, as every step of the ground is.
     if (!known) p.base[c] = hillsHeight(r,u,v);
     const base = p.base[c]!, P = c*depth, B = c*BAND;
-    // What older strokes left here gets the ones that came since, all but the newest.
-    if (known) for (let n=p.done[c]!; n<older; n++) {
+    // What older strokes left here gets the ones that came since, all but a moving tip.
+    if (known) for (let n=p.done[c]!; n<(ahead ? total : older); n++) {
       p.done[c] = n+1;
       if (!put(one(n),u,v,late,0)) continue;
       const lift = late[0]!+late[1]!, far = late[4]!, w = late[2]!, delta = late[3]!;
@@ -133,7 +141,7 @@ function keptHeight(r: Recipe, over: Entry[], p: NonNullable<ReturnType<KeptHeig
       p.low[c] = Math.min(p.low[c]!,Math.floor(lift-far-1)); p.high[c] = Math.max(p.high[c]!,Math.ceil(lift+far+1));
     }
     // After an Undo the newest stroke can be in what is kept. It stays there: what was put aside has it too.
-    const upto = known && p.done[c]===total ? total : older;
+    const upto = ahead || known && p.done[c]===total ? total : older;
     let newest = upto<total && put(one(older),u,v,late,0);
     const cut = bed ? bedAt(bed.cut,u,v) : 32767, floor = bed?.fill ? bedAt(bed.fill,u,v,true) : 32767;
     /** The older strokes over this column, for when a height is asked that isn't kept. */

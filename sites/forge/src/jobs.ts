@@ -25,7 +25,7 @@ type Batch = {
 export function meshParts(keys: Set<string>, count: number, tiles?: ReadonlyMap<string, Tile>) {
   const parts: string[][] = Array.from({ length: count }, () => []), rest: string[] = [];
   for (const key of keys) {
-    const tile = tiles?.get(key), at = tile ? tile.span === 8 || tile.span < 64 && !tile.volume ? [tile.x / tile.span, tile.z / tile.span] : undefined : /^(-?\d+),-?\d+,(-?\d+)$/.exec(key)?.slice(1).map(Number);
+    const tile = tiles?.get(key), at = tile ? tile.span === 8 || tile.span < 64 && (!tile.volume || groundAhead.open) ? [tile.x / tile.span, tile.z / tile.span] : undefined : /^(-?\d+),-?\d+,(-?\d+)$/.exec(key)?.slice(1).map(Number);
     if (at) parts[(((at[0]! + at[1]!) % count) + count) % count]!.push(key);
     else rest.push(key);
   }
@@ -60,10 +60,10 @@ export class MeshJobs {
   private readonly owes: number[] = [];
   /** Of each job, which worker makes which piece: also after the job failed, while the others are still at theirs. */
   private readonly makers = new Map<number, Map<string, number>>();
-  private readonly filling = new Map<number, { worker: number; seen: Set<string> }>();
+  private readonly filling = new Map<number, { worker: number; key: string; seen: Set<string>; canceled?: true }>();
   /** What the next stroke is likely to touch, nearest first, on this ground. `seen`: what was asked for already, since when. */
-  private next?: { recipe: Recipe; tiles: ReadonlyMap<string, Tile>; most: number };
-  private seen = { recipe: undefined as Recipe | undefined, keys: new Set<string>(), since: 0 };
+  private next?: { recipe: Recipe; tiles: ReadonlyMap<string, Tile>; owners: Map<string, number>; most: number };
+  private seen = { recipe: undefined as Recipe | undefined, keys: new Set<string>(), full: new Set<number>(), since: 0 };
   private jobs = 0;
   private stopped = false;
 
@@ -135,36 +135,52 @@ export class MeshJobs {
    * `most`: how many workers at once.
    */
   ahead(recipe?: Recipe, tiles?: ReadonlyMap<string, Tile>, most = 2) {
-    this.next = groundAhead.open && recipe && tiles?.size && !this.stopped && !this.visit() ? { recipe, tiles, most } : undefined;
-    if (!this.next) return;
-    // Ground the hand has left may have had to give way to other ground: it is asked for again once the hand comes back.
-    for (const key of this.seen.keys) if (!tiles!.has(key)) this.seen.keys.delete(key);
-    let told = false;
-    this.workers.forEach((worker, n) => {
-      const knows = this.residents.get(worker)?.recipe === recipe;
-      if (knows || !told) told = this.fill(n) && !knows || told;
-    });
-  }
-  private fill(n: number) {
-    if (!this.next || this.owes[n] || this.filling.size >= this.next.most || [...this.filling.values()].some(f => f.worker === n)) return false;
-    const { recipe, tiles } = this.next, now = performance.now();
-    // The workers give everything back after five minutes of rest.
-    if (this.seen.recipe !== recipe || now - this.seen.since > 240000) this.seen = { recipe, keys: new Set(), since: now };
-    for (const [key, tile] of tiles) {
-      if (this.seen.keys.has(key) || !meshParts(new Set([key]), this.workers.length, tiles)[n]!.length) continue;
-      this.seen.keys.add(key);
-      const job = ++this.jobs, worker = this.workers[n]!;
-      this.filling.set(job, { worker: n, seen: this.seen.keys });
-      try {
-        worker.postMessage({ job, ahead: true, keys: [key], patches: { [key]: tile }, ...this.told(worker, recipe, job) } satisfies MeshJob);
-      } catch (e) { this.stop(String(e)); }
-      return true;
+    if (!groundAhead.open || !recipe || !tiles?.size || this.stopped || this.visit()) {
+      this.next = undefined;
+    } else if (this.next?.tiles !== tiles || this.next.recipe !== recipe || this.next.most !== most) {
+      const owners = new Map<string,number>();
+      meshParts(new Set(tiles.keys()),this.workers.length,tiles).forEach((keys,n) => {
+        for (const key of keys) owners.set(key,n);
+      });
+      this.next = { recipe, tiles, owners, most };
     }
-    return false;
+    // Stop even when no new foreground job is going to this worker.
+    // Keep its slot occupied until the interrupted job acknowledges.
+    let slots = most;
+    for (const [job,f] of this.filling) {
+      if (f.canceled) continue;
+      if (this.next && recipe === this.seen.recipe && tiles!.has(f.key) && slots-- > 0) continue;
+      f.canceled = true;
+      this.workers[f.worker]!.postMessage({job,keys:[],cancelAhead:true} satisfies MeshJob);
+    }
+    if (!this.next) return;
+    for (const key of this.seen.keys) if (!tiles!.has(key)) this.seen.keys.delete(key);
+    this.fill(true);
   }
-  /** The same for one that has just finished something and still has this world. */
-  private goOn(n: number) {
-    if (this.next && this.residents.get(this.workers[n]!)?.recipe === this.next.recipe) this.fill(n);
+  private fill(maySendWorld = false) {
+    if (!this.next || this.running.size || this.filling.size >= this.next.most || this.visit()) return;
+    const { recipe, tiles, most, owners } = this.next, now = performance.now();
+    if (this.seen.recipe !== recipe || now - this.seen.since > 240000) this.seen = { recipe, keys: new Set(), full:new Set(), since: now };
+    if (this.seen.keys.size === tiles.size || this.seen.full.size === this.workers.length) return;
+    // Walk the hand's distance order, not worker number order. In XR
+    // there is only one slot, even when several helpers know the world.
+    for (const [key,tile] of tiles) {
+      if (this.seen.keys.has(key)) continue;
+      const n = owners.get(key)!;
+      if (this.seen.full.has(n) || this.owes[n] || [...this.filling.values()].some(f => f.worker === n)) continue;
+      const worker = this.workers[n]!;
+      if (this.residents.get(worker)?.recipe !== recipe) {
+        if (!maySendWorld) return;
+        maySendWorld = false;
+      }
+      this.seen.keys.add(key);
+      const job = ++this.jobs;
+      this.filling.set(job, { worker:n, key, seen:this.seen.keys });
+      try {
+        worker.postMessage({ job, ahead:true, keys:[key], patches:{ [key]:tile }, ...this.told(worker,recipe,job) } satisfies MeshJob);
+      } catch (e) { this.stop(String(e)); return; }
+      if (this.filling.size >= most) return;
+    }
   }
 
   async prepare(recipe: Recipe, request: StrokeRequest) {
@@ -229,6 +245,7 @@ export class MeshJobs {
     const { prepare, tip, digest, transport, repaint, preview, tiles, shores, places } = options, exact = shores ?? places;
     if (this.stopped) return Promise.reject(new Error("Ground maker stopped. Reload to restart."));
     if (!keys.length) return Promise.resolve([]);
+    if (this.next) this.ahead();
     const job = ++this.jobs;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => this.stop("Ground maker timed out"), 60000);
@@ -264,22 +281,24 @@ export class MeshJobs {
     if (ahead !== undefined) {
       this.filling.delete(a.job);
       if (a.interrupted) ahead.seen.delete(a.key);
+      if (a.atCapacity && ahead.seen === this.seen.keys) this.seen.full.add(ahead.worker);
       // The nearest piece still missing may be another worker's.
-      for (let i = 0; i < this.workers.length; i++) this.goOn((ahead.worker + 1 + i) % this.workers.length);
+      this.fill();
       return;
     }
     const by = this.makers.get(a.job), n = by?.get(a.key);
     if (n !== undefined) {
       by!.delete(a.key);
       if (!by!.size) this.makers.delete(a.job);
-      // Only once whoever waits for this answer has asked for more.
-      if (!--this.owes[n]! && this.next) setTimeout(() => this.goOn(n));
+      this.owes[n]!--;
     }
     const batch = this.running.get(a.job);
     if (!batch || !batch.pending.delete(a.key)) return;
     if (!a.error) batch.answers.push(a);
     if (!a.error && batch.pending.size) return;
     this.running.delete(a.job);
+    // Let the caller submit its next foreground batch first.
+    if (this.next) setTimeout(() => this.fill());
     clearTimeout(batch.timer);
     if (a.error) batch.reject(new Error(a.key === "stroke" ? a.error : "Chunk " + a.key + " failed. " + a.error));
     else batch.resolve(batch.answers);
