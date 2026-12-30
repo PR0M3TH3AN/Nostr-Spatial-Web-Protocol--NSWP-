@@ -2,6 +2,7 @@
 // Shapes are hidden by their layers, which changes no shader and nothing about the rest. The effects go through their own
 // stops, as their rows do. What stands for good in one draw with the room itself (the bunker's other rooms) can't go alone.
 import { Box3, Color, InstancedMesh, Matrix4, Object3D, Vector3, type Scene } from "three";
+import type { CostSpot } from "./x10-spots.js";
 import type { Forge } from "./forge.js";
 import { closeNone, type CloseSetup, type CloseStop } from "./close-room-stop.js";
 import type { Setup } from "./room-atmosphere.js";
@@ -51,13 +52,16 @@ export class GuardCosts implements CostRoom {
   private now: Away = "full";
   private readonly masks = new Map<Object3D, number>();
   private shade: number | undefined;
+  spot?: CostSpot;
+  private mirror?: number;
+  private heldMirror?: boolean;
   /** Behind nothing at all the sky's own color would fill both eyes, and the evening's is bright. */
   private readonly dark = new Color(0);
   private sky?: { was: Scene["background"] };
   private furniture = new Set<string>();
   /** The run on its way began without the wall damage, or without the walls' own detail. */
   private without = false;
-  constructor(private readonly forge: Pick<Forge, "group" | "blockout">, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop, private readonly opening: Pick<RoomOpening, "lend" | "stands" | "word">) {}
+  constructor(private readonly forge: Pick<Forge, "group" | "blockout"> & Partial<Pick<Forge, "surroundings" | "settling">>, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop, private readonly opening: Pick<RoomOpening, "lend" | "stands" | "word">) {}
   /** The wall damage belongs here and couldn't be made: without it the walls are another picture. */
   private get lost() { const { room, comes } = this.close; return comes.damage !== "off" && !!room?.why && !room.damage; }
   /** The same for the fine grain, the holes and their shade. */
@@ -86,20 +90,30 @@ export class GuardCosts implements CostRoom {
       case "contact-shadows": return named(o, "studio-contact");
       case "furniture": return this.furniture.has(o.name);
       case "small-pieces": return named(o, "forge-room-pieces", "forge-cable");
+      case "water": return named(o, "forge-water", "forge-sea", "forge-ocean");
+      case "plants": return o.userData.formKey !== undefined;
+      case "land": return o instanceof TerrainMesh || o.name.startsWith("chunk ") || o.name.startsWith("forge-terrain");
       case "outside": return isOutside(o);
       default: return false;
     }
   }
   parts(): Part[] {
     const m = this.mood.comes, c = this.close.comes;
-    this.furniture = insideOnly(this.forge.group);
+    const spot = this.spot;
+    const here = spot && spot.id !== "desk" && spot.parts.includes("furniture")
+      ? new Box3().setFromCenterAndSize(new Vector3(spot.x, spot.y + 1.4, spot.z), new Vector3(7, 3, 7)) : INSIDE;
+    this.furniture = insideOnly(this.forge.group, here);
     const stands = (what: Part) => { let any = false; this.each((o) => { any ||= o.visible && this.hides(what, o); }); return any; };
+    if (spot) return spot.parts.filter(p => {
+      if (p === "reflections") return stands("water") && this.forge.blockout.water.reflectionAmount > 0;
+      return p === "close-up" || p === "evening" || stands(p);
+    });
     return [
       ...([!this.bare && c.grain && "grain", !this.bare && c.depth && "joints", !this.bare && c.relief && "relief", c.damage !== "off" && !this.lost && "damage", c.mirror !== "off" && "reflections"] as const),
       ...([m.window !== "off" && "window-light", m.tube !== "off" && "tube-light", m.spot !== "off" && "spotlight", m.dust !== "off" && [m.window, m.tube, m.spot].some((q) => q !== "off") && "dust"] as const),
       ...(["marks", "contact-shadows", "furniture", "small-pieces", "outside"] as const).filter(stands),
       "close-up" as const, "evening" as const, "nothing" as const,
-    ].filter((p): p is Part => !!p);
+    ].filter((p) => p !== false);
   }
   private closeFor(what: Away): CloseSetup | undefined {
     const s = this.close.setup;
@@ -107,7 +121,7 @@ export class GuardCosts implements CostRoom {
     if (what === "joints") return { ...s, depth: false };
     if (what === "relief") return { ...s, relief: false };
     if (what === "damage") return { ...s, damage: "off" };
-    if (what === "reflections") return { ...s, mirror: "off" };
+    if (what === "reflections" && !this.spot) return { ...s, mirror: "off" };
     return what === "close-up" ? closeNone : undefined;
   }
   /** The room's lamps stay turned down as they are: with them the light on all walls would be another picture, which is no cost of the effects. */
@@ -130,6 +144,14 @@ export class GuardCosts implements CostRoom {
       // A shadow drawn in the meantime would lack what was away.
       this.forge.blockout.atmosphere.invalidate();
     }
+    const water = this.forge.blockout.water, bank = this.forge.surroundings;
+    if (bank && this.heldMirror !== undefined) { bank.holdMirror = this.heldMirror; this.heldMirror = undefined; }
+    if (bank && this.spot && (what === "water" || what === "reflections" || what === "outside")) {
+      this.heldMirror = bank.holdMirror;
+      bank.holdMirror = true;
+    }
+    if (this.mirror !== undefined) { water.reflectionAmount = this.mirror; this.mirror = undefined; }
+    if (this.spot && what === "reflections") { this.mirror = water.reflectionAmount; water.reflectionAmount = 0; }
     if (this.shade !== undefined) { contacts.amount.value = this.shade; this.shade = undefined; }
     if (this.sky) { if (this.scene.background === this.dark) this.scene.background = this.sky.was; this.sky = undefined; }
     if (what === "full") return;
@@ -142,9 +164,17 @@ export class GuardCosts implements CostRoom {
     const { close, mood } = this, wanted = close.held ?? (close.on ? close.setup : closeNone);
     // It failed on the way: its turn would show a whole wall, and call that free.
     if ((this.lost || this.bare) && !this.without) return false;
+    if (this.spot) {
+      const { blockout: b, settling, surroundings } = this.forge, { shade, fine } = b.coatings;
+      if (!close.room || !shade.rooms.place.ready || shade.rooms.place.risen() < 1 || settling || b.settling ||
+          fine?.preparing || shade.programs.preparing || b.planting.changing) return false;
+      if (surroundings?.showing && (surroundings.busy ||
+          (this.spot.id === "flooded" && !surroundings.holdMirror && !surroundings.mirrorReady))) return false;
+    }
     return (!close.room || close.room.ready(wanted)) && mood.inPlace;
   }
   inPlace() {
+    if (this.mirror !== undefined && this.forge.blockout.water.reflectionAmount !== 0) return false;
     let all = this.opening.stands() && (this.now === "nothing") === (this.scene.background === this.dark);
     this.each((o) => { if (this.hides(this.now, o) !== (this.masks.has(o) && o.layers.mask === 0)) all = false; });
     return all;

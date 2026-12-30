@@ -51,7 +51,7 @@ export class CostRun {
   private readonly xr: boolean;
   private readonly picture: string;
   private interruptions: number;
-  constructor(private readonly room: CostRoom, private readonly page: CostPage, sequence: readonly Part[], /** A turn is closed. */ private readonly heard: (turns: readonly CostTurn[]) => void, private readonly p: Pace = pace) {
+  constructor(private readonly room: CostRoom, private readonly page: CostPage, sequence: readonly Part[], /** A turn is closed. */ private readonly heard: (turns: readonly CostTurn[]) => void, private readonly p: Pace = pace, private readonly alreadyHeld = false) {
     this.order = turnsOf(sequence);
     this.warm = this.states(sequence);
     this.done = new Promise((finished) => { this.finished = finished; });
@@ -62,8 +62,7 @@ export class CostRun {
   get at() { return this.turns.length; }
   get running() { return !this.over; }
   start() {
-    this.room.lend(true);
-    this.page.hold(true);
+    if (!this.alreadyHeld) { this.room.lend(true); this.page.hold(true); }
     this.room.away("full");
     this.page.listen((...frame) => this.frame(...frame));
     return this.done;
@@ -75,8 +74,7 @@ export class CostRun {
     this.count = undefined;
     this.page.listen();
     this.room.away("full");
-    this.room.lend(false);
-    this.page.hold(false);
+    if (!this.alreadyHeld) { this.room.lend(false); this.page.hold(false); }
     this.finished({ turns: this.turns, order: this.order, why, made: this.made, overlap: this.overlap });
   }
   /** Somebody left, or the picture is another one: this turn says nothing. */

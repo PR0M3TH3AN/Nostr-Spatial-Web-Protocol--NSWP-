@@ -1,4 +1,5 @@
 // "What this room costs": the order of its turns, the pieces that go, what a stop or somebody leaving does, and going on after a crash.
+import "../place-switches.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Color, type Object3D } from "three";
 import { closeCheaper, closeRows, CloseRoom, CloseStop } from "../src/close-room-stop.js";
@@ -742,4 +743,28 @@ it("sends which parts were changed only in a build that may, and leaves out what
   expect(body(["grain", "evening"], true)).toMatchObject({ room: "changed", changed: ["grain", "evening"] });
   expect(body([], true)).toMatchObject({ room: "whole", changed: [] });
   expect("changed" in body(undefined, true)).toBe(false);
+});
+
+it("keeps X10 maps and parts local without the flag and rejects unknown pairs even with it",()=>{
+  const tour={...head(),map:"x10-road" as const};
+  const row=turn("plants");
+  expect(roomCosts(tour,0,[row])).toBeUndefined();
+  expect(roomCosts(head(),0,[row])).toBeUndefined();
+  expect(roomCosts(tour,0,[row],undefined,false,true)).toMatchObject({map:"x10-road",v:16});
+  expect(roomCosts(tour,0,[turn("water")],undefined,false,true)).toBeUndefined();
+  expect(roomCosts({...tour,map:"x10-other" as never},0,[turn("full")],undefined,false,true)).toBeUndefined();
+});
+
+it("keeps every tour piece offline and a rollback never retries one or blocks older results", async () => {
+  const ordinary = roomCosts(head(),0,[turn("full")])!;
+  const store = (body: typeof ordinary) => keep({own:true,body,load:null,state:"unconfirmed"});
+  expect(store(ordinary)).toBe(true);
+  for(let i=0;i<18;i++) {
+    const body = roomCosts({...head(),map:"x10-road"},0,[turn("full"),turn("plants")],undefined,false,true)!;
+    expect(store(body)).toBe(true);
+  }
+  expect(kept()).toHaveLength(19);
+  await sendKept(()=>{});
+  expect(sent().map(r=>r.map)).toEqual(["guard"]);
+  expect(kept()).toHaveLength(18);
 });

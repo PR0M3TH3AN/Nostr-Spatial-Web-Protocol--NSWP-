@@ -208,6 +208,8 @@ export class Surroundings {
   /** Seconds in a world without any water. */
   private dry=0;
   get showing(){return this.shore;}
+  holdMirror = false;
+  get mirrorReady() { return !this.shore || !!this.waterRoom.value || !this.plane?.enabled || !!this.plane.count; }
   show(on:boolean){
     if(!this.plane||on===this.shore)return;
     this.shore=on;
@@ -407,7 +409,7 @@ export class Surroundings {
       plane.release();
       if(!mirrorThings){this.camera?.dispose();this.camera=undefined;}
     }
-    if(!this.enabled||!this.shore||!revision||!plane?.enabled||!b.water.visible||b.water.submerged||this.waterRoom.value||!this.pools.length)return;
+    if(this.holdMirror||!this.enabled||!this.shore||!revision||!plane?.enabled||!b.water.visible||b.water.submerged||this.waterRoom.value||!this.pools.length)return;
     this.camera??=new BankCamera();
     plane.schedule(renderer,visible=>{
       const pool=plane.select(this.pools,eye,dt,visible);

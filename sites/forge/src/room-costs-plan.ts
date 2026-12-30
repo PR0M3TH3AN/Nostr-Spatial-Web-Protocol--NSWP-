@@ -3,6 +3,7 @@
 
 /** What can be away, by the names that BitPulse knows. It turns away a piece with any other name. */
 export const parts = {
+  plants: "Plants", land: "Land", water: "Water",
   grain: "Fine grain", joints: "Holes and brick joints", relief: "Relief shading", damage: "Wall damage", reflections: "Wet floor and glaze",
   "window-light": "Window light", "tube-light": "Tube light", spotlight: "Spotlight", dust: "Dust",
   marks: "Painted marks", "contact-shadows": "Contact shadows", furniture: "Furniture and the rifle, without their shadows", "small-pieces": "Pipes and other small pieces", outside: "Land, sky and plants",
