@@ -6,6 +6,7 @@
 // The only reasons for a "no": the level has none of it, a hard limit of the shaders, or its maker's own choice. Never speed or an address.
 // After a build with --tree-gen --quest-tour, through the machine's lock:
 //   sh scripts/heavy.sh node --import tsx trials/forge-every-level.mjs <dist> <out> [desk|headset] [level …]
+// PLACES=<an earlier run's folder> stands where that one stood, for the same pictures again.
 // It took over from forge-every-world.mjs, which asked fewer levels and looks. PART=2/6 does the second of six parts. PAGES=3 is how many pages it opens at once.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -111,8 +112,7 @@ const inside = () => {
       return { wet: found.length };
     },
     /** Whether the eye is inside a room, between its walls, its floor and its ceiling. */
-    within() {
-      const e = f.localEye;
+    within(e = f.localEye) {
       return (b.state.blocks ?? []).some((q) => {
         let x = e.x * 1000, z = e.z * 1000; const y = e.y * 1000, t = q.frame;
         if (q.type !== "room") return false;
@@ -127,11 +127,24 @@ const inside = () => {
       const [ax, az] = kit.where(), lamps = b.renderLamps, list = (b.state.blocks ?? []).filter((x) => x.type === "room" && Math.min(x.w, x.d) > 1800).map((q) => {
         let x = q.x + q.w / 2, z = q.z + q.d / 2; const t = q.frame;
         if (t) { const a = t.angle * Math.PI / 18000, u = x - t.x, v = z - t.z; x = t.x + Math.cos(a) * u - Math.sin(a) * v; z = t.z + Math.sin(a) * u + Math.cos(a) * v; }
-        return { x: x / 1000, z: z / 1000, floor: q.y / 1000 + .05, far: Math.hypot(x / 1000 - ax, z / 1000 - az) + Math.abs(q.y) / 100 - (lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 6000) ? 1000 : 0) };
+        return { wide: Math.hypot(q.w, q.d) / 2000, high: q.h / 1000, x: x / 1000, z: z / 1000, floor: q.y / 1000 + .05, far: Math.hypot(x / 1000 - ax, z / 1000 - az) + Math.abs(q.y) / 100 - (lamps.some((l) => Math.hypot(l.x - x, l.z - z) < 6000) ? 1000 : 0) };
       });
       const best = list.sort((p, q) => p.far - q.far)[0];
-      return best && [best.x, best.z, best.floor];
+      return best && { at: [best.x, best.z, best.floor], ...best };
     },
+    /** In front of that room, out in the open and facing it, as near to the arrival as can be. Nothing for a room under the ground. */
+    outside({ x, z, wide, floor, high }) {
+      const recipe = f.recipe(), half = b.halfExtent / 1000 - 2, [ax, az] = kit.where(), ground = (u, v) => f.groundBelow(recipe, u, v, 500), found = [];
+      if ((ground(x, z) ?? floor) > floor + high / 2) return;
+      for (const away of [6, 9, 4]) { for (let k = 0; k < 16; k++) {
+        const a = k * Math.PI / 8, u = x + (wide + away) * Math.sin(a), v = z + (wide + away) * Math.cos(a), g = ground(u, v);
+        if (Math.max(Math.abs(u), Math.abs(v)) > half || g === undefined || Math.abs(g - floor) > 2 || b.water.surfaceLevel(u * 1000, v * 1000) / 1000 > g || this.within({ x: u, y: g + 1.6, z: v })) continue;
+        found.push({ at: [u, v], turn: a * 180 / Math.PI, far: Math.hypot(u - ax, v - az) });
+      } if (found.length) break; }
+      return found.sort((p, q) => p.far - q.far)[0];
+    },
+    /** Where the picture was taken from, so that the same can be taken again: PLACES. */
+    place() { const [x, z] = kit.where(), e = f.localEye; return { at: [x, z, f.groundOffset], yaw: kit.heading(), pitch: Math.round(f.camera.rotation.x * 1800 / Math.PI) / 10, eye: [e.x, e.y, e.z].map((n) => Math.round(n * 1000) / 1000) }; },
   };
 };
 
@@ -162,6 +175,8 @@ async function levels() {
       ...Object.fromEntries(readdirSync(dist).flatMap((n) => /^tour-(cabin|lantern|guard)\.json$/.exec(n)?.[1] ?? []).map((n) => ["as-level:" + n, `/?recipe=/tour-${n}.json`])), ...NEW };
   } finally { await ctx.close(); }
 }
+/** Places of an earlier run, to take the same pictures again: PLACES=<that run's folder>. */
+const again = process.env.PLACES ? Object.assign({}, ...readdirSync(process.env.PLACES).filter((n) => n.startsWith(device) && n.endsWith(".json")).map((n) => Object.fromEntries(Object.entries(JSON.parse(readFileSync(join(process.env.PLACES, n), "utf8"))).map(([id, r]) => [id, r.places])))) : {};
 const report = {}, name = (id) => id.replace(/\W+/g, "-");
 async function open(id, path) {
   const ctx = await context(), errors = [];
@@ -178,13 +193,18 @@ async function open(id, path) {
     if (worn) { await page.evaluate(() => window.__nswpTest.controls.run("vr")); await page.waitForFunction(() => window.__nswpTest.state.xr === "presenting", undefined, { timeout: 60000 }); }
     await page.evaluate(inside);
     const rest = async (most) => { let busy = [], calm = 0; for (let t = 0; calm < 3 && t < 2 * most; t++) { await page.waitForTimeout(500); busy = await page.evaluate(() => window.__level.busy()); calm = busy.length ? 0 : calm + 1; } return busy; };
-    const shot = (where) => page.screenshot({ path: join(out, `${name(id)}-${device}-${where}.png`) }).catch(() => {});
-    const row = (report[id] = { path, busy: await rest(30) });
-    row.arrival = await page.evaluate(() => window.__level.ask()); await shot("arrival");
+    const row = (report[id] = { path, busy: await rest(30), places: {} }), known = again[id] ?? {};
+    const look = async (where) => { const said = await page.evaluate(() => window.__level.ask()); row.places[where] = await page.evaluate(() => window.__level.place()); await page.screenshot({ path: join(out, `${name(id)}-${device}-${where}.png`) }).catch(() => {}); return said; };
     // A jump lands on the topmost ground. Down in a bunker the world is moved to that floor, as an arrival there does it.
-    const go = async ([x, z, floor], turn) => { await page.evaluate(([x, z, floor, turn]) => { const f = window.__forge.theForge(); window.__nswpTest.teleport(x, z); if (floor !== undefined) { f.groundOffset = floor; f.settle = f.lastFoot = f.walkingTarget = null; } if (turn !== undefined) window.__nswpTest.face(turn, -12); }, [x, z, floor, turn]); await page.waitForTimeout(1500); return rest(15); };
-    if (row.arrival.rooms) { const at = await page.evaluate(() => window.__level.room()); if (at) { row.roomBusy = await go(at); row.within = await page.evaluate(() => window.__level.within()); row.room = await page.evaluate(() => window.__level.ask()); await shot("room"); } }
-    if (row.arrival.water.has) { const s = (row.shore = await page.evaluate(() => window.__level.shore())); if (s.at) { row.waterBusy = await go(s.at, s.turn); row.touched = await page.evaluate((at) => window.__level.touch(at), s.touch); row.water = await page.evaluate(() => window.__level.ask()); await shot("water"); } }
+    const go = async ([x, z, floor], turn, pitch = -12) => { await page.evaluate(([x, z, floor, turn, pitch]) => { const f = window.__forge.theForge(); window.__nswpTest.teleport(x, z); if (floor !== undefined) { f.groundOffset = floor; f.settle = f.lastFoot = f.walkingTarget = null; } if (turn !== undefined) window.__nswpTest.face(turn, pitch); }, [x, z, floor, turn, pitch]); await page.waitForTimeout(1500); return rest(15); };
+    /** The place of the earlier pictures, or the one worked out now. */
+    const stand = (where, at, turn, pitch) => known[where] ? go(known[where].at, known[where].yaw, known[where].pitch) : go(at, turn, pitch);
+    if (known.arrival) await stand("arrival");
+    row.arrival = await look("arrival");
+    const room = row.arrival.rooms ? await page.evaluate(() => window.__level.room()) : undefined, front = room && await page.evaluate((r) => window.__level.outside(r), room);
+    if (room) { row.roomBusy = await stand("room", room.at); row.within = await page.evaluate(() => window.__level.within()); row.room = await look("room"); }
+    if (front || known.outside) { row.outsideBusy = await stand("outside", front?.at, front?.turn, -2); row.outside = await look("outside"); }
+    if (row.arrival.water.has) { const s = (row.shore = await page.evaluate(() => window.__level.shore())); if (s.at) { row.waterBusy = await stand("water", s.at, s.turn); row.touched = await page.evaluate((at) => window.__level.touch(at), s.touch); row.water = await look("water"); } }
     row.errors = errors; row.seconds = Math.round((Date.now() - began) / 1000);
     console.log(id.padEnd(22), line(row));
   } catch (e) { report[id] = { ...report[id], path, failed: String(e.message).split("\n")[0], errors }; red++; console.log(id.padEnd(22), "FAILED", report[id].failed, errors.slice(0, 2)); } finally { await ctx.close(); }
@@ -192,13 +212,15 @@ async function open(id, path) {
 const yes = (why = "") => ["yes", why], none = (why) => ["none", why], no = (why) => ["NO", why], part = (why) => ["PART", why], unbuilt = (why) => ["unbuilt", why];
 /** Every piece of tech, from everywhere one stood. NO and PART are red. "none": the level has none of it, or its maker chose so. "unbuilt": no level has it, for the engine hasn't. */
 function judge(row) {
-  const all = [row.arrival, row.room, row.water].filter(Boolean), a = row.arrival, some = (is) => all.some(is), s = a.studio;
+  const all = [row.arrival, row.room, row.outside, row.water].filter(Boolean), a = row.arrival, some = (is) => all.some(is), s = a.studio;
   const of = (kind, what) => all.reduce((n, x) => n + (x.kinds[kind]?.[what] ?? 0), 0), there = (kind) => of(kind, "programs") > 0, share = (kind, what, why) => !there(kind) ? none("none here") : of(kind, what) === of(kind, "programs") ? yes() : of(kind, what) ? part(why) : no(why);
   const sky = s.atmosphere ? resolveSky(s, s.climate) : undefined, w = row.water?.water, olds = Object.entries(a.plants.old).map(([k, n]) => n + " " + k).join(", ");
   const finished = some((x) => x.light.finished), probes = some((x) => x.light.probes > 0), room = some((x) => x.light.bounce), fine = some((x) => x.fine.state === "drawn"), walls = a.blocks > 0;
   const shore = row.shore && !row.shore.wet ? none("water only under the ground") : ["?", "no shore found"];
   const quiet = a.sun.light === "bare" ? "its maker chose bare light" : a.sun.light === "soft" && !castsShadows(s) ? "its maker chose soft light" : sky && sky.sunPower <= 0 ? "no sun at this hour" : sky?.deep && sky.shade <= .2 ? "overcast" : "";
   return {
+    // The guard quarters' look: the light of every lamp and the sky worked out ahead. The live light of the rows below is not yet that.
+    "finished light": finished ? yes() : !a.rooms ? none("no rooms") : no("live light only"),
     "bounced light": finished ? yes("finished ahead") : probes ? yes(room ? "outside and in rooms" : "") : room ? part("only in the room one stands in") : no("off"),
     "sun shadows": some((x) => x.sun.drawn) ? yes() : quiet ? none(quiet) : no(!s.atmosphere ? "flat sky" : a.sun.wanted ? "off on this device" : "never asked for"),
     "models' sun shadows": !of("things", "solid") ? none("no models") : !some((x) => x.sun.drawn) ? quiet ? none(quiet) : no("no sun shadows") : of("things", "cast") === of("things", "solid") ? yes() : (of("things", "cast") ? part : no)("only the soft dark spot under them"),
