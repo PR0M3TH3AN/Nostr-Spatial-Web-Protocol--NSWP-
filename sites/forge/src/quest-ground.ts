@@ -1,6 +1,7 @@
 import type { Mesh, Object3D } from "three";
 import type { Forge } from "./forge.js";
 import type { QuestScene } from "./quest-stops.js";
+import { castsWhole } from "./shadow-edge.js";
 import { newRecipe, normalize } from "./voxel/recipe.js";
 import { studio } from "./voxel/studio.js";
 
@@ -31,7 +32,8 @@ export function inTheSun(scene: QuestScene): QuestScene {
           if (!o.visible) return;
           const mesh = o as Mesh;
           if (mesh.isMesh && !(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).every((m) => m.transparent)) {
-            mesh.castShadow = mesh.receiveShadow = true;
+            if (!mesh.castShadow) castsWhole(mesh);
+            mesh.receiveShadow = true;
             now += mesh.geometry.id + ";";
           }
           for (const child of o.children) visit(child);
