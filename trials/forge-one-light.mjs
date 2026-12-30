@@ -290,18 +290,17 @@ try {
     console.log(name, JSON.stringify(report[name]), l.errors.slice(0, 3));
     await l.ctx.close();
   }
-  if (what === "bunk") for (const [path, address] of [["finished", "/?tour=guard"], ["live", "/?example=pump-dusk"], ["cabin", "/?tour=cabin"]]) {
+  if (what === "bunk") for (const [path, address] of [["finished", "/?tour=guard"], ["built", "/?tour=guard&extras=off"], ["live", "/?example=pump-dusk"], ["cabin", "/?tour=cabin"]]) {
+    // `built`: the lamps as they were built, without the evening. That is what a live room is compared with.
     // The same room as a world of somebody's own: the finished light belongs to the tour's address only.
     if (only.length && !only.includes(path)) continue;
     const l = await openLevel(address, path === "live" ? { recipe: JSON.parse(readFileSync(join(site, "tour-guard.json"), "utf8")) } : {}), views = path === "cabin" ? { shelf: await l.ev(() => { const k = window.__nswpTest; return [...k.where().slice(0, 2), k.heading() - 25, 0]; }) } : { bunk: from([4.7, 7.3], [4.2, 4.9], -4), wall: from([3.2, 6.6], [4.8, 4.9], -8) };
-    const ways = path === "finished" ? { "": {}, built: { mood: "built" } } : { "room-field": { probes: false, bounce: true }, both: { probes: true, bounce: true }, probes: { probes: true, bounce: false }, neither: { probes: false, bounce: false }, "as-opened": { probes: true, bounce: false, shadows: false } };
+    const ways = path === "finished" || path === "built" ? { "": {} } : { "room-field": { probes: false, bounce: true }, both: { probes: true, bounce: true }, probes: { probes: true, bounce: false }, neither: { probes: false, bounce: false }, "as-opened": { probes: true, bounce: false, shadows: false } };
     report[path] = { level: await l.ev(() => { const { studio, ...rest } = window.__one.level(); return rest; }) };
     for (const [view, at] of Object.entries(views)) {
       await l.ev((at) => window.__one.look(at), at);
       for (const [name, way] of Object.entries(ways)) {
         const { png, light, state } = await l.ev(async (way) => { const f = window.__forge.theForge(), { rooms, probes } = f.blockout.coatings.shade;
-          // The lamps as they were built, without the evening: what a live room is compared with.
-          if (way.mood) { const p = rooms.place; p.show(way.mood); p.show = () => true; await window.__one.wait(1500); }
           if ("bounce" in way) { probes.here = way.probes; rooms.enabled = way.shadows !== false; rooms.bounce = way.bounce; if (rooms.running) rooms.warm(f.blockout); await window.__one.wait(6000); }
           return { ...await window.__one.shot(), state: { mode: probes.uniforms?.fgProbeEye?.value.w, roomOn: rooms.uniforms.fgRoomOn.value, roomField: rooms.uniforms.fgRoomIndirect.value, fade: rooms.uniforms.fgRoomFade.value } }; }, way);
         const file = [path, name, view].filter(Boolean).join("-"); writeFileSync(join(out, file + ".png"), Buffer.from(png, "base64"));
