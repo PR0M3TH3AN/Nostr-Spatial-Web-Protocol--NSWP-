@@ -150,9 +150,9 @@ function movedIn(a: Map<string, Content>, b: Map<string, Content>): Set<string> 
 }
 
 type Painted = Studio["paint"];
-const isPaint = ([, what, name]: RecordStep) => what === "rest" && name === "paint", paintIn = (lists: Lists) => lists.rest.get("paint")?.is as Painted;
+export const isPaint = ([, what, name]: RecordStep) => what === "rest" && name === "paint", paintIn = (lists: Lists) => lists.rest.get("paint")?.is as Painted;
 /** The paint before a step and after it. */
-const paints = (step: RecordStep) => { const is = step[3].is as Painted; return step[0] === "cut" ? { was: is, is: undefined } : { is, was: step[0] === "set" ? ((step[4] as Content).is as Painted) : undefined }; };
+export const paints = (step: RecordStep) => { const is = step[3].is as Painted; return step[0] === "cut" ? { was: is, is: undefined } : { is, was: step[0] === "set" ? ((step[4] as Content).is as Painted) : undefined }; };
 const looksIn = ([, what, name, value]: RecordStep) => (what === "rest" && name === LOOKS ? (value.is as Painted) : undefined);
 const paintNow = (lists: Lists, is: Painted) => { if (is) lists.rest.set("paint", { is }); else lists.rest.delete("paint"); };
 /** Whom a step placed, changed or took away among the characters. */
@@ -166,7 +166,7 @@ const castIn = (lists: Lists) => lists.rest.get("cast")?.is as Studio["cast"];
 export function put(lists: Lists, step: RecordStep) {
   const [op, what, name, value, after] = step;
   // What others did to the paint, in a layout of before that had another.
-  if (isPaint(step)) return paintNow(lists, laterPaint(paints(step), paintIn(lists), lists.effect));
+  if (isPaint(step)) return paintNow(lists, laterPaint(paints(step), paintIn(lists), lists.effect, value.numbers as [number, number][] | undefined));
   if (isCast(step)) return putCast(lists, step);
   if (op === "cut") lists[what].delete(name);
   else if (op === "set") { if (lists[what].has(name)) lists[what].set(name, value); }

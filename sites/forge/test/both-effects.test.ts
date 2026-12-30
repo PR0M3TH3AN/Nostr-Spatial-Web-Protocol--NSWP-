@@ -39,22 +39,22 @@ async function devices(n: number, from = start) {
     return {
       get now() { return now; },
       get undoes() { return steps.length; },
-      does(s: Studio) { const before = now.studio; goes(s); steps.push({ before, after: now.studio, theirs: [] }); },
+      does(s: Studio) { const before = now.studio; undone = undefined; goes(s); steps.push({ before, after: now.studio, theirs: [] }); },
       undo() { const e = steps.pop()!, s = e.theirs.length ? names.carry(e.before, e.theirs) : e.before; expect(s).toBeDefined(); goes(s); undone = e; },
       redo() { const e = undone!; goes(e.theirs.length ? names.carry(e.after, e.theirs) : e.after); steps.push(e); undone = undefined; },
       /** What the others sent comes into the open world. */
       async hears(...which: number[]) {
         const edits = inOrder(known, ...(which.length ? which : all.map((_, j) => j)).map((j) => sent[j]!)), got = (await newest({ recipe: from, made }, edits))!;
         known = got.edits;
-        const told = names.take(now, got.recipe, got.made, got.edits)!;
+        const told = names.take(now, got.recipe, got.made, got.edits, got.told)!;
         expect(told).toBeDefined();
-        for (const e of steps) e.theirs.push(...told);
+        for (const e of undone ? [...steps, undone] : steps) e.theirs.push(...told);
         now = got.recipe;
       },
       /** A version with all that this device knows of. */
       async saves() { const got = await newest({ recipe: from, made }, known); return got && { recipe: got.recipe, made: got.made }; },
       /** The page is closed and opened again. */
-      async opens() { const got = (await newest({ recipe: from, made }, known))!; names = await Lasting.open(got.recipe, got.made, who, true); steps.length = 0; now = got.recipe; },
+      async opens() { const got = (await newest({ recipe: from, made }, known))!; names = await Lasting.open(got.recipe, got.made, who, true); steps.length = 0; undone = undefined; now = got.recipe; },
     };
   }));
   return { all, made, sent, anywhere: async (base: { recipe: Recipe; made: Made } = { recipe: from, made }, edits = sent.flat()) => (await newest(base, inOrder(edits)))! };
@@ -196,6 +196,29 @@ describe.each([1, 2, 3, 4])("both make number 1 (%s)", () => {
     expect(looks(e)).toEqual([]);
   });
 
+  it.each(["has it still", "has lost it"])("a placed one is put back whose effect its maker took away meanwhile: on a version that %s, it plays nobody else's", async (which) => {
+    const { all: [a, b, c], made, sent, anywhere } = await devices(3), late = which === "has lost it";
+    a!.does(has([[1, "Mine"]], [[1000, 1]]));
+    await b!.hears();
+    b!.does({ ...b!.now.studio!, effects: [...b!.now.studio!.effects!, at(2000, 1)] });
+    const early = (await newest({ recipe: start, made }, inOrder(sent.flat())))!;
+    a!.undo();
+    const lost = (await newest({ recipe: start, made }, inOrder(sent.flat())))!;
+    // Somebody who knows of none of that makes another with the same number.
+    c!.does(has([[1, "Late"]], [[5000, 1]]));
+    await b!.hears();
+    b!.undo(); b!.redo();
+    const all = { effects: ["Late"], placed: { 2000: "none", 5000: "Late" } };
+    expect([seen(b!.now), seen((await anywhere()).recipe)]).toEqual([all, all]);
+    expect(seen((await anywhere(late ? lost : early)).recipe)).toEqual(all);
+    // Its maker brings it back: it is heard and seen there again.
+    await a!.hears();
+    a!.redo();
+    const again = { effects: ["Late", "Mine"], placed: { 1000: "Mine", 2000: "Mine", 5000: "Late" } };
+    expect([seen(a!.now), seen((await anywhere()).recipe)]).toEqual([again, again]);
+    expect(seen((await anywhere(late ? lost : early)).recipe)).toEqual(again);
+  });
+
   it("a version saved by one of them before the other's edits came", async () => {
     const { all: [a, b], made, sent, anywhere } = await devices(2);
     b!.does(has([[1, "Theirs"]], [[5000, 1]]));
@@ -301,6 +324,8 @@ describe("whatever several devices do at once", () => {
       d.undo();
       if (other !== d) other.does(next(other.now, roll, plays, count, had[all.indexOf(other)]!));
       if (roll(2)) await right();
+      // A version without what was just taken back, and each may still speak of it.
+      if (roll(3) === 0) { const v = await all[roll(3)]!.saves(); if (v) versions.push(v); }
       if (roll(2)) d.redo();
       await right();
       await whole();

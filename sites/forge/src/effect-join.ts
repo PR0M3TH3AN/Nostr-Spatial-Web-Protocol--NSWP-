@@ -57,12 +57,20 @@ const plain = (e?: OwnEffect) => e && { ...e, id: 0 };
 /**
  * What an edit that places effects made since its version says of them: how they look. A later version may have them under other
  * numbers, and doesn't tell which was whose. It goes along as a change to a setting that no world has (`LOOKS`), which a Forge
- * that doesn't know of it leaves alone. `had`: the paint of the version the edit is on.
+ * that doesn't know of it leaves alone. `had`: the paint of the version the edit is on. `gone`: how those looked that aren't there
+ * any more, since a placed one can be put back whose effect its maker took away. `all`: also of those that are there.
  */
 export const LOOKS = "paint.looks";
-export function speaksOf(placed: readonly Content[], now: Paint | undefined, had: Paint | undefined): Paint | undefined {
-  const before = new Set(ownOf(had).map((e) => e.id)), its = new Set(placed.map((v) => v.own)), own = ownOf(now).filter((e) => its.has(e.id) && !before.has(e.id));
+export function speaksOf(placed: readonly Content[], now: Paint | undefined, had: Paint | undefined, gone: ReadonlyMap<number, OwnEffect> = new Map(), all = true): Paint | undefined {
+  const before = new Set(ownOf(had).map((e) => e.id)), there = new Map(ownOf(now).map((e) => [e.id, e])), its = new Set(placed.map((v) => v.own as number | undefined));
+  const own = [...its].flatMap((id) => { const e = id === undefined ? undefined : there.has(id) ? (all && !before.has(id) ? there.get(id) : undefined) : gone.get(id); return e ? [{ ...e, id: id! }] : []; });
   return own.length ? ({ effects: { own } } as unknown as Paint) : undefined;
+}
+/** Of the effects that this step made, each one's number as `sent`, and the one it has `here`. */
+export function numbered(sent: Step, here: Step): [number, number][] {
+  const made = ({ is, was }: Step) => { const had = new Set(ownOf(was).map((e) => e.id)); return ownOf(is).filter((e) => !had.has(e.id)); };
+  const left = made(here);
+  return made(sent).flatMap((e) => { const i = left.findIndex((h) => alike(plain(e), plain(h))); return i < 0 ? [] : [[e.id, left.splice(i, 1)[0]!.id] as [number, number]]; });
 }
 /** What a page wrote down of its author's, as far as it matters here. */
 type Edit = { n: string; by: string; on: string; prev?: number; knew?: Record<string, number> };
@@ -82,7 +90,19 @@ export class Numbers {
   private readonly calls = new Map<string, Map<number, number>>();
   /** `now`: what the version has that the edits are put on, and `on` its stamp. */
   constructor(now: Paint | undefined, private readonly on?: string) { this.base = new Set(ownOf(now).map((e) => e.id)); this.keep(now); }
-  private keep(p?: Paint) { for (const e of ownOf(p)) this.last.set(e.id, e); return p; }
+  /** Every name that each effect had here. */
+  private readonly names = new Map<number, Set<string>>();
+  private keep(p?: Paint) {
+    for (const e of ownOf(p)) {
+      if (this.last.get(e.id) === e) continue;
+      this.last.set(e.id, e);
+      this.names.set(e.id, (this.names.get(e.id) ?? new Set()).add(e.name));
+    }
+    return p;
+  }
+  private used(now?: Paint) { return new Set([...ownOf(now).map((o) => o.id), ...this.made.map((m) => m.id), ...this.last.keys()]); }
+  /** A number for what this edit calls by that one: the same everywhere. */
+  private another(e: Edit, id: number, used: ReadonlySet<number>) { let at = id; for (const c of e.n) at = (at * 31 + c.charCodeAt(0)) % 9999; return freeNumber(used, at + 1); }
   /**
    * An edit on an earlier version tells how the effects look that it speaks of: which ones they are here. What it says now goes
    * before what its author said earlier, since an effect may have another number on their page once they hear of somebody else's.
@@ -105,6 +125,15 @@ export class Numbers {
     find((o, h) => known.get(o.id) === h.id && o.name === h.name);
     find((o, h) => o.id === h.id && o.name === h.name);
     find((o, h) => o.name === h.name);
+    // One that isn't here, also not among those that are gone. Its number may be that of somebody else's, which never had its name.
+    for (const o of left) {
+      const to = known.get(o.id) ?? o.id;
+      if (this.base.has(to) || !this.made.some((m) => m.id === to) || this.names.get(to)?.has(o.name)) continue;
+      const id = this.another(e, o.id, this.used(now));
+      this.last.set(id, { ...o, id });
+      this.names.set(id, new Set([o.name]));
+      found.set(id, o.id);
+    }
     for (const [id, to] of calls) if (found.has(to)) calls.delete(id);
     for (const [to, id] of found) calls.set(id, to);
     this.calls.set(e.by, calls);
@@ -139,13 +168,14 @@ export class Numbers {
   /** The paint after this edit. */
   paint(e: Edit, { was, is }: Step, now: Paint | undefined): Paint | undefined {
     this.look(e, was, now);
-    const used = new Set([...ownOf(now).map((o) => o.id), ...this.made.map((m) => m.id)]);
+    const used = this.used(now), there = new Set(ownOf(now).map((o) => o.id)), looks = new Map(ownOf(is).map((o) => [o.id, o]));
     return this.keep(joinPaint(was, is, now, (id, made) => {
       const known = this.known(e, id);
       // Taken away and put back, as by Undo: the same one.
       if (!made || known !== undefined) return known ?? id;
-      let to = id;
-      if (used.has(id)) { let at = id; for (const c of e.n) at = (at * 31 + c.charCodeAt(0)) % 9999; to = freeNumber(used, at + 1); }
+      // On a later version: one that was here and is gone, or that somebody spoke of.
+      const back = this.on && e.on !== this.on && [...this.last.values()].find((o) => !there.has(o.id) && !this.made.some((m) => m.id === o.id) && alike(plain(o), plain(looks.get(id))));
+      const to = back ? back.id : used.has(id) ? this.another(e, id, used) : id;
       used.add(to);
       this.made.push({ by: e.by, n: numberOf(e.n).n, as: id, id: to });
       return to;
@@ -156,12 +186,13 @@ export class Numbers {
 
 /**
  * The same for a layout from before, as Undo keeps it, when others' work came into the world since: an effect of the person's
- * that has another number by now has it there, too. `placed`: what stands in that layout.
+ * that has another number by now has it there, too. `placed`: what stands in that layout. `numbers`: which ones got another, and
+ * which. One that was undone, or whose maker took it away, isn't in the paint that tells of it.
  */
-export function laterPaint({ was, is }: Step, now: Paint | undefined, placed: Map<string, Content>): Paint | undefined {
-  const after = new Map(ownOf(is).map((e) => [e.id, e])), before = new Set(ownOf(was).map((e) => e.id)), moved = new Map<number, number>();
+export function laterPaint({ was, is }: Step, now: Paint | undefined, placed: Map<string, Content>, numbers: readonly (readonly [number, number])[] = []): Paint | undefined {
+  const after = new Map(ownOf(is).map((e) => [e.id, e])), before = new Set(ownOf(was).map((e) => e.id)), moved = new Map<number, number>(numbers);
   for (const e of ownOf(was)) {
-    if (alike(e, after.get(e.id))) continue;
+    if (moved.has(e.id) || alike(e, after.get(e.id))) continue;
     const to = [...after.values()].find((o) => !before.has(o.id) && ![...moved.values()].includes(o.id) && alike(plain(e), plain(o)));
     if (to) moved.set(e.id, to.id);
   }
