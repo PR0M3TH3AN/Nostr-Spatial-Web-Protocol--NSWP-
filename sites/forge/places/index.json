@@ -1,0 +1,56 @@
+{
+ "guard-built": {
+  "rooms": 14,
+  "lamps": 25,
+  "sendMB": 3.11,
+  "chipMB": 28.71
+ },
+ "guard-evening": {
+  "rooms": 14,
+  "lamps": 25,
+  "sendMB": 3.02,
+  "chipMB": 28.71
+ },
+ "cabin-built": {
+  "rooms": 5,
+  "lamps": 8,
+  "seconds": 37,
+  "sendMB": 1.81,
+  "chipMB": 23.56
+ },
+ "lantern-built": {
+  "rooms": 5,
+  "lamps": 14,
+  "seconds": 160,
+  "sendMB": 3.73,
+  "chipMB": 43.65
+ },
+ "highlands-built": {
+  "rooms": 4,
+  "lamps": 4,
+  "seconds": 5,
+  "sendMB": 0.3,
+  "chipMB": 9.24
+ },
+ "pump-house-built": {
+  "rooms": 2,
+  "lamps": 2,
+  "seconds": 12,
+  "sendMB": 0.22,
+  "chipMB": 5.23
+ },
+ "cabin-cuts-built": {
+  "rooms": 3,
+  "lamps": 3,
+  "seconds": 13,
+  "sendMB": 0.38,
+  "chipMB": 5.37
+ },
+ "bunker-built": {
+  "rooms": 14,
+  "lamps": 25,
+  "seconds": 499,
+  "sendMB": 4.18,
+  "chipMB": 154.93
+ }
+}

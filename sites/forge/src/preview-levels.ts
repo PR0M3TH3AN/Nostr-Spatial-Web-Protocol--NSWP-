@@ -67,6 +67,9 @@ export async function previewLevel(place:Level){
     putFloor(s.blocks[0],"below","-Z",s);
     s.lights.push({x:-2100,y:4650,z:-3400,color:0xffeaca,power:17,range:5100},
       {x:-2300,y:-1350,z:-1650,color:0xffe1bb,power:23,range:5400});
+    // The lounge, the study, its small lamp, the bedroom and the lower floor: as strong as each has to be in finished light, by eye beside
+    // the guard room. Every lamp counts there, and the walls throw light back.
+    [7,9,1,12,13].forEach((power,i)=>{s.lights[i]!.power=power;});
     s.effects=[{...site("Lamp"),x:2660,y:2460,z:-2660,w:2300,h:3100}];
     s.paint!.effects={...s.paint!.effects,light:{...lighting,power:39}};
   }else{

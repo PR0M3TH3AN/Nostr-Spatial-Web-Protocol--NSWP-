@@ -25,8 +25,24 @@ export function tellPlaces(context) {
     if (source.includes("gl_FragColor") && /void fgRoomFill\(/.test(source) && /vec3 fgRoomP\s*=|vec3 fgRoomP,/.test(source)) {
       const made = source.includes("fgPlaceRead"), end = source.lastIndexOf("}");
       const light = made ? "fgPlaceLight*(1.+(fgPlaceLamp(max(fgPlaceRoom,0)).w-1.)*fgPlacePart)" : "(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.02))", what = made ? "(fgPlaceK<0?-1.:float(fgPlaceK))" : "1.";
-      source = source.slice(0, end) + `if(uTell==1)gl_FragColor=vec4(fgRoomP,${what});else if(uTell==2)gl_FragColor=vec4(${light},1.);else if(uTell==3)gl_FragColor=vec4(fgRoomN,1.);\n}`;
-      source = source.replace(/(^|[\n;}])(\s*void main\s*\()/, "$1\nuniform int uTell;$2");
+      // Only in this diagnostic pass. Keep the nearest pixel in red for comparison. Ask the same
+      // shader and the same sheet again at the original world position, with no slope estimate.
+      const exact = made ? `
+        if(uWalk.x>0){
+          int i=int(gl_FragCoord.x)+uWalk.x*int(gl_FragCoord.y);
+          int w=textureSize(fgPlaceBook,0).x;
+          vec4 target=texelFetch(fgPlaceBook,ivec2(i%w,uWalk.y+i/w),0);
+          if(target.w>0.){
+            fgPlaceLight=vec3(0.);fgPlacePart=0.;fgPlaceHit=false;
+            fgPlaceRead(target.xyz,fgRoomN);
+            gl_FragColor.g=(${light}).g;
+            gl_FragColor.a=fgPlaceHit?1.:0.;
+          }
+        }` : "";
+      source = source.slice(0, end) + `if(uTell==1)gl_FragColor=vec4(fgRoomP,${what});else if(uTell==2){
+        float pixel=(${light}).g;gl_FragColor=vec4(pixel,pixel,0.,1.);${exact}
+      }else if(uTell==3)gl_FragColor=vec4(fgRoomN,1.);\n}`;
+      source = source.replace(/(^|[\n;}])(\s*void main\s*\()/, "$1\nuniform int uTell; uniform ivec2 uWalk;$2");
     } else if (source.includes("gl_FragColor")) {
       // Glass, dust and signs are left out: one looks at what is behind them.
       const end = source.lastIndexOf("}");
@@ -38,9 +54,10 @@ export function tellPlaces(context) {
   kind.useProgram = function (program) {
     use.call(this, program);
     if (!program) return;
-    if (!found.has(program)) found.set(program, this.getUniformLocation(program, "uTell"));
-    const at = found.get(program);
+    if (!found.has(program)) found.set(program, [this.getUniformLocation(program, "uTell"), this.getUniformLocation(program, "uWalk")]);
+    const [at, walk] = found.get(program);
     if (at) this.uniform1i(at, globalThis.__tell ?? 0);
+    if (walk) this.uniform2i(walk, globalThis.__walkWidth ?? 0, globalThis.__walkRow ?? 0);
   };
 }
 
@@ -51,9 +68,11 @@ export function tellPlaces(context) {
  */
 export async function walkAndLook({ path, near = .0012, tries = 2500, strip = 0 }) {
   const world = globalThis.__placeWorld, seen = new Set(), places = [], pictures = [];
-  let looks = 0;
+  let looks = 0, targets;
   for (let f = 0; f < path.length; f++) {
-    const [x, z, u, v] = path[f], { w, h, project } = await world.stand(x, z, u, v), where = world.read(1), light = world.read(2), facing = world.read(3);
+    const [x, z, u, v] = path[f], { w, h, project } = await world.stand(x, z, u, v), where = world.read(1), facing = world.read(3);
+    if (targets?.length !== where.length) targets = new Float32Array(where.length);
+    const batches = [];
     if (f % 4 === 0) for (let n = 0; n < tries; n++) {
       const k = 4 * ((n * 7919 + f * 104729) % (w * h));
       if (where[k + 3] < 0 || where[k + 3] > 6.5) continue;
@@ -65,7 +84,33 @@ export async function walkAndLook({ path, near = .0012, tries = 2500, strip = 0 
       if (!at) continue;
       const k = 4 * (at[1] * w + at[0]);
       if (Math.hypot(where[k] - q.p[0], where[k + 1] - q.p[1], where[k + 2] - q.p[2]) > near || where[k + 3] !== q.what || facing[k] * q.n[0] + facing[k + 1] * q.n[1] + facing[k + 2] * q.n[2] < .995) continue;
-      q.got.push([f, light[k + 1]]); looks++;
+      // Two nearby points from different cells can project to one pixel. Keep both observations.
+      let b = 0;
+      while (batches[b]?.has(k)) b++;
+      (batches[b] ??= new Map()).set(k,q);
+    }
+    for (const batch of batches) {
+      targets.fill(0);
+      for (const [k,q] of batch) { targets.set(q.p,k); targets[k+3]=1; }
+      const light = world.read(2,targets);
+      for (const [k,q] of batch) {
+        if (light[k+3] !== 1 || !Number.isFinite(light[k+1])) throw Error("Missing light sample at "+q.p);
+        q.got.push([f,light[k+1],light[k],slope(k,q)]); looks++;
+      }
+      // Reproduce the earlier slope estimate alongside the point read. Never score the estimate.
+      function slope(k,q) {
+        const same = m => m>=0 && m<where.length && where[m+3]===q.what &&
+          facing[m]*q.n[0]+facing[m+1]*q.n[1]+facing[m+2]*q.n[2]>.995;
+        const step = d => {
+          const m = same(k+d) ? k+d : same(k-d) ? k-d : -1;
+          return m<0 ? null : [where[m]-where[k],where[m+1]-where[k+1],where[m+2]-where[k+2],light[m]-light[k]];
+        };
+        const X=step(4),Y=step(4*w);
+        if (!X || !Y) return;
+        const D=q.p.map((p,i)=>p-where[k+i]), dot=(s,t)=>s[0]*t[0]+s[1]*t[1]+s[2]*t[2];
+        const xx=dot(X,X),yy=dot(Y,Y),xy=dot(X,Y),dx=dot(D,X),dy=dot(D,Y),det=xx*yy-xy*xy;
+        if (det>1e-20) return light[k]+((dx*yy-dy*xy)*X[3]+(dy*xx-dx*xy)*Y[3])/det;
+      }
     }
     if (strip && f % Math.ceil(path.length / strip) === 0) pictures.push(world.picture?.());
   }
@@ -73,11 +118,13 @@ export async function walkAndLook({ path, near = .0012, tries = 2500, strip = 0 
     const l = q.got.map((g) => g[1]), mean = l.reduce((a, b) => a + b) / l.length;
     let jump = 0, at = 0;
     for (let i = 1; i < l.length; i++) { const d = Math.abs(l[i] - l[i - 1]) / (mean + .02) / (q.got[i][0] - q.got[i - 1][0]); if (d > jump) { jump = d; at = q.got[i][0]; } }
-    return { place: q.p.map((c) => +c.toFixed(2)), times: l.length, spread: 100 * (Math.max(...l) - Math.min(...l)) / (mean + .02), jump: 100 * jump, step: at };
+    const spread = a => a.length>3 ? 100*(Math.max(...a)-Math.min(...a))/(a.reduce((s,v)=>s+v)/a.length+.02) : null;
+    return { place: q.p, times: l.length, spread: spread(l), pixel: spread(q.got.map(g=>g[2])),
+      slope: spread(q.got.map(g=>g[3]).filter(Number.isFinite)), jump: 100 * jump, step: at };
   });
   const of = (key, share) => { const s = rows.map((r) => r[key]).sort((a, b) => a - b); return s.length ? +s[Math.floor(share * (s.length - 1))].toFixed(2) : NaN; };
   return { steps: path.length, places: rows.length, looks, spread: [of("spread", .5), of("spread", .99), of("spread", 1)], jump: [of("jump", .5), of("jump", .99), of("jump", 1)],
-    unsteady: rows.filter((r) => r.spread > 5).length, worst: rows.sort((a, b) => b.spread - a.spread).slice(0, 5), pictures };
+    nearby: rows.filter(r=>r.pixel>5||r.slope>5), unsteady: rows.filter((r) => r.spread > 5).length, worst: rows.sort((a, b) => b.spread - a.spread).slice(0, 5), pictures };
 }
 
 /** For the page itself: stands the visitor there and reads the world's own frame again. */
@@ -98,6 +145,21 @@ export function forgeWorld() {
     return buffer;
   };
   const buffer = make();
+  // Append the measurement coordinates to the trial's own copy of the float table.
+  // No extra picture slot, no change to the light file or the timed renderer.
+  const book = f.blockout.coatings.shade.rooms.place.uniforms.fgPlaceBook.value;
+  if (book) {
+    const {width,height,data} = book.image, rows = height + Math.ceil(w*h/width);
+    if (rows > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw Error("The walk needs a smaller test viewport");
+    const copy = new Float32Array(4*width*rows);
+    copy.set(data);
+    book.dispose();
+    book.image = {width,height:rows,data:copy};
+    book.clearUpdateRanges();
+    book.needsUpdate = true;
+    globalThis.__walkWidth=w;
+    globalThis.__walkRow=height;
+  }
   let scene, camera;
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   globalThis.__placeWorld = {
@@ -111,7 +173,12 @@ export function forgeWorld() {
       const at = new V();
       return { w, h, project: ([a, b, c]) => { at.set(a, b, c).applyMatrix4(f.group.matrixWorld).project(camera); return Math.abs(at.x) > .98 || Math.abs(at.y) > .98 || at.z > 1 ? null : [Math.floor((at.x / 2 + .5) * w), Math.floor((at.y / 2 + .5) * h)]; } };
     },
-    read(mode) {
+    read(mode,targets) {
+      if (targets && book) {
+        book.image.data.set(targets,4*book.image.width*globalThis.__walkRow);
+        book.clearUpdateRanges();
+        book.needsUpdate = true;
+      }
       const out = new Float32Array(4 * w * h), bind = gl.bindFramebuffer, turnOn = gl.enable;
       globalThis.__tell = mode;
       // The page's own frame, drawn into numbers instead of onto the screen.

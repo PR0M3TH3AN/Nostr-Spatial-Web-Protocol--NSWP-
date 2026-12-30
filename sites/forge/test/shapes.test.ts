@@ -233,8 +233,8 @@ it("a round window is as round as the half circle over a door", () => {
 });
 it("every file that reads a room's parts or cuts has said what it does with a shape", () => {
   // Boxes alone are enough: the guard room's own fixed walls, hung things that keep clear of the whole box, or only the count of cuts. Water and its mirror
-  // ask no more than how far a room reaches.
-  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts"];
+  // ask no more than how far a room reaches. place-job.ts takes the doors' leaves and the beams of a stairway, which are boxes; the rest it has from room-light.ts.
+  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts", "place-job.ts"];
   // Tested above, or handing the parts on.
   const shapes = ["blockout.ts", "face-pen.ts", "agent-review.ts", "landing-job.ts", "region-cover.ts", "room-atmosphere.ts", "room-light.ts", "room-sight.ts", "ripple-walls.ts", "close-room-stop.ts", "build-openings.ts", "vehicle-tools.ts", "floor-tools.ts",
     "workshop.ts", "voxel/architecture.ts", "voxel/face-cuts.ts", "voxel/fittings.ts", "voxel/openings.ts", "voxel/recipe.ts", "voxel/skin-rows.ts", "voxel/studio.ts"];

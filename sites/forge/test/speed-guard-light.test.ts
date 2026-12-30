@@ -1,14 +1,13 @@
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
 import { expect, it } from "vitest";
-import { readPlace } from "../src/place-file.js";
+import { gather, readPlace } from "../src/place-file.js";
 import { PlaceLight } from "../src/place-light.js";
 
-it("sends just one RGBA texel for the bulb and retains every table entry across queued edits and context loss", () => {
+it("sends just one RGBA texel for the bulb and retains every table entry across queued edits and context loss", async () => {
   const place = new PlaceLight(), canvas = new EventTarget();
   place.watch(canvas);
   for (const name of ["built","evening"])
-    place.add(readPlace(gunzipSync(readFileSync(new URL("../places/guard-"+name+".light", import.meta.url)))));
+    place.add(gather(await readPlace(readFileSync(new URL("../places/guard-"+name+".light", import.meta.url)))));
   const buffers = new Map<string,Float32Array>();
   const lamp = {x:4,y:2.25,z:6};
   let seed = 63;
