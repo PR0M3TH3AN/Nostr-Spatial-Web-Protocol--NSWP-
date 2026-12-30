@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { heldPress, tapStays } from "../src/held-press.js";
+import { heldPress, pressable, tapStays } from "../src/held-press.js";
 
 const from = (type: string, target: object) => {
   const e = new Event(type);
@@ -91,4 +91,27 @@ test("a finger's click stays with the canvas when its tap opened a sheet there",
   expect(click(sheet, 40)).toBe(0);
   down(sheet, 50); down(canvas, 51, "touch", false);
   expect(click(sheet, 50)).toBe(1);
+});
+
+test("in the Studio a row of the list is held, too, until its click", async () => {
+  const row = { closest: (what: string) => (what.includes("[role=treeitem]") ? row : null) };
+  held = heldPress(panel, page, redraw, pressable);
+  panel.dispatchEvent(from("pointerdown", row));
+  // The number field that had the keyboard takes its value now, and the list would be drawn anew.
+  page.dispatchEvent(from("blur", field));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(held()).toBe(true);
+  page.dispatchEvent(from("pointerup", row));
+  panel.dispatchEvent(from("click", row));
+  expect(held()).toBe(false);
+});
+
+test("in the Studio a slider stays in the hand as well", async () => {
+  held = heldPress(panel, page, redraw, pressable);
+  panel.dispatchEvent(from("pointerdown", slider));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(held()).toBe(true);
+  page.dispatchEvent(from("pointerup", slider));
+  await vi.advanceTimersByTimeAsync(500);
+  expect(held()).toBe(false);
 });
