@@ -1,7 +1,7 @@
 import type { WorldButton, WorldSheet } from "nswp-sdk/ui";
 import type { Library } from "./library-panel.js";
 import { keysGoTo } from "./library-keys.js";
-import { plantGroups, sections, type Card } from "./library-list.js";
+import { plantGroups, libraryTabs as sections, type Card } from "./library-list.js";
 
 const tabs=["All",...sections];
 /** Behind a square picture on a wider card, so that no pale stripes stand at its sides. */
@@ -36,6 +36,14 @@ h2{display:flex;align-items:center;justify-content:space-between;font-size:16px;
 h2 button{color:inherit;font-size:14px;margin:-6px 0}
 footer{border-top:1px solid #414849;font-size:14px;color:#ccd2d3;padding-block:11px}
 output{margin-right:auto}
+small{display:block;color:#bbe5d5;margin:0 10px 10px;font-size:13px}
+.detail{max-width:540px;margin:15px auto;display:grid;gap:10px}
+.detail figure{height:min(32dvh,300px);aspect-ratio:auto;border-radius:12px}
+.detail div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.detail input{min-width:0;flex:1}
+.detail button{min-height:44px}
+.detail button:first-child{background:#b7eed8;color:#123028}
+.detail p{margin:0;color:#c8d7d2;overflow-wrap:anywhere}
 aside button{width:100%;text-align:left;color:#b7eed8;margin-top:12px}
 @media(max-width:775px){
  header,nav,footer,main{padding-inline:12px;gap:7px}nav button{padding:6px 9px;font-size:14px}section{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -70,6 +78,7 @@ export function desktopLibrary(l:Library){
   const button=(parent:HTMLElement,text:string,act:()=>void)=>{
     const b=document.createElement("button");b.textContent=text;b.onclick=act;parent.append(b);return b;
   };
+  const undo=button(output.parentElement!,"Undo",()=>l.undoCard());
   const choices=tabs.map(name=>button(nav,name,()=>l.filter(name)));
   const groups=plantGroups.map(name=>button(kinds,name==="All"?"All plants":name,()=>l.filter("Plants","",name)));
   search.oninput=()=>l.filter(state.section,search.value);
@@ -93,7 +102,33 @@ export function desktopLibrary(l:Library){
     choices.forEach((b,i)=>b.setAttribute("aria-pressed",String(tabs[i]===(state.query.trim()?"All":state.section))));
     kinds.hidden=!l.grouped;
     groups.forEach((b,i)=>b.setAttribute("aria-pressed",String(plantGroups[i]===state.group)));
+    undo.hidden=!l.undoMine;
+    const selected=l.detail;
+    if(selected&&main.dataset.detail===selected.id){output.textContent=l.mineMessage;return;}
+    main.dataset.detail=selected?.id??"";
     main.replaceChildren();
+    if(selected){
+      const card=selected,box=document.createElement("div"),picture=document.createElement("figure");
+      box.className="detail";main.append(box);
+      button(box,"Back to models",()=>void l.modelAction("back"));
+      const image=l.picture(card,0);if(image instanceof HTMLCanvasElement)picture.append(image);box.append(picture);
+      const title=document.createElement("strong");title.textContent=card.title;box.append(title);
+      const description=(words:string)=>{const p=document.createElement("p");p.textContent=words;box.append(p);};
+      description(card.size+" · "+(card.why??"Fits"));
+      const actions=document.createElement("div");box.append(actions);
+      button(actions,"Place",()=>void l.modelAction("place")).disabled=!!card.why;
+      if(l.writable){
+        for(const action of ["Change","Duplicate","Delete"])button(actions,action,()=>void l.modelAction(action.toLowerCase()));
+        description("Change opens Studio. Copies already in a world stay as they are.");
+        const field=document.createElement("input"),row=document.createElement("div");
+        field.value=card.title;field.setAttribute("aria-label","Model name");row.append(field);box.append(row);
+        const rename=button(row,"Rename",()=>void l.modelAction("rename",field.value));
+        field.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)rename.click();};
+      }
+      output.textContent=l.mineMessage;
+      prev.hidden=next.hidden=true;main.scrollTop=0;
+      return;
+    }
     if(l.destination){
       const row=document.createElement("aside");main.append(row);
       button(row,"See our models, characters and rooms · Look around only",()=>l.destinationPress());
@@ -105,7 +140,7 @@ export function desktopLibrary(l:Library){
       if(all)button(title,"See all",()=>l.filter(all)).setAttribute("aria-label","See all "+all);
       rows.forEach((c,i)=>{
         const b=button(grid,"",()=>void l.choose(c));
-        b.dataset.card=c.id;
+        b.dataset.card=c.id;if(c.mine)b.setAttribute("aria-label",c.title);
         const picture=document.createElement("figure"),name=document.createElement("strong");
         const image=l.picture(c,start+i);
         const fill=behind(c);
@@ -119,6 +154,7 @@ export function desktopLibrary(l:Library){
           }
         }
         name.textContent=c.title;b.append(picture,name);
+        if(c.mine){const info=document.createElement("small");info.textContent=c.size+" · "+(c.why??"Fits");b.append(info);}
       });
     }
     group("Last used",recent,0);
@@ -126,9 +162,10 @@ export function desktopLibrary(l:Library){
       const rows=items.filter(c=>c.section===section);
       group(section,rows,recent.length+items.indexOf(rows[0]!),section);
     }else group(state.query.trim()?"Search results":l.grouped&&state.group!=="All"?state.group:state.section,items,recent.length);
-    if(!total)main.append("No matches. Try another word or choose All.");
+    if(!total)main.append(state.section==="Mine"&&!state.query?"Models you make in Studio appear here.":"No matches. Try another word or choose All.");
     output.textContent=state.front?"Choose a section, or search everything.":total>l.size?(state.offset+1)+"–"+(state.offset+items.length)+" of "+total:
       total+(total===1?" choice":" choices");
+    if(state.section==="Mine"&&l.mineMessage)output.textContent+=" · "+l.mineMessage;
     prev.hidden=!state.offset;next.hidden=state.front||state.offset+l.size>=total;
     main.scrollTop=state.scroll;
   }
@@ -149,11 +186,11 @@ export function wristLibrary(l:Library):WorldSheet{
       g.beginPath();g.roundRect(x,y,w,h,11);g.fill();
       if(index!==undefined){
         const image=l.picture(l.visible[index],index);
-        const height=h-50;
+        const height=h-(l.visible[index].mine?78:50);
         const card=l.visible[index],fill=g.createLinearGradient(0,y+6,0,y+6+height);
         for(const [at,color] of behind(card))fill.addColorStop(at,color);
         g.fillStyle=fill;g.fillRect(x+6,y+6,w-12,height);
-        if(image instanceof HTMLCanvasElement&&(card.section==="Materials"||card.piece&&(w-12)/height<1.7)){
+        if(image instanceof HTMLCanvasElement&&(card.section==="Materials"||card.piece&&!card.mine&&(w-12)/height<1.7)){
           // Bricks may be cut at the edge, and so may the empty rim around a model. A tree may not.
           const k=Math.max((w-12)/image.width,height/image.height),sw=(w-12)/k,sh=height/k;
           g.drawImage(image,(image.width-sw)/2,(image.height-sh)/2,sw,sh,x+6,y+6,w-12,height);
@@ -163,7 +200,9 @@ export function wristLibrary(l:Library):WorldSheet{
         }
       }
       g.textAlign="center";g.fillStyle=on?"#123028":"#fff";g.font="600 23px system-ui";
-      g.fillText(title,x+w/2,y+(index===undefined?h/2:h-22),w-14);
+      const mine=index===undefined?undefined:l.visible[index].mine&&l.visible[index];
+      g.fillText(title,x+w/2,y+(index===undefined?h/2:h-(mine?48:22)),w-14);
+      if(mine){g.font="500 18px system-ui";g.fillText(mine.size+" · "+(mine.why?"See why":"Fits"),x+w/2,y+h-20,w-12);}
     };
     const text=(s:string,x:number,y:number,size=24)=>{
       g.textAlign="left";g.fillStyle="#b7eed8";g.font="600 "+size+"px system-ui";g.fillText(s,x,y);
@@ -171,9 +210,31 @@ export function wristLibrary(l:Library):WorldSheet{
     g.textBaseline="middle";g.fillStyle="#1c2021";g.fillRect(0,0,1190,760);
     const b=l.browse,p=l.page;
     text("Library",40,48,36);
-    button("search",b.query||"Search all",237,18,522,60);
-    button("clear","Clear",770,18,145,60);
+    button("search",b.query||"Search all",237,18,l.undoMine?365:522,60);
+    button("clear","Clear",l.undoMine?614:770,18,145,60);
     button("close","All tools",948,18,200,60);
+    if(l.detail){
+      const c=l.detail;
+      button("mine-back","Back to models",40,110,265,64);
+      const image=l.picture(c,0)!;
+      g.fillStyle="#e4e1d8";g.fillRect(40,200,472,354);
+      g.drawImage(image,40,200,472,354);
+      g.fillStyle="#fff";g.textAlign="left";g.font="600 30px system-ui";g.fillText(c.title,552,188,588);
+      text(c.size!,552,240);
+      g.fillText(c.why??"Fits",552,284,585);
+      if(!c.why)button("mine-place","Place",552,338,268,66,true);
+      button("mine-change","Change",842,338,268,66);
+      if(l.writable){
+        text("Change opens Studio.",552,448);
+        text("Copies in worlds stay as they are.",552,485);
+        button("mine-duplicate","Duplicate",552,531,268,66);
+        button("mine-rename","Rename",842,531,268,66);
+        button("mine-delete","Delete",842,634,268,66);
+      }
+      button("mine-undo","Undo",40,640,235,66);
+      g.fillText(l.mineMessage,40,598,465);
+      return {fixed,rows:[],viewport:{y:0,h:760},content:760};
+    }
     let x=40;
     tabs.forEach((name,i)=>{
       const w=i===0?106:Math.floor((1108-106-10*sections.length)/(sections.length+.5)*(name==="Sky and weather"?1.5:1));
@@ -198,7 +259,9 @@ export function wristLibrary(l:Library):WorldSheet{
     if(p.recent.length){
       text("Last used",40,y+10);y+=30;lane(0,p.recent.length,141);y+=141;
     }
-    if(!p.total)text("No matches. Try another word or choose All.",40,y+60);
+    if(!p.total)text(b.section==="Mine"&&!b.query?"Models you make in Studio appear here.":"No matches. Try another word or choose All.",40,y+60);
+    if(b.section==="Mine"&&l.mineMessage){text("",310,709,19);g.fillText(l.mineMessage,310,709,453);}
+    button("mine-undo","Undo",778,18,150,60);
     lane(p.recent.length,p.items.length,(677-y)/2);
     if(p.total)text(p.total<=l.size?p.total+(p.total===1?" choice":" choices"):(b.offset+1)+"–"+(b.offset+p.items.length)+" of "+p.total,40,710);
     button("previous","Back",785,681,174,62);button("next","Next",973,681,174,62);

@@ -702,7 +702,11 @@ export class Forge {
       (b.tool ? !b.rockMode && !b.pickingRoad && ["land", "plant", "path", "wall"].includes(b.tool) : this.mode !== "off");
   }
   rockStep(rocks:(redo:boolean)=>void) { this.localStep(rocks); }
-  private localStep(local:(redo:boolean)=>void) {
+  get lastLocal(){
+    const edit=this.changes[this.cursor-1];
+    return edit&&"local" in edit&&this.requested===edit.at ? edit.local : undefined;
+  }
+  localStep(local:(redo:boolean)=>void) {
     this.changes.splice(this.cursor);
     this.changes.push({at:this.strokes,local});
     if(this.changes.length>128)this.changes.shift();
@@ -3764,6 +3768,7 @@ export class Forge {
     return {
       get cast(){return forge.cast;},
       recipe:()=>this.recipe(),
+      myModels:(command,input,by)=>import("./mine-workshop.js").then(m=>m.modelCommand(this,command,input,by)),
       studioMesh: Object.assign((input:SelectCommand) => {
         const bench=this.bench;
         if (!bench?.active || bench.saving || bench.importedHistory || bench.mesh || bench.transform.active || this.handles.dragging || this.playing || this.switching)

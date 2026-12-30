@@ -10,3 +10,5 @@ declare const __libraryDestination: boolean;
 
 export const libraryEnabled = typeof __forgeLibrary !== "undefined" && __forgeLibrary;
 export const showDestination = typeof __libraryDestination !== "undefined" && __libraryDestination;
+declare const __myModels: boolean;
+export const writingModels = typeof __myModels !== "undefined" && __myModels;

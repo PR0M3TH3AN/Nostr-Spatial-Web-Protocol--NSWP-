@@ -1,3 +1,5 @@
+import { StudioKeeper, type Mine } from "./my-models.js";
+import { writingModels } from "./library-switch.js";
 import { precision } from "./ux-precision.js";
 import { zoomed, type Steer } from "./view-steer.js";
 import { selecting } from "./studio-select.js";
@@ -75,6 +77,7 @@ export const NOT_KEPT = "Not kept yet", IN_BROWSER = "Kept in this browser", REP
 
 export class Workbench {
   readonly draft = new Draft();
+  private mine?: StudioKeeper;
   readonly mesh?: ReturnType<typeof trialBench>;
   get importedHistory(): BenchHistory | undefined { return this.mesh; }
   private readonly wrist = new StudioWrist(this.draft, () => this.kit.controls.add());
@@ -89,6 +92,7 @@ export class Workbench {
       (this.draft.model === this.original || this.inBrowser || this.inAccount);
   }
   private get inBrowser() {
+    if(this.mine)return this.mine.saved;
     const last = localStorage.getItem(draftKey), { model } = this.draft;
     return !!last && (last === JSON.stringify(model) || last === this.saved?.raw && this.saved.model === model);
   }
@@ -107,6 +111,7 @@ export class Workbench {
   get nextShape() { return forms[this.shape]; }
   get kept(): string {
     if (this.mesh) return "";
+    if(this.mine?.saved)return "Kept in Mine";
     if (this.inAccount) return this.onAccount!.words;
     try { if (this.inBrowser) return IN_BROWSER; } catch { /* This browser keeps nothing. */ }
     if (this.draft.model === this.original) return "";
@@ -162,6 +167,7 @@ export class Workbench {
     }
     this.draft.selection.depth=0;
     this.draft.name=nameOf(this.draft.model);
+    if(writingModels&&!this.mesh)this.mine=new StudioKeeper(this.draft,words=>this.f.warning(words));
   }
   /** Whether the press on the button that publishes has to ask for a name first. */
   get unnamed() { return !this.draft.name; }
@@ -169,6 +175,7 @@ export class Workbench {
     const name=cleanName(words);
     if(!name){this.f.warning(NAME_FIRST);return false;}
     this.draft.rename(name);
+    this.mine?.observe();
     keepName(this.draft.model,name);
     // What is being looked over goes out under the name it was looked over with.
     this.review=undefined;
@@ -236,6 +243,7 @@ export class Workbench {
       this.proposed.length = 0;
       this.kit.controls.add();
     }
+    if(this.mine&&!this.holdingTool)this.mine.observe();
     this.shell?.();
     const camera = this.f.editorCamera;
     this.wrist.frame(this.f.inXR && this.active && camera && !this.kit.crossingActive?.() ? this.f.headset : undefined);
@@ -385,6 +393,7 @@ export class Workbench {
     v.outline.box.expandByScalar(.001);
   }
   update() {
+    if(this.mine&&!this.holdingTool)this.mine.observe();
     this.repeat?.clear();
     this.stopPreview();
     this.review=undefined;
@@ -620,9 +629,10 @@ export class Workbench {
     this.kit.controls.add();
   }
   /** A model of the world on the stand, to work on. What was there comes back with one Undo. */
-  editCopy(asset: Asset) {
+  editCopy(asset: Asset & { mine?:Mine }) {
     if (this.importedHistory) return this.f.refuse("Finish with the model that is open first.");
-    this.draft.restore(JSON.stringify(asset.model), nameOf(asset.model), asset.hash);
+    this.draft.restore(JSON.stringify(asset.model), asset.mine?.name??nameOf(asset.model), asset.mine?"":asset.hash);
+    if(asset.mine)this.mine?.editing(asset.mine);
     this.selectionDepth = -1;
   }
   actions(register: (row: UiAction) => void) {
@@ -954,8 +964,9 @@ export class Workbench {
 
     add({
       id: "fg-studio-save",
-      label: () => (this.replace ? REPLACE_KEPT : "Keep in this browser"),
+      label: () => this.mine?"Keep in Mine":(this.replace ? REPLACE_KEPT : "Keep in this browser"),
       act: () => {
+        if(this.mine)return this.mine.save().then(ok=>{if(ok)c.say("Kept in Mine");c.add();});
         try {
           const last = localStorage.getItem(draftKey) ?? "",
             raw = JSON.stringify(d.model);
@@ -986,16 +997,19 @@ export class Workbench {
     button(
       "sync",
       "Save to my account",
-      () => void transfer(true),
+      () => {
+        if(!this.mine)return void transfer(true);
+        void this.mine.save(true).then(ok=>{if(ok)c.say("Saved to your account");}).catch(e=>this.f.warning(e.message));
+      },
       () => sync,
     );
     button(
       "open",
-      "Open from my account",
+      this.mine?"Open earlier account draft":"Open from my account",
       () => void transfer(false),
       () => sync,
     );
-    button("load", "Open what this browser keeps", () => {
+    button("load", this.mine?"Open earlier browser draft":"Open what this browser keeps", () => {
       const raw = localStorage.getItem(draftKey);
       if (!raw) throw Error("No model saved here yet.");
       const depth=d.selection.depth,id=d.part.id;
