@@ -244,11 +244,36 @@ export function struck(s: Shape, o: Spot, way: Spot): { t: number; normal: Spot 
   }
   return best;
 }
+/** Upright boxes on a grid over one convex piece. A large piece gets coarser ones, so there are never more than 20 to a side. */
+function columns(p: Solid, step: number): Box[] {
+  const { box } = p, level = p.planes.every((n) => n.slice(0, 3).filter((v) => Math.abs(v!) > 1e-9).length === 1);
+  if (level) return [box];
+  const nx = Math.min(20, Math.max(1, Math.ceil(box.w / step))), nz = Math.min(20, Math.max(1, Math.ceil(box.d / step))), w = box.w / nx, d = box.d / nz, out: Box[] = [];
+  let last: (Box | undefined)[] = [];
+  for (let i = 0; i < nx; i++) {
+    const here: (Box | undefined)[] = [];
+    let under: Box | undefined;
+    for (let j = 0; j < nz; j++) {
+      const x = box.x + (i + .5) * w, z = box.z + (j + .5) * d, { low, high } = nearest(p.plan, x, z).off ? { low: 0, high: 0 } : column(p, x, z), same = (b?: Box) => !!b && Math.abs(b.y - low) < 1 && Math.abs(b.h - high + low) < 1;
+      if (!(high > low)) { under = undefined; continue; }
+      if (same(under)) { under!.d += d; continue; }
+      under = { x: box.x + i * w, y: low, z: box.z + j * d, w, h: high - low, d };
+      here.push(under);
+    }
+    for (const b of here) {
+      const before = last.find((c) => c && c.z === b!.z && Math.abs(c.d - b!.d) < 1 && Math.abs(c.y - b!.y) < 1 && Math.abs(c.h - b!.h) < 1);
+      if (before) { before.w += w; here[here.indexOf(b)] = before; } else out.push(b!);
+    }
+    last = here;
+  }
+  return out;
+}
 /**
  * Upright boxes that follow it to within a step, for the readers that take only boxes and need no more than that: contact
  * shade, the coarse room light, cables. Never for walking, shots or drawing.
  */
 export function chips(s: Shape, step: number): Box[] {
+  if (s.free) return s.solids.flatMap((p) => columns(p, step));
   // A piece in the floor or ceiling has a slanted outline, one in a wall slanted tops. All are slices of one shape, cut the same way.
   let long: "x" | "z" | undefined;
   for (const { plan, planes } of s.solids) {

@@ -1,3 +1,4 @@
+import { freeShape, readShape, SHAPE_HIGH, type FreeShape } from "./free-shapes.js";
 import { readVans,type Van } from "../van-placement.js";
 import { readFit } from "../far-switch.js";
 import {readFloors,levels,type Storeys} from "./storeys.js";
@@ -81,7 +82,9 @@ export interface Block {
   windows?: true;
   trim?: true;
   tint?: number;
-  type: Brush;
+  type: Brush | "shape";
+  /** Only on a "shape": what it is (free-shapes.ts). */
+  shape?: FreeShape;
   x: number;
   y: number;
   z: number;
@@ -360,13 +363,14 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
   }));
   const blocks = s.blocks.map((b) => {
     const type = b.type;
-    if (type !== "room" && type !== "wall" && type !== "floor") throw Error("Unknown brush.");
+    if (type !== "room" && type !== "wall" && type !== "floor" && type !== "shape") throw Error("Unknown brush.");
+    if ((type === "shape") !== (b.shape !== undefined) || type === "shape" && (b.sketch || b.cladding)) throw Error("Unknown shape.");
     if (b.cladding!==undefined && !["boards","stone","panels"].includes(b.cladding)) throw Error("Unknown cladding.");
     const frame = validateFrame(b,half);
     const p = point(b,frame ? 4*half : half),
       w = n(b.w, 100, frame ? 91000 : 64000),
       d = n(b.d, 100, frame ? 91000 : 64000),
-      h = n(b.h, 100, 12000),
+      h = n(b.h, 100, type === "shape" ? SHAPE_HIGH : 12000),
       thickness = n(b.thickness, 100, MOST_THICK);
     if ((!b.sketch && !boundsOK(frame,p.x,p.z,w,d,half)) || p.y + h > top || (type === "room" && (w < 3000 || d < 3000 || h < 2500)))
       throw Error("Keep the brush inside the map. Rooms need at least 3 × 3 m.");
@@ -395,7 +399,14 @@ export function layout(input: unknown,half=32000,tall=false): Studio {
     }
     const openings=readOpenings(b), gone=readGone(b), skins=readSkins(b), look=readLook(b), cuts=readCuts(b), fittings=readFittings(b), placed=readPlaced(b);
     const sketch=b.sketch===undefined ? undefined : validateSketch(b,half,tall);
+    const shape=type==="shape" ? readShape({ ...p, w, d, h },b.shape) : undefined;
+    if (shape) {
+      // Leaning, it reaches out of its box.
+      const { box: r }=freeShape({ ...p, w, d, h },shape);
+      if (!boundsOK(frame,r.x,r.z,r.w,r.d,half) || r.y < bottom || r.y+r.h > top) throw Error("Keep the shape inside the map.");
+    }
     return { ...p, type, w, d, h, thickness, finish: finish(b.finish),
+      ...(shape ? { shape } : {}),
       ...(b.cladding ? { cladding:b.cladding } : {}),
       ...(b.floors!==undefined?{floors:readFloors(b,bottom,top-roofHeight(b))}:{}),
       ...(b.loft!==undefined?{loft:readLoft(b)}:{}),

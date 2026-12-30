@@ -1,6 +1,13 @@
+import { Box3, Group, MeshBasicMaterial, Scene, Vector3 } from "three";
 import { expect, it } from "vitest";
+import { Blockout } from "../src/blockout.js";
+import { deletePiece } from "../src/delete-chosen.js";
+import { clearance } from "../src/region-cover.js";
 import { freeShape, readShape, type FreeShape } from "../src/voxel/free-shapes.js";
-import { inWay, struck, touches, underfoot, type Shape, type Spot } from "../src/voxel/shapes.js";
+import { formatNeeded, normalize, READS, recipeText } from "../src/voxel/recipe.js";
+import { askRows, Rows, rowsAtMost } from "../src/voxel/skin-rows.js";
+import { chips, inWay, struck, touches, underfoot, type Shape, type Spot } from "../src/voxel/shapes.js";
+import { layout, studio, type Block, type Studio } from "../src/voxel/studio.js";
 
 const box = { x: 0, y: 0, z: 0, w: 4000, h: 3000, d: 2000 };
 const shapes: Record<string, FreeShape> = {
@@ -84,4 +91,85 @@ it("leaves out what is as usual, and refuses what it doesn't know", () => {
   no({ v: 1, kind: "block", cuts: [{ at: [0, 1495, 0], way: [0, 1000, 0] }] }, /grazes/);
   no({ v: 1, kind: "block", cuts: [{ at: [0, -1600, 0], way: [0, 1000, 0] }] }, /leave nothing/);
   no({ v: 1, kind: "block", skins: [{ on: "front", finish: "gray" }] }, /Unknown side/);
+});
+
+// ---- the same piece, asked by every reader
+const piece = (shape: FreeShape, more: Partial<Block> = {}): Block => ({ type: "shape", x: 0, y: 1000, z: 0, w: 4000, h: 3000, d: 2000, thickness: 200, finish: "gray", shape, ...more });
+const state = (...blocks: Block[]) => layout({ ...studio(), blocks });
+function build(s: Studio) {
+  const b = new Blockout(new Scene(), new Group(), new MeshBasicMaterial());
+  b.apply(s);
+  return b;
+}
+const vault: FreeShape = shapes.vault!;
+
+it("is saved as 59, comes back the same, and worlds without one keep their number", () => {
+  const r = normalize({ seed: 1, studio: state(piece(vault), piece(shapes.leaning!, { z: 5000 })) });
+  expect(r.format).toBe(59);
+  expect(recipeText(normalize(JSON.parse(recipeText(r))))).toBe(recipeText(r));
+  expect(formatNeeded(state({ ...piece(vault), type: "wall", shape: undefined }))).toBe(0);
+  expect(READS).toContain(59);
+  for (const n of [53, 54, 55, 57, 58]) { expect(READS).not.toContain(n); expect(() => normalize({ ...r, format: n })).toThrow(/newer Forge/); }
+});
+it("refuses a shape without its numbers, and numbers on what isn't a shape", () => {
+  expect(() => state({ ...piece(vault), shape: undefined })).toThrow(/Unknown shape/);
+  expect(() => state({ ...piece(vault), type: "wall" })).toThrow(/Unknown shape/);
+  expect(() => state({ ...piece(vault), door: "+X" })).toThrow();
+  expect(() => state({ ...piece({ v: 1, kind: "block", lean: [0, 4500] }), y: 30, h: 100, w: 30000, x: 0 })).toThrow(/inside the map/);
+  expect(state({ ...piece(vault), h: 20000, shape: { v: 1, kind: "block" } }).blocks[0]!.h).toBe(20000);
+});
+it.each([0, 3000])("walking, shots and plants agree, turned by %i", (angle) => {
+  for (const [name, shape] of Object.entries(shapes)) {
+    const s = state(piece(shape, angle ? { frame: { angle, x: 2000, z: 1000 } } : {})), b = build(s), plants = clearance(s);
+    let blocked = 0;
+    for (let x = -1; x < 5; x += .23) for (let z = -1; z < 3; z += .23) for (const h of [.4, 1.75]) {
+      const here = b.clear(x, 1, z, h);
+      expect(plants(x, 1, z, h), name).toBe(here);
+      blocked += Number(!here);
+    }
+    expect(blocked, name).toBeGreaterThan(20);
+  }
+});
+it("one walks through the vault, stands on the wedge, and a shot goes through the opening only", () => {
+  const b = build(state(piece(vault), piece(shapes.wedge!, { x: 10000, w: 6000 }))), south = new Vector3(0, 0, -1), aim = (x: number, y: number) => b.aim(new Vector3(x, y, 8), south, null, false);
+  for (let z = -.6; z < 2.6; z += .1) expect(b.clear(2, 1, z, 1.75)).toBe(true);
+  expect(aim(2, 2)).toBeNull();
+  expect(aim(.2, 1.5)!.z).toBeCloseTo(2);
+  expect(b.obstructed(new Vector3(2, 2, 8), new Vector3(2, 2, -8))).toBe(false);
+  expect(b.obstructed(new Vector3(.2, 1.5, 8), new Vector3(.2, 1.5, -8))).toBe(true);
+  expect(b.holds(new Vector3(2, 2, 1), 0)).toBe(false);
+  expect(b.floor(13, 1, 2.6, 0)).toBeCloseTo(2.5, 1);
+  // Nobody is lifted to the top of its box.
+  expect(b.floor(10.5, 1, 9, 0)).toBeLessThan(1.6);
+});
+it("what is drawn of it lies on it, with its patterns", () => {
+  const look = { pattern: "brick" as const }, coat = { on: "in" as const, finish: "cobble" as const };
+  const b = build(state(piece({ ...vault, skins: [coat] }, { look, frame: { angle: 3000, x: 2000, z: 1000 } })));
+  const g = b.sketches.mesh.geometry, at = g.getAttribute("position"), box = new Box3();
+  for (let i = 0; i < g.drawRange.count; i++) box.expandByPoint(new Vector3().fromBufferAttribute(at as never, g.index!.getX(i)));
+  expect(box.min.y).toBeCloseTo(1); expect(box.max.y).toBeCloseTo(4);
+  const rows = new Set(Array.from({ length: g.drawRange.count }, (_, i) => g.getAttribute("skinRow").getX(g.index!.getX(i))));
+  expect(rows.has(0)).toBe(false);
+  expect(rows.size).toBeGreaterThan(4);
+});
+it("asks for no more rows than it is counted with", () => {
+  for (const shape of Object.values(shapes)) {
+    const b = piece({ ...shape, lean: [1000, 2000], skins: [{ on: "side", finish: "gray", pattern: "brick" }] }, { look: { pattern: "brick" } }), rows = new Rows();
+    askRows(b, rows);
+    expect(rows.count).toBeLessThanOrEqual(rowsAtMost(b) + 1);
+  }
+});
+it("small boxes keep its volume, also where it leans", () => {
+  for (const [name, shape] of Object.entries(shapes)) {
+    const s = freeShape(box, shape), small = chips(s, 60), sum = small.reduce((n, b) => n + b.w * b.h * b.d, 0) / 1e9;
+    const real = name === "column" ? undefined : volume(s);
+    if (real) expect(Math.abs(sum / real - 1), name).toBeLessThan(.07);
+    expect(small.length, name).toBeLessThan(420);
+  }
+});
+it("a sign hangs on its leaning side, not on its box", () => {
+  const b = piece({ v: 1, kind: "wedge" }), sign = (x: number, y: number) => ({ x, y, z: 1000 });
+  const left = (p: object) => { const s = { ...state(b), signs: [p] } as unknown as Studio; deletePiece(s, 0); return s.signs?.length ?? 0; };
+  expect(left(sign(2000, 2500 + 60))).toBe(0);
+  expect(left(sign(300, 3800))).toBe(1);
 });

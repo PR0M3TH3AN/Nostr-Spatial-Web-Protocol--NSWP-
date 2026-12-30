@@ -2,6 +2,7 @@ import {buildFloors,stairPlan} from "./storeys.js";
 import {fitRoom,type Bay,type Fitting,type Run} from "./fittings.js";
 import {faceOf, shapeRoom, straight, type CutFace, type Shown} from "./face-cuts.js";
 import {band, chips, pushed, type Shape} from "./shapes.js";
+import {freeShape} from "./free-shapes.js";
 import { entrance, fitted, readEntrance, riseOf, stairWidth, standardDoor, toppedRim } from "./openings.js";
 import { inn, stairClearance } from "./inn.js";
 import { approachPoint, intersectRims, solids, worldPoint, type Point } from "./sketch.js";
@@ -35,10 +36,10 @@ export type BoxPart = Pick<Block, "x" | "y" | "z" | "w" | "h" | "d"> & Flags & {
  * What isn't a box (shapes.ts). It has no x or w of its own, so code that would take it for its box doesn't compile. Ask it for
  * its faces, or say with `hulls` that the boxes around its pieces are enough.
  */
-export type ShapePart = Flags & { shape: Shape; on: CutFace };
+export type ShapePart = Flags & { shape: Shape; /** The face of a room it stands in. A free shape stands in none. */ on?: CutFace };
 export type Part = BoxPart | ShapePart;
 /** Whether a room has anything that isn't a box. */
-export const curved = (b: Block) => !b.sketch && !!(b.doorTop || b.openings?.some((o) => o.top) || b.cuts?.some((c) => !straight(c)));
+export const curved = (b: Block) => !b.sketch && !!(b.type === "shape" || b.doorTop || b.openings?.some((o) => o.top) || b.cuts?.some((c) => !straight(c)));
 export const isBox = (p: Part): p is BoxPart => !("shape" in p);
 /** Boxes that hold a part, a little too large for one that isn't a box: for keeping things clear, never for standing on or bumping into. */
 export const hulls = (p: Part): BoxPart[] => {
@@ -74,6 +75,7 @@ function roomParts(b:Block,cuts:Sockets,runs:Run[],upper=false):Part[]{
   readEntrance(b); // A drag shows its walls before the world is checked.
   if (b.loft) return inn(b,cuts,MAX_PARTS);
   if (b.sketch) return [];
+  if (b.type === "shape") return [{ shape: freeShape(b, b.shape!), support: true }];
   if (b.type !== "room") return [{ ...b, support: b.type === "floor" }];
   if (!b.fittings && !b.placed && !b.openings && !b.gone && !b.roof && !b.trim && !b.windows && !b.steps && !b.base && !Object.keys(cuts).length)
     return pieces(b).map((p,i) => ({ ...p, support: i === 0 }));

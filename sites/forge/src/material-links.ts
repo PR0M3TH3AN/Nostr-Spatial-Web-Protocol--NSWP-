@@ -37,12 +37,13 @@ export function sharedWords(s: Sharing, slot: Slot) {
 export function materialUsers(s: Studio, slot: Slot) {
   const parts: string[] = [];
   if (slot === "gray" || slot === "orange") {
-    const count = { room: 0, wall: 0, floor: 0, path: 0 };
+    const count = { room: 0, wall: 0, floor: 0, path: 0, shape: 0 };
     for (const b of things(s.blocks)) if (b.finish === slot) count[b.sketch?.width ? "path" : b.type]++;
     if (count.room) parts.push(plural(count.room, "room"));
     if (count.wall) parts.push(plural(count.wall, "wall"));
     if (count.floor) parts.push(plural(count.floor, "floor"));
     if (count.path) parts.push(plural(count.path, "path"));
+    if (count.shape) parts.push(plural(count.shape, "shape"));
     if (s.surface === slot) parts.push("the flat terrain");
   } else if (slot === "sidewalk") {
     const n = s.marks?.filter((m) => m.kind === "road" && (m.road?.surface === "sidewalk" || (m.road?.walk ?? 0) > 0)).length ?? 0;

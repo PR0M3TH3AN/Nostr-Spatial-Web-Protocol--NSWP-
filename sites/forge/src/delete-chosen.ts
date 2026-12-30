@@ -4,6 +4,8 @@ import { buildEnabled } from "./build-mode.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import { corners } from "./voxel/face-edit.js";
+import { freeShape } from "./voxel/free-shapes.js";
+import { touches } from "./voxel/shapes.js";
 import { toPlan } from "./voxel/frame.js";
 import { removeCopy } from "./remove-copy.js";
 import { VAN } from "./van-placement.js";
@@ -31,6 +33,7 @@ function hangsOn(b: Block, p: Place, wall?: Host) {
     const line = knots(b), near = b.thickness / 2 + reach;
     return line.slice(1).some((c, i) => { const n = nearest(line[i], c, [q.x, q.z]); return Math.hypot(n[0] - q.x, n[1] - q.z) <= near; });
   }
+  if (b.shape) return touches(freeShape(b, b.shape), [q.x, p.y, q.z], reach);
   const rim = corners(b);
   if (b.type !== "room") return contains(rim, q.x, q.z, reach);
   const all = hosts(b);
