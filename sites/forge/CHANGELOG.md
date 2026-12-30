@@ -10,7 +10,7 @@
 - **Leaves have their true size.** A tall tree has more leaves, not larger ones, up close and far away. A banyan's hanging roots stay when you step back, and no twig hovers beside its branch any more. Trees you made yourself get this, too, and nothing in your save changes.
 - **Plants from the library come in their own shape.** A small tree, a fern or a daisy is no longer stretched sideways when you pick it: Width starts at what its height asks. Plants that already stand in a world keep the width they have.
 - **New worlds grow what belongs there.** Spruce and larch in the Alps, juniper in the desert, heather on the moor, hickory and beech in the folded hills, palms on the islands. A seed makes the same land as before, with plants in the same places.
-- **A survey van in the Library.** It is a card like every other model: press it, put it down on level ground, turn it, move it, delete it. It keeps its own size and stands on its wheels. A world holds up to three.
+- **Worlds with a survey van open here.** The van itself comes to the Library in the next update.
 - **The Library now has 42 pieces of furniture.** Chairs, tables, beds, lamps, barrels, a stove, a well, a market stall and more, each as large as the real thing. Press one, put it down, then move it, turn it, make it larger or duplicate it, on a computer, a phone or in a headset.
 - **A world now holds 32 different models instead of eight.** You can put each of them down many times. If a friend you build with needs to reload before a piece can go in, a line says so, and it waits for them.
 - **Studio: what you choose is what changes, and the first press works.**

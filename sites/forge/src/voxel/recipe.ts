@@ -94,11 +94,13 @@ export { SCHEMA } from "./strokes.js";
  *      `bare`, `splitStem`, `brokenTop`, `hangingVines` in a design, bare-controls.ts), 2026-12-29. Read, kept and drawn; no tool here makes
  *      one yet. A low plant may also be 5 to 400 % high (30 to 180 before). Every Forge that reads 53 reads all below it.
  *  56: survey vans (`studio.vans`), 2026-12-29. Read with `--read-survey-van`, one release before `--survey-van` places them.
- *      Every Forge that reads 56 reads 53 and all below it (both came with one release), but it says nothing about 54 and 55.
+ *      Every Forge that reads 56 reads 53 and all below it (both came with one release), but it says nothing about later ones.
+ *  A new number is always higher than every number a released Forge reads. Otherwise a world with two new things opens in an older
+ *  Forge without one of them, and nobody is told. 54, 55 and 57 were never saved and stay unused.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 57, so that saying 46 never hides one of them: 53 (winter
-// trees) is read here, 54 (scenes of a story), and 55 (free shapes) are given away already, each to its own reader.
+// of them holds something this editor doesn't know. Given away already, each to its own reader: 58 (scenes of a story), 59 (free
+// shapes) and 60 (more about doors).
 const current = 53;
 export const FORMAT = farScenery ? FORMAT_WAITING : current;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > current && format !== FORMAT && !(readVan && format === VAN_FORMAT);
@@ -113,7 +115,7 @@ const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"]
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   if (farScenery && studio?.backdrop?.fit) return FORMAT_WAITING;
   const inside=studio?.backdrop?.source.format??0;
-  // A world with a van and with something of 54 or 55 needs a number of its own: a Forge that reads vans would open it without the rest.
+  // A world with a van and with something newer needs a number of its own: a Forge that reads vans would open it without the rest.
   if(studio?.vans?.length || inside===VAN_FORMAT)return VAN_FORMAT;
   if(inside===53 || Object.values(studio?.paint?.garden??{}).some(needs53) || studio?.plants?.some(p=>needs53(p.form)))return 53;
   // Each of these is read only by a Forge that reads everything below it, so the latest comes first, whatever else is there.
