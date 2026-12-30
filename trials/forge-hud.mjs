@@ -117,7 +117,7 @@ async function profile(mode) {
       await page.mouse.move(10, 20);
       await page.screenshot({path:"/tmp/forge-overview-"+mode+".png"});
       if (mode === "desk") {
-        const click = async name => { await reveal(tools, name); await tools.getByRole("button", {name,exact:true}).click(); };
+        const click = async name => { if (!await reveal(tools, name)) await tools.getByRole("button", {name,exact:true}).click(); };
         const axes = tools.getByRole("img",{name:"World axes"});
         const pin = await axes.boundingBox();
         assert.ok(pin && pin.x > 1050 && pin.y > 600);
@@ -126,8 +126,8 @@ async function profile(mode) {
         const panel = page.getByLabel("Forge inspector");
         await panel.getByLabel("Door side").waitFor();
         assert.ok((await panel.boundingBox()).x > 850);
-        assert.ok((await tools.getByRole("button",{name:"Wall",exact:true}).boundingBox()).x < 160);
         await page.waitForTimeout(4300);
+        assert.ok((await tools.getByRole("button",{name:"Wall",exact:true}).boundingBox()).x < 160);
         await page.screenshot({path:"/tmp/forge-properties.png"});
         for (const [width, height] of [[1440,900], [950,640], [1128,617], [1128,600], [1024,576], [900,600], [1180,740]]) {
           await page.setViewportSize({width,height});
@@ -142,11 +142,12 @@ async function profile(mode) {
           const dims = await tools.evaluate(el=>{
             const root = el.shadowRoot;
             const bar = root.querySelector(".top");
-            const rail = root.querySelector(".rail");
+            // Build has a rack of its own there, which scrolls.
+            const rack = root.querySelector(".bm.rack:not([hidden])"), rail = rack ?? root.querySelector(".rail");
             const dial = root.querySelector(".compass").getBoundingClientRect();
             const inspector = document.querySelector('[aria-label="Forge inspector"]').getBoundingClientRect();
             return {railBottom:rail.getBoundingClientRect().bottom, barRight:bar.getBoundingClientRect().right, inspectorBottom:inspector.bottom,dialTop:dial.top,
-              overflow:bar.scrollWidth-bar.clientWidth, clipped:rail.scrollHeight-rail.clientHeight,
+              overflow:bar.scrollWidth-bar.clientWidth, clipped:rack ? 0 : rail.scrollHeight-rail.clientHeight,
               clear:inspector.bottom<=dial.top && bar.getBoundingClientRect().right < innerWidth-60 &&
                 rail.getBoundingClientRect().bottom <= innerHeight-11};
           });
@@ -580,7 +581,8 @@ async function profile(mode) {
       if (mode === "desk") {
         await page.keyboard.down("w");
         try {
-          await runtime.getByText("Oxygen").waitFor({ timeout: 8000 });
+          // Drawn by the processor, a slow picture carries nobody further than a tenth of a second's walk.
+          await runtime.getByText("Oxygen").waitFor({ timeout: 25000 });
         } finally {
           await page.keyboard.up("w");
         }
@@ -596,7 +598,7 @@ async function profile(mode) {
         await page.evaluate(() => {
           delete window.__nswpTest.state["forge-speech"];
         });
-        await use("Refill air", "C");
+        await use("Refill air", "X");
         await run("game-recipe");
         await page.waitForFunction(
           () =>

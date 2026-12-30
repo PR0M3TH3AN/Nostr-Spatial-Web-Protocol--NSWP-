@@ -6,6 +6,7 @@
  * No world, kit or DOM dependency: this file can move into the kit as it is.
  */
 export {DISTRICT_MM,strokeReach,touchesDistrict} from "./district.js";
+import { readFurniture } from "../studio-limits.js";
 import { isIdentity, readCurve, readRegions } from "./elevation-curve.js";
 import { readErosion } from "./erosion-layer.js";
 import { regions } from "./regions.js";
@@ -74,19 +75,28 @@ export { SCHEMA } from "./strokes.js";
  *      a hillside (`joins: 2` on a pond or a river, `bank` on a pond), 2026-12-29. Read since the release
  *      before the one that writes it (`highWater` and `openBanks` in new-kinds.ts).
  *  48: a world's own effects (`effects.own`, `own` on a placement), effects of more than one layer, and the settings that used
- *      to be fixed in the fire (effect-fields.ts), 2026-12-29. Always read, kept and drawn; the panel that makes them opens with
- *      `--particles`. It came out after 49, so every Forge that reads 48 reads 49 too, and one that reads 49 may not read 48.
+ *      to be fixed in the fire (effect-fields.ts), 2026-12-29. Always read, kept and drawn; the particle editor makes
+ *      them. It came out after 49, so every Forge that reads 48 reads 49 too, and one that reads 49 may not read 48.
  *      A world that needs both therefore says 48.
+ *  50: characters that stand or walk in a level (`cast`), 2026-12-29. Always read, kept and drawn; only a build with
+ *      `--cast` places them yet. Every Forge that reads 50 reads all below it, so a world that needs 48 or 49 too says 50.
  */
 // Local palette preview. Level 26 is reserved for packed sizes in another branch. 37 to 45 were passed over: a world that says one
-// of them holds something this editor doesn't know. New features go on from 50, so that saying 46 never hides one of them.
-export const FORMAT = 49;
+// of them holds something this editor doesn't know. New features go on from 51, so that saying 46 never hides one of them.
+export const FORMAT = 50;
 const unknown = (format: number) => format === 26 || format > 36 && format < 46 || format > FORMAT;
-/** The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take. */
-export const READS = Array.from({ length: FORMAT - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format));
+/**
+ * The formats after 46 that this page reads. In co-op every page says its own, so that nobody writes what another one can't take.
+ * 35 is among them where the Library is: a page without it knows the number, but not models up to 4 m or more than eight kinds.
+ */
+export const READS = [...(readFurniture ? [35] : []), ...Array.from({ length: FORMAT - 46 }, (_, i) => 47 + i).filter((format) => !unknown(format))];
+/** Whether the models of a world need 35, also where something else in it makes its format a later one. */
+export const wideModels = (studio?: Studio) => !!studio?.models && (studio.models.length > 8 || studio.models.some(needsStudio35));
 const newWater=(look?:string)=>look && ["Alpine","Karst","Peat","Silt","Spring"].includes(look);
 export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain?: Recipe['terrain'], half = 32000) {
   const inside=studio?.backdrop?.source.format??0;
+  // 50 is read only by a Forge that reads everything below it, so it comes first.
+  if(studio?.cast?.length || inside===50)return 50;
   if(inside===48 || editedEffects(studio?.paint?.effects) || studio?.effects?.some(e=>e.own!==undefined))return 48;
   if(studio?.marks?.some(m=>m.joins===2 || tallWater(m)) || studio?.sea!==undefined && (studio.sea>24000 || studio.sea< -8000))return 49;
   // A miniature is a world of its own. From 47 on what it needs is said outside too, so that an older Forge says so before it opens it.
@@ -94,7 +104,7 @@ export function formatNeeded(studio?: Studio, edits?: readonly Stroke[], terrain
   if(own || inside>=47)return Math.max(own,inside);
   if(edits?.some(coarse))return 46;
   if(studio?.paint?.layers||studio?.paint?.regions?.some(r=>r.layers))return 36;
-  if(studio?.models?.some(needsStudio35))return 35;
+  if(wideModels(studio))return 35;
   if(studio?.blocks.some(b=>b.floors))return 34;
   if(studio?.blocks.some(b=>b.fittings||b.placed))return 33;
   if(studio?.blocks.some(b=>b.cuts))return 32;

@@ -23,6 +23,7 @@ export const CHANGED = "The world changed meanwhile.";
 /** The person pressed Stop before it stood. */
 export const STOPPED = "The person pressed Stop. Nothing of this was changed. Send it again once it goes on.";
 export const STEP_BACK = "Step back a little, please.";
+export const TOO_NEAR = "The person stands too near, and didn't step back. Nothing was changed. Send it again later, or build somewhere else.", CLOSED_IN = "That would close the person in. Leave them a way out: a door or a passage.";
 /** The lists a builder's commands change. Another change goes the usual way, at once. */
 const lists = new Set(["blocks", "joints", "lights", "plants", "signs", "models", "decals"]);
 
@@ -51,6 +52,8 @@ export interface Site<M> {
   install(r: Recipe, a: Landed, answers: MeshAnswer[], made: M, branch: boolean): Generator<string, void>;
   /** Whether the device has it, once it stands. */
   write(root: string, text: string): Promise<void>;
+  /** It stands or has failed: nothing waits for it any more. */
+  stood?(): void;
   /** Words when they hold something this changes. */
   held(next: Studio): string | undefined;
 }
@@ -66,7 +69,8 @@ export class Landing<M = unknown> {
   private worker?: Worker;
   private asked = new Map<number, { done(v: unknown): void; fail(e: Error): void }>();
   private n = 0;
-  private sent: string | null = null;
+  /** Which world the worker has. One without a hash is sent each time: two of those needn't be the same. */
+  private sent?: string | null;
   private ended = false;
   /** Off for a test: nothing of what it builds goes to the device. */
   keeps = true;
@@ -97,7 +101,7 @@ export class Landing<M = unknown> {
   private fail(why: string) {
     this.worker?.terminate();
     this.worker = undefined;
-    this.sent = null;
+    this.sent = undefined;
     for (const { fail } of this.asked.values()) fail(Error(why));
     this.asked.clear();
   }
@@ -120,7 +124,7 @@ export class Landing<M = unknown> {
     if (!text) return Promise.reject(Error("The world isn't ready yet."));
     const body = this.site.body(), tiles = this.site.tiles();
     const land: LandAsk = { ...(this.rehearsal && !this.keeps ? {rehearsal:true} : {}), change: Object.fromEntries(Object.keys(now).filter((k) => !alike(was[k], now[k])).map((k) => [k, now[k]])), gone: Object.keys(was).filter((k) => was[k] !== undefined && now[k] === undefined),
-      ...(only ? { only } : { body: body && { x: body.x, y: body.y, z: body.z }, focus: this.site.focus(), tiles: tiles && [...tiles.keys()] }), ...(this.sent === root ? {} : { text }) };
+      ...(only ? { only } : { body: body && { x: body.x, y: body.y, z: body.z }, focus: this.site.focus(), tiles: tiles && [...tiles.keys()] }), ...(root && this.sent === root ? {} : { text }) };
     const answer = this.post<T>({ land });
     this.sent = root;
     return answer;
@@ -185,7 +189,7 @@ export class Landing<M = unknown> {
         if (a.why) return a.why;
         this.rows = a.rows;
         if (!valid()) { if (this.ended || stage.idle >= AWAY_MS) break; continue; }
-        if (a.closed && !firm) return "That would close the person in. Leave them a way out: a door or a passage.";
+        if (a.closed && !firm) return CLOSED_IN;
         let no = firm ? undefined : await this.near(a.rows, stage, valid);
         if (no) return no;
         if (!valid()) { if (this.ended || stage.idle >= AWAY_MS) break; continue; }
@@ -210,7 +214,7 @@ export class Landing<M = unknown> {
         // They may have moved since: looked at once more, right before it stands.
         if (!firm && made && valid() && (no = await this.near(a.rows, stage, valid))) return no;
         const body = site.body();
-        if (!firm && made && valid() && body && a.built && !(await this.post<boolean>({ way: { x: body.x, y: body.y, z: body.z } }))) return "That would close the person in. Leave them a way out: a door or a passage.";
+        if (!firm && made && valid() && body && a.built && !(await this.post<boolean>({ way: { x: body.x, y: body.y, z: body.z } }))) return CLOSED_IN;
         await stage.flush();
         if (made && valid() && site.ready()) {
           if (a.scene && (this.keeps || !this.rehearsal)) return STOPPED;
@@ -227,13 +231,15 @@ export class Landing<M = unknown> {
             const install = this.time("install", site.install(r, a, answers, ready, branch));
             // A rehearsal lands its floor, low plants, each model batch, then signs on separate pictures.
             // The site has already made its one history entry by the first yield.
-            if (a.scene) {
-              while (!install.next().done) await stage.flush();
-              if (branch && !firm) this.rehearsed?.(r);
-            } else await stage.assemble(install, () => true);
-            this.show?.clear();
-            await stage.flush();
-            await site.write(a.hash, a.text);
+            try {
+              if (a.scene) {
+                while (!install.next().done) await stage.flush();
+                if (branch && !firm) this.rehearsed?.(r);
+              } else await stage.assemble(install, () => true);
+              this.show?.clear();
+              await stage.flush();
+              await site.write(a.hash, a.text);
+            } finally { site.stood?.(); }
             return;
           }
         }
@@ -257,7 +263,7 @@ export class Landing<M = unknown> {
         if (!body || !tooNear(rows, body, this.site.room)) { if (asked) this.show?.say(""); return; }
         if (!asked) { asked = true; this.show?.say(STEP_BACK); }
       }
-      if (waited > NEAR_WAIT_MS) { this.show?.say(""); return "The person stands too near, and didn't step back. Nothing was changed. Send it again later, or build somewhere else."; }
+      if (waited > NEAR_WAIT_MS) { this.show?.say(""); return TOO_NEAR; }
       const s = performance.now();
       await stage.flush();
       waited += Math.min(1000, performance.now() - s);

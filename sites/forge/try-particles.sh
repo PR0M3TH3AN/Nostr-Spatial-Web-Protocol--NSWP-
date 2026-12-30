@@ -11,7 +11,7 @@ export PORT="${PORT:-4391}"
 echo "Building the Forge, about a minute ..."
 LOG="${TMPDIR:-/tmp}/forge-particles-build.log"
 npm run build -w @nswp/core > "$LOG" 2>&1 || { tail -20 "$LOG"; exit 1; }
-node --import tsx sites/forge/build.mjs --particles >> "$LOG" 2>&1 || { tail -20 "$LOG"; exit 1; }
+node --import tsx sites/forge/build.mjs >> "$LOG" 2>&1 || { tail -20 "$LOG"; exit 1; }
 # The page is opened once the server answers.
 ( i=0; while [ $i -lt 30 ]; do
     sleep 1; i=$((i+1))

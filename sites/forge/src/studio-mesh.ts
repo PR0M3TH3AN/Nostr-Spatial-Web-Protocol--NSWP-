@@ -383,6 +383,7 @@ export class Parts {
       g.setAttribute("color", new T.BufferAttribute(colors, 4));
       g.deleteAttribute("uv");
       g.deleteAttribute("fineUV");
+      g.deleteAttribute("fineRim");
       return g.applyMatrix4(m.matrix);
     });
     const combined = mergeGeometries(pieces);

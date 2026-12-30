@@ -154,3 +154,35 @@ it("drops a sleeping stack when a remote hit removes its support without fragmen
     expect(sim.capture()[1][1]).toBeLessThan(4500);
   }finally{sim.dispose();}
 });
+
+it("goes on where somebody else changed the ground: what stands there comes along, stacked too, and nothing else is touched", async () => {
+  await ready;
+  let hill = 0;
+  // A hill with a flat top, ten metres wide, and a slope of two metres round it.
+  const soil = (x: number, z: number) => 4000 + hill * Math.max(0, Math.min(1, (7000 - Math.hypot(x, z)) / 2000));
+  // The last one is in a cellar.
+  const places = [[0, 0, 4350], [0, 0, 5050], [1500, 0, 4350], [20000, 0, 4350], [0, 1500, 1350]];
+  const list = sites(places.map(([x, z, y]) => ({ ...site("Crate"), x, z, y, fracture: 0 })), 32000)!;
+  const crates = places.map(([x, z, y]) => { const o = new T.Object3D(); o.position.set(x, y, z).multiplyScalar(0.001); o.scale.setScalar(0.7); return o; });
+  const read = vi.fn(soil), fx = { list, fixtures: new Map(crates.map((c, i) => [i, c])), hit: vi.fn(), heatAt: vi.fn(() => false) };
+  const sim = new Dynamics(fx as unknown as Workshop, { halfExtent: 32000, fixedShapes: (add: (p: T.Vector3, s: T.Vector3, q: T.Quaternion) => void) => add(new T.Vector3(0, 0.5, 1.5), new T.Vector3(2, 1, 2), new T.Quaternion()), soil: read } as unknown as Blockout), y = () => crates.map((c) => Math.round(c.position.y * 20) / 20), area = [[-8000, -8000, 8000, 8000]];
+  try {
+    step(sim, 400);
+    const far = crates[3].position.clone();
+    expect([y(), sim.sleeping]).toEqual([[4.35, 5.05, 4.35, 4.35, 1.35], true]);
+    hill = 1200; read.mockClear();
+    sim.ground(area);
+    // At once, and only what changed was read.
+    expect([y(), read.mock.calls.length]).toEqual([[5.55, 6.25, 5.55, 4.35, 1.35], 81]);
+    step(sim, 240);
+    expect([y(), crates[3].position.distanceTo(far) < 0.005]).toEqual([[5.55, 6.25, 5.55, 4.35, 1.35], true]);
+    expect(crates.slice(0, 3).every((c) => Math.hypot(c.position.x - (c === crates[2] ? 1.5 : 0), c.position.z) < 0.1)).toBe(true);
+    hill = -1200;
+    sim.ground(area);
+    expect(y()).toEqual([5.55, 6.25, 5.55, 4.35, 1.35]);
+    step(sim, 240);
+    // All of them down on it. The upper one may have come off in the fall.
+    const [lower, upper, beside, untouched, cellar] = y();
+    expect([lower, beside, untouched, cellar, [3.15, 3.85].includes(upper)]).toEqual([3.15, 3.15, 4.35, 1.35, true]);
+  } finally { sim.dispose(); }
+});

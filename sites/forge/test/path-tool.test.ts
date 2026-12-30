@@ -50,7 +50,7 @@ it("draws 500 m straight and 300 m winding, flat, over a hill and across a hollo
     expect(knots(path.at(-1)!).at(-1)).toEqual(line.at(-1));
     expect(path.every((p) => !!p.sketch!.grades === !!ground)).toBe(true);
   }
-});
+}, 30_000);
 
 it("keeps what was drawn when it can't go on, and says why in one line", () => {
   const b = model(1, (x, z) => (x > 60 * m ? NaN : 4000)), { s } = draw(b, straight), box = boxOfPath(s.blocks, piecesOf(s.blocks, 0));

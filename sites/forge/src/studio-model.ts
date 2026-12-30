@@ -5,15 +5,16 @@ import { Selection, type Pose } from "./studio-group.js";
 import { solid, operations, type Solid, type Operation } from "./studio-solid.js";
 import { coatings, type FinishLayer } from "./environment.js";
 import { cage, type Cage, type Op } from "./studio-cage.js";
-import { furniture, maxDraft, maxSide } from "./studio-limits.js";
+import { furniture, readFurniture, playback, maxFaces, maxPoints, maxSide } from "./studio-limits.js";
 export const forms = ["Box", "Cylinder", "Sphere", "Capsule", "Cone", "Plane", "Ring", "Shade"] as const;
 const reach = furniture ? 2000 : 400;
 const original = ["Brass", "Enamel", "Amber", "Iron", "Porcelain"] as const;
 export const building = ["Oak", "Walnut", "Plaster", "Steel", "Concrete", "Rust", "Cloth", "Brick", "Painted steel"] as const;
 const special = ["Old brass", "Glass", "Embers", "Linen"] as const;
 type Finish = (typeof original)[number] | (typeof building)[number] | (typeof special)[number];
-export const finishes: readonly Finish[] = furniture ? [...original, ...building, ...special] : original;
-export const dimensions = {
+const allFinishes = [...original, ...building, ...special];
+export const finishes: readonly Finish[] = furniture ? allFinishes : original;
+function ranges(reach: number, maxSide: number) { return {
   x: [-reach, reach],
   y: [0, 2 * reach],
   z: [-reach, reach],
@@ -21,7 +22,9 @@ export const dimensions = {
   height: [1, maxSide],
   depth: [1, maxSide],
   yaw: [0, 359],
-} as const;
+} as const; }
+export const dimensions = ranges(reach,maxSide);
+const worldRanges = ranges(2000,playback.maxSide);
 export type Field = keyof typeof dimensions;
 type Shape = (typeof forms)[number];
 export type Part = Record<Field, number> & {
@@ -83,7 +86,9 @@ export function decodeDraft(raw: string): Model {
 
 // Reuse exactly this read's checked edits for the size and triangle budgets.
 // Never keep cages between reads. An editor can mutate a part in place.
-export function readDraft(raw: string) {
+export function readDraft(raw: string, world = false) {
+  const wide = world ? readFurniture : furniture;
+  const maxDraft = wide ? playback.maxDraft : 12000;
   const meshes = new Map<Part, Cage>();
   const bad = () => {
     throw Error("Invalid Studio draft.");
@@ -98,11 +103,11 @@ export function readDraft(raw: string) {
     m.next > 1e8 ||
     !Array.isArray(m.parts) ||
     !m.parts.length ||
-    m.parts.length > limit ||
+    m.parts.length > (wide ? 128 : limit) ||
     Object.keys(m).length !== 3 + Number(m.grip !== undefined) + Number(m.glaze !== undefined)
   )
     bad();
-  const version = { needs35: raw.length > 12000 || m.parts.length > 64 };
+  const version: { needs35: boolean; dense?: boolean } = { needs35: raw.length > 12000 || m.parts.length > 64 };
   if (m.glaze !== undefined) coatings({ finishes: { gray: m.glaze } });
   const seen = new Set<number>();
   for (const p of m.parts) {
@@ -115,7 +120,7 @@ export function readDraft(raw: string) {
       typeof p.name !== "string" ||
       !/^[A-Za-z0-9 -]{1,28}$/.test(p.name) ||
       !forms.includes(p.shape) ||
-      !finishes.includes(p.finish) ||
+      !(wide ? allFinishes : finishes).includes(p.finish) ||
       Object.keys(p).length !==
         11 +
           Number(p.edits !== undefined) +
@@ -124,7 +129,7 @@ export function readDraft(raw: string) {
           Number(p.stamp !== undefined)
     )
       bad();
-    for (const [key, [low, high]] of Object.entries(dimensions))
+    for (const [key, [low, high]] of Object.entries(wide ? worldRanges : dimensions))
       if (!Number.isInteger(p[key]) || p[key] < low || p[key] > high) bad();
     if (!original.includes(p.finish) || Math.max(p.width,p.height,p.depth) > 600 ||
         Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800) version.needs35 = true;
@@ -164,7 +169,7 @@ export function readDraft(raw: string) {
         p.edits[0][0] !== "Mesh"
       )
         bad();
-      if (readDraft(JSON.stringify({ version: 1, next: m.next, parts: p.recipe.slice(1) })).needs35) version.needs35 = true;
+      if (readDraft(JSON.stringify({ version: 1, next: m.next, parts: p.recipe.slice(1) }), world).needs35) version.needs35 = true;
     }
     seen.add(p.id);
   }
@@ -172,7 +177,9 @@ export function readDraft(raw: string) {
   if (m.grip !== undefined && !seen.has(m.grip)) bad();
   // A rotated board or a moved face can reach beyond the part's nominal
   // dimensions. Leave legacy drafts on exactly their original read path.
-  if (furniture && m.parts.some((p: Part) => Math.max(p.width, p.height, p.depth) > 600 ||
+  if (!wide && version.dense) throw Error("Use 1–" + maxFaces + " faces and up to " + maxPoints + " vertices per part.");
+  if (!wide && version.needs35) bad();
+  if (wide && m.parts.some((p: Part) => Math.max(p.width, p.height, p.depth) > 600 ||
       Math.abs(p.x) > 400 || Math.abs(p.z) > 400 || p.y > 800)) bodyBounds(m, 100, meshes);
   return { model: m as Model, meshes, needs35: version.needs35 };
 }

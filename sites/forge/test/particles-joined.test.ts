@@ -1,6 +1,6 @@
-// The particle panel joined with the Forge of 29 December 2026 (world format 49), in a build that keeps the panel closed: worlds made
+// The particle panel joined with the Forge of 29 December 2026 (world format 49), with the panel open: worlds made
 // before keep every byte, worlds with effects open and go back unchanged, and nobody gets words in co-op that their page doesn't know.
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { room } from "nswp-sdk";
 import { original } from "../src/catalog.js";
 import { applyEdit, difference, rebase, type Edit } from "../src/collaboration.js";
@@ -8,7 +8,6 @@ import { Coop } from "../src/coop.js";
 import { empty } from "../src/effect-editor.js";
 import { preset, site, type OwnEffect, type Site } from "../src/fx-data.js";
 import { opening } from "../src/opening.js";
-import { particleEditor } from "../src/particle-switch.js";
 import { normalize, READS, recipeText, stateRoot, type Recipe } from "../src/voxel/recipe.js";
 import { studio, type Studio } from "../src/voxel/studio.js";
 import { forge } from "./particle-fixture.js";
@@ -20,7 +19,6 @@ const mountain = (s: Partial<Studio>) => normalize({ seed: 4, boundsMm: [-T, -12
   edits: [{ id: 1, op: "add", radiusMm: 64000, pointsMm: [[90000, 60000, 90000]], profile: { curve: "linear", core: 0, height: 9000, noise: 0, scale: 8000, pitchMm: 1000 } }] });
 const painted = (effects: object, sites?: Site[]): Partial<Studio> => ({ paint: { ...original, effects }, ...(sites ? { effects: sites } : {}) });
 const placed = (id: number): Site => ({ ...site("Emitter"), burst: "Embers", own: id });
-beforeEach(() => { expect(particleEditor.open).toBe(false); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 it.each(Object.entries(before))("keeps every byte of a world from before: %s", async (_, text) => {
@@ -56,7 +54,7 @@ it("says 48 for a world that has effects of its own and high water: the Forge be
 
 // ---- Building together.
 const me = "a".repeat(64), friend = "b".repeat(64), third = "c".repeat(64), token = "2".repeat(24), OLD = [47, 49];
-const LINE = "Everyone here needs to reload first. What you drew is kept, and goes in after that.";
+const LINE = /^Guest · [abc]{6} needs to reload first\. Your change is kept, and goes in after that\.$/;
 async function hosting(world: Recipe, ...builders: [string, number[]][]) {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
   vi.stubGlobal("location", new URL("https://forge.test/")); vi.stubGlobal("document", { hidden: false }); vi.stubGlobal("addEventListener", () => {});
@@ -88,7 +86,7 @@ it("sends a change of a built-in effect to an older page in words that page know
 it("keeps an effect of one's own until everybody has reloaded, and then puts it in", async () => {
   const e = await hosting(meadow(), [friend, OLD]);
   await e.draw(painted({ own: [own(1, "Mist")] }));
-  expect([e.said, e.world().format, e.team.waits]).toEqual([[LINE], undefined, true]);
+  expect([e.said, e.world().format, e.team.waits]).toEqual([[expect.stringMatching(LINE)], undefined, true]);
   e.ask(friend, READS, "3".repeat(24)); await e.act("team-allow-0"); await e.beat(4);
   expect([e.world().studio!.paint!.effects!.own!.map((o) => o.name), e.world().format, e.team.waits]).toEqual([["Mist"], 48, false]);
 });
