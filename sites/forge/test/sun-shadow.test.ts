@@ -7,7 +7,7 @@ import type { UiAction } from "nswp-sdk/ui";
 import { appearance } from "../src/appearance-tools.js";
 import { Atmosphere } from "../src/atmosphere.js";
 import { noon, type Climate } from "../src/environment.js";
-import { fadedShadow, onShadowPoints, shadedSky } from "../src/shadow-edge.js";
+import { castsWhole, fadedShadow, onShadowPoints, shadedSky, solidOffset } from "../src/shadow-edge.js";
 import type { Forge } from "../src/forge.js";
 import { resolveSky } from "../src/solar.js";
 import { layout, studio } from "../src/voxel/studio.js";
@@ -122,4 +122,15 @@ it("leaves less of the sky's light in the shade, and none less in the soft light
     expect(chunk.split(/irradiance \*= (?:skyHere|min\(skyHere, woodSky\));/)).toHaveLength(2); expect(chunk).toContain("directLight.color *= sunHere; skyHere *=");
   }
   expect(() => shadedSky("void main(){}")).toThrow();
+});
+
+it("never asks the shadow map for a wall that is turned away from the sun, and casts a wall whole", () => {
+  for (const chunk of [T.ShaderChunk.lights_fragment_begin, forgeLighting, leafLighting]) {
+    expect(chunk).toContain("if ( sunFaces > 0.0 ) sunHere = sunSolid( directionalShadowMap[ i ]"); expect(chunk).toContain("sunHere = getShadow( directionalShadowMap[ i ]");
+  }
+  // Both sides into the map: with the far one alone the sun comes through where a wall stands on the ground.
+  const wall = new T.Mesh(), depth = new T.MeshDepthMaterial({ side: T.BackSide }); castsWhole(wall);
+  wall.onBeforeShadow(...[null, null, null, null, null, depth, null] as unknown as Parameters<typeof wall.onBeforeShadow>);
+  expect([wall.castShadow, depth.side]).toEqual([true, T.DoubleSide]);
+  expect(T.ShaderChunk.shadowmap_vertex).toContain("directionalLightShadows[ i ].shadowNormalBias * SUN_OFFSET"); expect(() => solidOffset("void main(){}")).toThrow();
 });

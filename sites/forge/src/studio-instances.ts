@@ -32,7 +32,7 @@ type Copy = {
 // placement, never in the headset's movement loop. Materials are shared.
 class Batch {
   feet: T.Matrix4[] = [];
-  readonly parts = new Parts(closeUp || furniture);
+  readonly parts = new Parts(closeUp() || furniture);
   /** The ends of a long bulb in it, if it is a lamp with one. */
   tube?: [T.Vector3, T.Vector3];
   private levels: T.InstancedMesh[][] = [[], [], []];

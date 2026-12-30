@@ -21,6 +21,8 @@ const half=T.DataUtils.toHalfFloat;
 const opacity=Uint16Array.from({length:256},(_,i)=>half(i/255));
 const encode = (h: number) => Math.max(0, Math.min(255, Math.round(((h + 8) * 255) / 32)));
 /** What a closed room keeps of the sky's light by itself, and what it gets while the light that was to fill it is missing. */
+/** Walls, roofs and the ground: turned away from the sun, they lie in their own shade (shadow-edge.ts). */
+const solid="#define FG_SOLID\n";
 const dark=.041, plainly=.8;
 export class Shade {
   readonly air=new AirVolume();
@@ -144,6 +146,7 @@ export class Shade {
   ceiling(shader:T.WebGLProgramParametersWithUniforms) {
     this.programs.compiled();
     this.hand(shader);
+    shader.fragmentShader=solid+shader.fragmentShader; shader.vertexShader=solid+shader.vertexShader;
     const rooms=carries(shader,"rooms"),probes=carries(shader,"probes"),way=roomWay(shader),shares=roomShares(way);
     if(!rooms&&!probes)return;
     // Only the underside looks into a room. Above, the roof has the open sky it always had.
@@ -217,7 +220,7 @@ export class Shade {
     const lamps = receiver !== "loose" && pixelWork.lampRows ? "\n#define FG_LAMPS\n" : "";
     if (fixture) shader.uniforms.fixtureMatrix = { value: fixture };
     this.hand(shader);
-    shader.vertexShader =
+    shader.vertexShader = (receiver === "loose" ? "" : solid) +
       (fixture ? "#define FIXTURE\nuniform mat4 fixtureMatrix;\n" : "") +
       `varying vec3 roomP, contactP;
        uniform sampler2D woodField; uniform float woodWidth; varying float vForgeOpen;
@@ -278,7 +281,7 @@ export class Shade {
     if (rooms) lighting = lighting
       .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
-    shader.fragmentShader = airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars(way) : "") +
+    shader.fragmentShader = (receiver === "loose" ? "" : solid) + airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars(way) : "") +
       "varying vec3 roomP,contactP;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
       (rooms ? roomRadiancePars(way,probes) : "") + shader.fragmentShader
         .replace(

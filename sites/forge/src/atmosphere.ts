@@ -159,10 +159,10 @@ export class Atmosphere {
     const s = sun.shadow;
     Object.assign(s.camera, { left: -shadowReach, right: shadowReach, top: shadowReach, bottom: -shadowReach, near: 0.2, far: 195 });
     s.camera.updateProjectionMatrix();
-    s.mapSize.set(1024, 1024);
+    // A flat beam on a wall is as thin as one point of the small map: its shadow comes out ragged there, and whole in the large one.
+    const points = this.computer ? 2048 : 1024; s.mapSize.set(points, points);
     s.bias = -0.00032;
-    // As far as the edge's four reads reach on a wall the sun grazes: with less, the wall would throw shadows on itself.
-    s.normalBias = 0.1;
+    s.normalBias = 0.065;
     s.intensity = 0.74;
     s.autoUpdate = false;
   }

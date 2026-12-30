@@ -3,6 +3,36 @@ import * as T from "three";
 /** Half the width the sun's shadow covers, and how many metres before its edge it begins to thin out. */
 export const shadowReach = 47, shadowFade = 9;
 
+/** How much of the sun's shadow there is at a place: all of it, and less and less over the last metres before its edge. */
+const sunWithin = `float sunWithin( vec4 at ) { vec2 inside = min( at.xy, 1.0 - at.xy ); return smoothstep( 0.0, ${(shadowFade / (2 * shadowReach)).toFixed(4)}, min( inside.x, inside.y ) ); }
+`;
+
+/**
+ * The sun on something solid. A flat face lies at another depth at each of the map's points, so nine of them are asked one by one, each for the depth the
+ * face has there (`slope`: how the depth changes along the map). Then the face never shades itself, whatever its angle, and a beam that stands
+ * out by three centimetres still throws its shadow. Together they weigh as a smooth hill three points wide, so an edge has no steps.
+ */
+const sunSolid = `#if defined( FG_SOLID ) && defined( SHADOWMAP_TYPE_PCF )
+vec2 sunSlope( vec3 at ) {
+	vec3 a = dFdx( at ), b = dFdy( at ); float turn = a.x * b.y - a.y * b.x;
+	if ( abs( turn ) < 1e-20 ) return vec2( 0.0 );
+	vec2 slope = vec2( b.y * a.z - a.y * b.z, a.x * b.z - b.x * a.z ) / turn;
+	return slope * min( 1.0, 5.0 / max( length( slope ), 1e-6 ) );
+}
+float sunSolid( sampler2DShadow map, vec2 size, float intensity, float bias, vec3 at, vec2 slope ) {
+	if ( at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0 || at.z > 1.0 ) return 1.0;
+	vec2 on = at.xy * size - 0.5, middle = floor( on + 0.5 ), off = on - middle;
+	vec2 weigh[ 3 ]; weigh[ 0 ] = 0.5 * ( 0.5 - off ) * ( 0.5 - off ); weigh[ 1 ] = 0.75 - off * off; weigh[ 2 ] = 0.5 * ( 0.5 + off ) * ( 0.5 + off );
+	float sun = 0.0;
+	for ( int y = 0; y < 3; y ++ ) for ( int x = 0; x < 3; x ++ ) {
+		vec2 point = ( middle + vec2( x, y ) - 0.5 ) / size;
+		sun += weigh[ x ].x * weigh[ y ].y * texture( map, vec3( point, at.z + 0.3 * bias + dot( slope, point - at.xy ) ) );
+	}
+	return mix( 1.0, sun, intensity * sunWithin( vec4( at, 1.0 ) ) );
+}
+#endif
+`;
+
 /**
  * The sun's shadow ends 47 metres away. Without this it stops there at a line; now it thins out before it. Only a light
  * whose rays run side by side has w = 1 here, so lamps and spotlights keep their shadows whole.
@@ -16,15 +46,14 @@ export function fadedShadow(chunk: string) {
   // over three points each way (a tent). A lamp's shadow keeps three's own five.
   const five = own.indexOf("shadow = (");
   if (five < 0 || !own.slice(five).includes(") * 0.2;")) throw Error("Three's shadow shader has changed.");
-  const once = own.slice(0, five) + `if ( abs( shadowCoord.w - 1.0 ) < 1e-4 ) {
+  const once = sunWithin + sunSolid + own.slice(0, five) + `if ( abs( shadowCoord.w - 1.0 ) < 1e-4 ) {
 					vec2 at = shadowCoord.xy * shadowMapSize + 0.5, from = floor( at ), s = at - from;
 					vec2 wide0 = 3.0 - 2.0 * s, wide1 = 1.0 + 2.0 * s;
 					vec2 p0 = ( from - 1.5 + ( 2.0 - s ) / wide0 ) / shadowMapSize, p1 = ( from + 0.5 + s / wide1 ) / shadowMapSize;
 					shadow = ( wide0.x * wide0.y * texture( shadowMap, vec3( p0, shadowCoord.z ) ) + wide1.x * wide0.y * texture( shadowMap, vec3( p1.x, p0.y, shadowCoord.z ) )
 						+ wide0.x * wide1.y * texture( shadowMap, vec3( p0.x, p1.y, shadowCoord.z ) ) + wide1.x * wide1.y * texture( shadowMap, vec3( p1, shadowCoord.z ) ) ) / 16.0;
 				} else ` + own.slice(five);
-  return once.replaceAll(end, `vec2 inside = min( shadowCoord.xy, 1.0 - shadowCoord.xy );
-			float thin = abs( shadowCoord.w - 1.0 ) < 1e-4 ? smoothstep( 0.0, ${(shadowFade / (2 * shadowReach)).toFixed(4)}, min( inside.x, inside.y ) ) : 1.0;
+  return once.replaceAll(end, `float thin = abs( shadowCoord.w - 1.0 ) < 1e-4 ? sunWithin( shadowCoord ) : 1.0;
 			return mix( 1.0, shadow, shadowIntensity * thin );`) + (at < 0 ? "" : chunk.slice(at));
 }
 T.ShaderChunk.shadowmap_pars_fragment = fadedShadow(T.ShaderChunk.shadowmap_pars_fragment);
@@ -33,15 +62,59 @@ T.ShaderChunk.shadowmap_pars_fragment = fadedShadow(T.ShaderChunk.shadowmap_pars
  * What keeps the sun from a place hides much of the sky as well: under trees the shade is dark, not only without sun. How
  * much of the sky's light is left there travels in the sun's `shadow.radius`, which these reads of the map have no use for. It
  * is 1 by itself, and then nothing changes.
+ *
+ * What is solid (`FG_SOLID`: walls, roofs and the ground) lies in its own shade where it is turned away from the sun. It never asks the
+ * shadow map there: the map holds that very face, and the answer was a pattern of scales as wide as the map's points. Where the
+ * sun only grazes it, the shade comes in evenly. A leaf lets light through, and a pane of glass has two sides, so those ask as before.
  */
 export function shadedSky(chunk: string) {
-  const from = chunk.indexOf("directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap"), to = chunk.indexOf(";", from) + 1;
-  const loop = "#if NUM_LIGHT_PROBE_GRIDS > 0", sky = chunk.indexOf(loop, to);
-  if (from < 0 || sky < 0) throw Error("Three's light shader has changed.");
-  return "float sunHere = 1.0, skyHere = 1.0;\n" + chunk.slice(0, from) + chunk.slice(from, to).replace("directLight.color *=", "sunHere =") + `
-		directLight.color *= sunHere; skyHere *= mix( directionalLightShadow.shadowRadius, 1.0, sunHere );` + chunk.slice(to, sky) + "irradiance *= skyHere;\n\t" + chunk.slice(sky);
+  const ask = "directLight.color *= ( directLight.visible && receiveShadow ) ? ";
+  const from = chunk.indexOf(ask + "getShadow( directionalShadowMap"), to = chunk.indexOf(";", from) + 1;
+  const loop = "#if NUM_LIGHT_PROBE_GRIDS > 0", sky = chunk.indexOf(loop, to), read = chunk.slice(from + ask.length, to).replace(/ : 1\.0;$/, "");
+  if (from < 0 || sky < 0 || !read.endsWith(")")) throw Error("Three's light shader has changed.");
+  return "float sunHere = 1.0, skyHere = 1.0;\n" + chunk.slice(0, from) + `{
+			float sunFaces = 1.0, sunShade = 1.0;
+			#if defined( FG_SOLID ) && defined( SHADOWMAP_TYPE_PCF )
+				vec2 slope = sunSlope( vDirectionalShadowCoord[ i ].xyz );
+				sunFaces = smoothstep( 0.0, 0.12, dot( nonPerturbedNormal, directLight.direction ) );
+			#endif
+			sunHere = 1.0;
+			if ( directLight.visible && receiveShadow ) {
+				sunShade = 1.0 - directionalLightShadow.shadowIntensity * sunWithin( vDirectionalShadowCoord[ i ] );
+				sunHere = sunShade;
+				#if defined( FG_SOLID ) && defined( SHADOWMAP_TYPE_PCF )
+					if ( sunFaces > 0.0 ) sunHere = sunSolid( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, vDirectionalShadowCoord[ i ].xyz, slope );
+				#else
+					sunHere = ${read};
+				#endif
+				sunShade = mix( sunShade, 1.0, sunFaces );
+			}
+		directLight.color *= sunHere; skyHere *= mix( directionalLightShadow.shadowRadius, 1.0, min( sunHere, sunShade ) );
+		}` + chunk.slice(to, sky) + "irradiance *= skyHere;\n\t" + chunk.slice(sky);
 }
 T.ShaderChunk.lights_fragment_begin = shadedSky(T.ShaderChunk.lights_fragment_begin);
+
+/** What is solid reads each point of the map for its own depth, so it is hardly moved off its face: moved by more, a wall would step out of the shadow of a flat beam on it. */
+export function solidOffset(chunk: string) {
+  const three = "directionalLightShadows[ i ].shadowNormalBias";
+  if (!chunk.includes(three)) throw Error("Three's shadow shader has changed.");
+  return chunk.replace(three, three + " * SUN_OFFSET").replace("#if defined( USE_SHADOWMAP )", `#ifdef FG_SOLID
+	#define SUN_OFFSET 0.15
+#else
+	#define SUN_OFFSET 1.0
+#endif
+#if defined( USE_SHADOWMAP )`);
+}
+T.ShaderChunk.shadowmap_vertex = solidOffset(T.ShaderChunk.shadowmap_vertex);
+
+/**
+ * Three draws only the far side of a solid thing into the shadow map. Where that side touches the ground or a wall there is nothing between
+ * the two, and the sun came through in a row of teeth: along the foot of a wall, and under beams, eaves and window frames. These things cast with both sides.
+ */
+export function castsWhole(mesh: T.Mesh) {
+  mesh.castShadow = true;
+  mesh.onBeforeShadow = (_renderer, _object, _camera, _light, _geometry, depth) => { depth.side = T.DoubleSide; };
+}
 
 const across = new T.Vector3(), along = new T.Vector3(), up = new T.Vector3(0, 1, 0);
 /**

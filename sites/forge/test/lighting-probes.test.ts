@@ -58,6 +58,16 @@ it("throws back the colour of a floor, only toward what faces it, and shades wha
   expect(ask({ shapes: wall }, LEFT)[3]).toBe(255); expect(ask({ shapes: wall }, RIGHT)[3]).toBeLessThan(90);
 });
 
+it("lights a cellar under the land like any room, and nothing that is buried", () => {
+  // Four metres of soil over a closed room, whose walls throw back what its lamp gives.
+  const room = [box({ y: 0, w: 4, d: 4 }), box({ y: 3.4, w: 4, d: 4 }), box({ x: 4, y: 1.7, w: .1, h: 1.8, d: 4 }), box({ x: -4, y: 1.7, w: .1, h: 1.8, d: 4 }), box({ z: 4, y: 1.7, w: 4, h: 1.8, d: .1 }), box({ z: -4, y: 1.7, w: 4, h: 1.8, d: .1 })];
+  const lamp = { x: 1, y: 2, z: 1, range: 9, rgb: [9, 9, 9] as RGB }, none: RGB = [0, 0, 0], below = { ground: 7.5, sun: none, lamps: [lamp] };
+  const up = ask({ shapes: room, sun: none, lamps: [lamp] }, UP), under = ask({ shapes: room, ...below }, UP);
+  expect(under[0]).toBeGreaterThan(40); expect(under).toEqual(up);
+  // No ceiling, no room.
+  expect(ask({ shapes: [floor], ...below }, UP)).toEqual([0, 0, 0, 0]);
+});
+
 it("keeps a lamp's light behind a wall, turned or not, and within the lamp's range", () => {
   const lamp = { x: 3, y: 2, z: .5, range: 8, rgb: [16, 16, 16] as RGB }, none: RGB = [0, 0, 0];
   expect(ask({ shapes: [floor], sun: none, lamps: [lamp] }, DOWN)[0]).toBeGreaterThan(0);

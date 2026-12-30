@@ -195,6 +195,8 @@ export class Draft {
   line = 0;
   private lines = 0;
   readonly selection = new Selection();
+  /** `ours`: a piece this build brings along, as large as a world may show it. What anybody makes in the editor stays within its limits. */
+  constructor(private readonly ours = false) {}
   get members() {
     return this.selection.members(this.model, this.part);
   }
@@ -287,7 +289,7 @@ export class Draft {
     const i = edit(next, next.parts[this.index]);
     const raw = JSON.stringify(next);
     if (raw === JSON.stringify(this.model)) return;
-    const checked = decodeDraft(raw);
+    const checked = readDraft(raw, this.ours).model;
     this.step();
     this.model = checked;
     this.index = i ?? this.index;

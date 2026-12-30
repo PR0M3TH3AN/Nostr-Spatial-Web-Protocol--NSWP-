@@ -175,14 +175,18 @@ export class ProbeSolver {
 
   private site(x: number, y: number, z: number, pitch: number, ground: number, light: Light, lamps: readonly Source[]) {
     const out = new Uint8Array(4 * slabs), { trace, boxes } = this;
-    if (y <= ground || boxes.some(b => inside(b, x, y, z))) return out;
+    if (boxes.some(b => inside(b, x, y, z))) return out;
+    // Under the land: a cellar or a bunker has a ceiling between itself and the soil. Without one the place is buried.
+    const under = y <= ground;
+    if (under && !trace(x, y, z, 0, 1, 0, Math.min(beyond, ground - y)).box) return out;
     const sums = new Float64Array(24);
     // How much of what arrives here comes off walls, times what they throw back. Light goes to and fro between them, by that much less each time.
     let shut = 0;
     ways.forEach(([dx, dy, dz], way) => {
-      const soil = dy < 0 && Number.isFinite(ground), far = soil ? Math.min(beyond, (y - ground) / -dy) : beyond;
+      const soil = dy < 0 && !under && Number.isFinite(ground), far = soil ? Math.min(beyond, (y - ground) / -dy) : beyond;
       const { nx, ny, nz, t, box } = trace(x, y, z, dx, dy, dz, far), share = lobes[way]!;
-      let red = 0, green = 0, blue = 0, open = 1;
+      // What finds no wall down there ends in the soil, not in the sky.
+      let red = 0, green = 0, blue = 0, open = under ? 0 : 1;
       if (box || soil && far < beyond) {
         const a = box ? nx : 0, b = box ? ny : 1, c = box ? nz : 0, tint = box?.tint ?? light.terrain;
         const px = x + dx * t + a * epsilon, py = y + dy * t + b * epsilon, pz = z + dz * t + c * epsilon;

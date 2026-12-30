@@ -21,7 +21,7 @@ const cornerRows = (receiver: string) => pixelWork.finishRows && receiver !== "g
 // Only the dominant recipe at a point is
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
-  readonly fine = closeUp ? new FineWalls() : undefined;
+  readonly fine = closeUp() ? new FineWalls() : undefined;
   // At .24 repeats per metre the cabin's 128 px grain has a 32.55 mm
   // pitch. Differentiating that bilinear height gives rectangular facets.
   // Retire this coarse grain up close, keeping all authored layer normals.

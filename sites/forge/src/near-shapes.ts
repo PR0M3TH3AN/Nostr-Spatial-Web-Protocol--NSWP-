@@ -1,6 +1,7 @@
 import * as T from "three";
 import type {Block} from "./voxel/studio.js";
 import type { BoxPart } from "./voxel/architecture.js";
+import { castsWhole } from "./shadow-edge.js";
 
 // Smoothly collapse the extra faces before exchanging index lists.
 export function detailWeight(distance:number){
@@ -132,7 +133,7 @@ export class NearShapes{
       m.geometry.setAttribute("edgeRadius",this.radii);
     }else m.setMorphAt(0,this.weights);
     m.count=0;m.visible=false;m.frustumCulled=false;
-    m.castShadow=m.receiveShadow=true;
+    castsWhole(m); m.receiveShadow=true;
     this.lanes.push(m.instanceMatrix,m.instanceColor);
     for(const [name,size] of [["finishKind",1],["planCenter",2],["skinUp",4],["skinDown",4]] as const){
       const a=new T.InstancedBufferAttribute(new Float32Array(limit*size),size);

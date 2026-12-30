@@ -42,6 +42,7 @@ import { pourInto, settleWater } from "./water-lay.js";
 import { waysKey } from "./own-bodies.js";
 import {Wind} from "./wind.js";
 import {Atmosphere} from "./atmosphere.js";
+import {castsWhole} from "./shadow-edge.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
@@ -1138,7 +1139,7 @@ export class Blockout {
     this.near.mesh.renderOrder=BEFORE_GROUND;
     model.add(this.boxes,this.near.mesh, this.lightGuides.group, this.outline, this.fill, this.sun, this.sun.target);
     for(const m of [this.boxes,...this.roofs.meshes,this.sketches.mesh]){
-      m.castShadow=m.receiveShadow=true;
+      castsWhole(m); m.receiveShadow=true;
       m.renderOrder=BEFORE_GROUND;
     }
     // Its direction is where it stands in the page's world, and the model it hangs in moves: down by the ground's height on foot, onto the

@@ -4,9 +4,9 @@ import { libraryEnabled } from "./library-switch.js";
 // can distinguish these recipes. The shipping build defines this flag false.
 declare const __roomFittings: boolean;
 declare const __questTour: boolean;
-/** What walls and metal show from close by. Every world of a build has it or none has: no address, level or device decides. */
-export const closeUp = typeof __questTour !== "undefined" && __questTour || typeof __roomFittings !== "undefined" && __roomFittings;
 export const furniture = typeof __roomFittings === "undefined" || __roomFittings;
+/** What walls and metal show from close by. Every world of a build has it or none has: no address, level or device decides. */
+export const closeUp = () => typeof __roomFittings !== "undefined" && __roomFittings || typeof __questTour !== "undefined" && __questTour;
 export const maxSide = furniture ? 4000 : 600;
 export const maxFaces = furniture ? 192 : 96;
 // Keep point indices below 256 for the edge pair encoding in solids and cages.

@@ -216,7 +216,9 @@ it("accepts only the current result, reuses it at rest and leaves the world byte
   vi.stubGlobal("document",{baseURI:"https://forge.test/"});
   vi.stubGlobal("Worker",Fake);
   const render=()=>{for(let i=0;i<8;i++)rooms.render(b,fx,eye,model);};
-  render();expect(jobs).toHaveLength(0);
+  // Somebody has all of it off, and the probes too: the room works out its own field once it is on.
+  b.coatings.shade.probes.here=false;
+  rooms.enabled=rooms.bounce=false;render();expect(jobs).toHaveLength(0);
   rooms.enabled=true;render();
   expect(jobs).toHaveLength(1);
   const moved=structuredClone(world.studio!);moved.blocks[5].x+=200;
@@ -273,7 +275,7 @@ it("keeps fixed sampler counts with both shadows and leaves terrain alone",()=>{
   expect(building.fragmentShader).toContain("if(fgRoomCapture)gl_FragColor.a");
   expect(building.fragmentShader).toContain("roomVisible(textureLod(roomCube");
   expect(binding(ground).fragmentShader).not.toContain("fgRoomCapture");
-  expect(names(building.fragmentShader).length+2).toBe(13);
+  expect(names(building.fragmentShader).length+2).toBe(12);
   expect(building.fragmentShader).toContain("fgRoomLamp(fgRoomP,geometryPosition,pointLight.position,fgRoomN)");
   expect(building.fragmentShader).toContain("fgRoomP=2.*roomP-contactP");
   expect(roomSlots).toBe(MAX_LIGHTS);
@@ -556,6 +558,8 @@ it("lets the preview poll either side and releases it back to the visit controls
     terminate(){}
   });
   const probe=b.coatings.reflection=new LocalReflection();
+  // The room's own field stands in where somebody has the probes off.
+  b.coatings.shade.probes.here=false;
   rooms.enabled=rooms.reflections=true;
   expect(rooms.preview(b,false)).toBe(true);
   expect(rooms.running).toBe(false);
@@ -589,7 +593,7 @@ it("lets the preview poll either side and releases it back to the visit controls
   expect(probe.uniforms.roomAuto.value).toBe(false);
   expect(rooms.uniforms.fgRoomDepth.value).toBeNull();
   rooms.preview(b,null);
-  expect([rooms.enabled,rooms.bounce,rooms.reflections]).toEqual([true,false,true]);
+  expect([rooms.enabled,rooms.bounce,rooms.reflections]).toEqual([true,true,true]);
   rooms.enabled=rooms.reflections=false;
 });
 
@@ -597,6 +601,7 @@ it("fits separate probes between the real faces of the stair decks",()=>{
   const model=new T.Group(),b=new Blockout(new T.Scene(),model,groundMaterial());
   b.apply(studio);
   const r=b.coatings.shade.rooms;
+  b.coatings.shade.probes.here=false;
   const fx={fixtures:new Map(),list:[]} as unknown as Workshop;
   const {parts}=b.roomGeometry;
   function panel(level:number,low:number,high:number,ceiling=false){
