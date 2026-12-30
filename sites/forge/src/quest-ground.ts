@@ -1,7 +1,6 @@
 import type { Mesh, Object3D } from "three";
 import type { Forge } from "./forge.js";
 import type { QuestScene } from "./quest-stops.js";
-import { castsWhole } from "./shadow-edge.js";
 import { newRecipe, normalize } from "./voxel/recipe.js";
 import { studio } from "./voxel/studio.js";
 
@@ -25,6 +24,8 @@ export function inTheSun(scene: QuestScene): QuestScene {
   return {
     ...scene,
     async enter(kit, forge) {
+      // With the hall, not with the list of halls: this one changes three's own shaders when it is read.
+      const { castsWhole } = await import("./shadow-edge.js");
       let last = "";
       look = () => {
         let now = "";
