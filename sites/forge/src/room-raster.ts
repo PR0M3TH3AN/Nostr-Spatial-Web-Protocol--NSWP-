@@ -226,13 +226,8 @@ export class RoomRaster {
   private window?:RoomWindow;
   private structureCount=0;
   private backed?:Set<number>;
-  // The last whole answer, and what each lamp's part of it was drawn from. A lamp in somebody's hand draws only its own part anew,
-  // not all furniture for every other lamp too.
-  private last?:Uint8Array;
-  private stamps:string[]=[];
   draw(job:RoomJob) {
     if(job.boxes) {
-      this.stamps=[];
       this.boxes=job.boxes;
       this.structureCount=job.structureCount??job.boxes.length/roomStride;
       this.backed=backedCasing(this.boxes,this.structureCount);
@@ -286,20 +281,14 @@ export class RoomRaster {
         roomDay(result,job.sun,job.gates,detail);
         if(job.fit)roomDay(result,job.sun,job.gates,true,job.fit);
       }
+      job.lamps.forEach((lamp,i)=>{
+        if(lamp[3])roomBulb(result,i,lamp,job.gates,job.focus,moving[i]);
+      });
     }
-    const furniture=JSON.stringify(job.gates),filter=job.staticRoom?roomFootprints:roomPenumbra;
-    for(let i=0;i<roomSlots;i++){
-      const lamp=job.lamps[i];
-      if(!lamp?.[3]){this.stamps[i]="";continue;}
-      const {size,start}=roomLayout(i,job.focus),from=4*start,to=4*(start+6*size**2);
-      const stamp=[this.keys[i+1],moving[i],job.focus,!!job.staticRoom,furniture].join();
-      if(this.last && this.stamps[i]===stamp){result.set(this.last.subarray(from,to),from);continue;}
-      if(job.gates.length)roomBulb(result,i,lamp,job.gates,job.focus,moving[i]);
-      if(job.focus!==undefined)filter(result,i,job.focus);
-      this.stamps[i]=stamp;
+    if(job.focus!==undefined){
+      const filter=job.staticRoom?roomFootprints:roomPenumbra;
+      for(let i=0;i<roomSlots;i++)if(job.lamps[i]?.[3])filter(result,i,job.focus);
     }
-    // The answer itself is handed over to the page.
-    this.last=result.slice();
     return {room:job.room,pixels:result,compact,window:job.sun?this.window:undefined,aperture:job.sun?this.aperture:undefined,captureAt:roomCaptureAt(job,this.boxes)};
   }
 }

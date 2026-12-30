@@ -1201,7 +1201,8 @@ export class RoomLight {
       // A lamp on the move: its shadows alone, one drawing after the other, each of them shown. Asked for anew with every step,
       // none was ever the newest when it came, and the shadow stood still until the lamp did.
       this.refresh=now+250;
-      if(this.pending===last)moved=false;
+      // Once the last drawing has come, the next is asked for in the same picture.
+      if(this.pending===last && !this.reply)moved=false;
     }
     const light=b.roomSun;
     const axis=this.aim.copy(light.position).sub(light.target.position).normalize();
@@ -1227,7 +1228,7 @@ export class RoomLight {
     const changed=!last || moved || bounce!==last.bounce || sun!==last.sun ||
       this.gates!==last.gates || this.glass!==last.glass || last.focus!==focus ||
       last.host!==this.host || holdField!==last.holdField;
-    this.tourWaiting=roomTour && !!last && changed && (!!this.pending || (!handover && now<this.nextTourJob));
+    this.tourWaiting=roomTour && !!last && changed && ((!!this.pending && !(slid && this.reply)) || (!handover && now<this.nextTourJob));
     if(changed && !this.tourWaiting){
       const lamps=this.lamps.slice(0,lights.length).map((a):RoomLamp=>[...a]);
       const fit=this.detail && sun && this.bounds ? roomFit(sun,this.bounds) : undefined;
@@ -1252,7 +1253,7 @@ export class RoomLight {
     if(this.pending && this.reply && !holding && (!this.reply.bounce || this.fieldProgress===1)){
       if(late(.45))return;
       this.put=0;
-      if(this.pending===wanted)this.install(this.pending,this.reply);
+      if(this.pending===wanted || slid)this.install(this.pending,this.reply);
       this.pending=this.reply=undefined;
       if(this.failed)return;
     }
@@ -1262,7 +1263,7 @@ export class RoomLight {
       this.colors=undefined;
       this.gathering=undefined;
       // A moving lamp's shadows are drawn without the light that comes back, so they may come often.
-      if(roomTour)this.nextTourJob=now+(slid || wanted.holdField && now<this.refresh?70:350);
+      if(roomTour)this.nextTourJob=now+(slid || wanted.holdField && now<this.refresh?40:350);
       this.submit(wanted);
     }
     if(!this.live)return;
