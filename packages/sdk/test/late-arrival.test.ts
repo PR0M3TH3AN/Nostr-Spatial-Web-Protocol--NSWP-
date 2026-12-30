@@ -33,20 +33,21 @@ afterEach(() => {
 });
 
 const places = [[0, 0], [2, 0], [4, 0]].map(([x, z]) => ({ position: [x!, 0, z!] as [number, number, number], yaw: 0 }));
-const arrive = async (presenting = false) => {
+type Place = { places: typeof places; canStand?: (x: number, z: number) => boolean };
+const arrive = async (presenting = false, arrival: () => Place | null = () => ({ places })) => {
   const before = listening();
   const rig = new THREE.Group();
   const camera = new THREE.PerspectiveCamera();
   camera.position.y = 1.6;
   rig.add(camera);
   const pad = new THREE.Group();
-  const p = createPresence({ scene: new THREE.Scene(), camera, rig, renderer: { xr: { isPresenting: presenting, getSession: () => null } }, controllers: [pad], arrival: () => ({ places }) } as unknown as Parameters<typeof createPresence>[0]);
+  const p = createPresence({ scene: new THREE.Scene(), camera, rig, renderer: { xr: { isPresenting: presenting, getSession: () => null } }, controllers: [pad], arrival } as unknown as Parameters<typeof createPresence>[0]);
   const own = listening();
   await p.join(null);
-  const session = p.session as unknown as { emit(event: string, ...args: unknown[]): void };
   let n = 0;
   /** Someone's connection comes up, and they are drawn at (x, z). */
   const drawn = (x: number, z: number, joinedAfterYou = false) => {
+    const session = p.session as unknown as { emit(event: string, ...args: unknown[]): void };
     const pubkey = String(++n).padStart(64, "0");
     const member = { pubkey, guest: true, name: `Guest ${n}`, color: "#88aaff", look: { mark: "", color: "#88aaff" }, recording: false, ...(joinedAfterYou ? { joinedAfterYou } : {}) };
     session.emit("member", member);
@@ -171,4 +172,64 @@ describe("the first six seconds, as before", () => {
     t.frame();
     expect(t.at()).toEqual([1.2, 0]);
   });
+});
+
+describe("another room, on the same page", () => {
+  /** A page whose place changes under them, as BitPortal's does: their own room, then Cyberspace, 100 m off. */
+  const far = places.map((p) => ({ ...p, position: [p.position[0] + 100, 0, p.position[2]] as [number, number, number] }));
+
+  it("steps them aside there too, at that place's own places", async () => {
+    let here = places;
+    const t = await arrive(false, () => ({ places: here }));
+    t.seconds(8);
+    here = far;
+    t.rig.position.x = 100;
+    await t.p.join("cyberspace", { open: true });
+    t.drawn(100.2, 0);
+    t.frame();
+    expect(t.at()).toEqual([102, 0]);
+  });
+
+  it("leaves them where they are in the middle of a place: they aren't arriving", async () => {
+    const t = await arrive();
+    t.seconds(8);
+    t.rig.position.set(30, 0, 12);
+    await t.p.join("a-friends-room");
+    t.drawn(30, 12);
+    t.seconds(2);
+    expect(t.at()).toEqual([30, 12]);
+    expect(t.left()).toBe(0);
+  });
+
+  it("the same room joined again, after signing in or a lost line, is no new arrival", async () => {
+    const t = await arrive();
+    t.seconds(8);
+    press("keydown");
+    t.frame();
+    await t.p.join(null);
+    t.drawn(0, 0);
+    t.seconds(2);
+    expect(t.at()).toEqual([0, 0]);
+  });
+
+  it("a world that names no places steps them round their spot once, at the first room only", async () => {
+    const t = await arrive(false, () => null);
+    const at = t.at();
+    expect(at).not.toEqual([0, 0]);
+    await t.p.join("another");
+    expect(t.at()).toEqual(at);
+  });
+});
+
+it("nobody is moved to a place nobody may stand on", async () => {
+  // The places of another part of the page, 600 m from where they came in.
+  const off = places.map((p) => ({ ...p, position: [p.position[0] + 600, 0, p.position[2]] as [number, number, number] }));
+  const t = await arrive(false, () => ({ places: off, canStand: () => false }));
+  t.drawn(0.2, 0);
+  t.seconds(1);
+  expect(t.at()).toEqual([0, 0]);
+  const some = await arrive(false, () => ({ places, canStand: (x) => x === 4 }));
+  some.drawn(0.2, 0);
+  some.seconds(1);
+  expect(some.at()).toEqual([4, 0]);
 });
