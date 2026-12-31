@@ -86,3 +86,16 @@ it("compares the old full pass with visible walls only and restores play on exit
   s.room.lend(false);
   expect(s.view.wallsOnce).toBe(true);
 });
+
+it("promises to go on from Travel only after the nine places, for the bare room starts over",async()=>{
+  const {X10Tour}=await import("../src/x10-speed-tour.js"), ends:string[]=[];
+  const host={busy:()=>false,begin(){},move:()=>new Promise<void>(()=>{}),measure:()=>undefined,stop(){},restore(){},refresh(){},
+    finish:(why:string)=>{ends.push(why);},sharing:()=>""};
+  for(const bare of [true,false]){
+    const tour=new X10Tour(host);
+    tour.bare=bare;
+    void tour.start(false);
+    tour.stop();
+  }
+  expect(ends).toEqual(["Stopped.","Stopped. Continue from Travel."]);
+});

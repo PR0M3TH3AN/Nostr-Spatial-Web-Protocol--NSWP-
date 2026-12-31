@@ -318,11 +318,15 @@ try {
   if (outside) assert.ok(mirrored > 0, "Outdoors nothing was mirrored before either, so this showed nothing");
   if (land) {
     await page.evaluate(holdLights);
-    await page.waitForFunction(() => {
+    // Asked from outside: the live page's own rules refuse the reading's formulas inside a waiting function.
+    const lit = () => page.evaluate(() => {
       let n = 0;
       window.__forge.theForge().kit.scene.traverseVisible(o => { if (o.name === "forge-flashlight") n++; });
-      return n === 3 && window.__limits().some(p => p.shown && p.torch && p.pictures.includes("forgeLayers"));
-    }, undefined, { timeout: 20000, polling: 300 });
+      return [n, n === 3 && window.__limits().some(p => p.shown && p.torch && p.pictures.includes("forgeLayers"))];
+    });
+    let seen; const until = Date.now() + 20000;
+    while (!(seen = await lit())[1] && Date.now() < until) await page.waitForTimeout(300);
+    assert.ok(seen[1], seen[0] + " of 3 flashlights, or none of them on the land");
   }
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.restore());
   const limits = await page.evaluate(() => {

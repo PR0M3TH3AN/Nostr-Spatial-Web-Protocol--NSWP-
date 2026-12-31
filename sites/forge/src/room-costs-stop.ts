@@ -110,7 +110,7 @@ export class RoomCosts {
       refresh: () => c.add(),
       finish: why => {
         c.add();
-        if (why) c.say(why + (this.tour?.spot ? " Continue from Travel." : ""));
+        if (why) c.say(why);
         else { c.say(this.tour!.slowest); c.signal("show:" + tourSection); }
       },
       sharing: () => this.tourSharing(),

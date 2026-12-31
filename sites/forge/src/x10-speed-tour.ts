@@ -94,7 +94,8 @@ export class X10Tour {
       this.clock = undefined;
       this.running = false;
       if(typeof __x10Try !== "undefined" && __x10Try)this.bare=false;
-      this.host.finish(why);
+      // Only a tour that Travel can really go on with says so. The bare room test starts over.
+      this.host.finish(why && why + (this.paused ? " Continue from Travel." : ""));
     }
   }
   private async go(generation: number) {
