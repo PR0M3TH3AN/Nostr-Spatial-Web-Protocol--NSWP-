@@ -14,6 +14,8 @@ export const rifleToTry: NostrEvent | null =
 
 declare const __x10Try: boolean;
 export const x10Try = typeof __x10Try !== "undefined" && __x10Try;
+// Read just this comparison flag even on X10, which supplies its own tour address below.
+export const lightBaseline = typeof location !== "undefined" && new URLSearchParams(location.search).get("light") === "baseline";
 export type PageAddress = Pick<Location, "pathname" | "search">;
 /** Undefined where there is no page, as in a build's own scripts. */
 export const pageAddress = (): PageAddress | undefined => x10Try

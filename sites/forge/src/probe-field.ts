@@ -129,8 +129,8 @@ vec4 fgProbeLight(vec3 p,vec3 n){
 }
 `;
 /** `p` and `n`: a spot a hand's breadth off the surface, and the way it faces, in recipe metres. */
-export const probeChunk = (p: string, n: string, spill: string) => `
-if(fgProbeEye.w>0.){
+export const probeChunk = (p: string, n: string, spill: string, finished = false) => `
+if(fgProbeEye.w>0.${finished ? " && !(fgPlaceHit && fgPlaceK<8 && fgRoomFade>=1. && fgProbeEye.w==1.)" : ""}){
   vec4 fgSeen=fgProbeLight(${p},${n});
   vec3 fgBack=fgSeen.rgb*diffuseColor.rgb*openness;
   reflectedLight.indirectDiffuse*=1.-daylight*.55*(1.-fgSeen.a);
