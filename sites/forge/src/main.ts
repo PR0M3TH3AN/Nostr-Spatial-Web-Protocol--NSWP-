@@ -44,6 +44,7 @@ import { shutRows } from "./alone.js";
 import { authoring } from "./tools.js";
 import { myWorlds } from "./worlds.js";
 import { sendKept } from "./outbox.js";
+import { sources, levelArrival, throughLevel } from "./level-link.js";
 import { deskTravel, tourAt, travelRows } from "./quest-tour.js";
 import { devWorld, doorRows } from "./dev-list.js";
 import { testNotes } from "./share-tests.js";
@@ -177,7 +178,7 @@ else void startWorld({
         kit.controls.say("Stop the speed test in Travel first.");
         return false;
       };
-      const go = (path: Parameters<typeof openForgePage>[0]) => { if (canLeave()) openForgePage(path, !!xr?.isPresenting); };
+      const go = (path: Parameters<typeof openForgePage>[0]) => { if (!canLeave())return; const to=throughLevel(path,line=>kit.controls.say(line)); if(to)openForgePage(to as typeof path, !!xr?.isPresenting); };
       kit.controls.addSection({ id: "my-worlds", label: "Worlds", icon: "list", note: stop.detail });
       const { halls, doors } = devWorld();
       kit.controls.add(...travelRows(stop, go, doorRows(halls, doors, door => { if (canLeave()) goThrough(kit, door, !!xr?.isPresenting); }, () => kit.controls.add(), { section: "my-worlds", here: stop.id, head: { tests: testNotes(kit, "my-worlds") } })), ...waysOut(go, () => "/?tour=return"));
@@ -305,6 +306,7 @@ else void startWorld({
       history.replaceState(rest, "");
     }
     const source = level ?? (resumeRoot ? undefined : editing);
+    const sourceLevel = !x10Try && !alone && (stop || level) ? sources.get(page.pathname+page.search) : undefined;
     let scene: QuestScene | undefined;
     const load:Promise<import("./opening.js").Opening & {stream?:import("./blossom-tiles.js").BlossomTiles}> = stop
       ? Promise.resolve().then(() => stop.load()).then(result => {
@@ -351,6 +353,10 @@ else void startWorld({
           (await import("./mirror-scene.js")).materialStand(forge.group,forge.fx.probe,forge.blockout.water.sky);
         }
         forge.published = visiting;
+        if (sourceLevel && !o.stream && !o.refused) {
+          const { levelControls } = await import("./level-store.js");
+          levelControls(kit, { ...sourceLevel, name: (stop ?? level)!.name }, structuredClone(o.recipe), stop ? "my-worlds" : "travel");
+        }
         // Switchyard is a measured test course, and says so. Its lines are part of how it looks.
         forge.blockout.measured = level?.slug === "switchyard";
         forge.stream=o.stream;
@@ -478,7 +484,7 @@ else void startWorld({
           forge.inspectEntrance();
           authoring(kit, forge, rows(forge));
           forge.team = new Coop(kit, forge);
-          const linkedWorld = myWorlds(kit, forge, source, o.from === "new" && route !== "worlds" && !speedPage);
+          const linkedWorld = myWorlds(kit, forge, source, o.from === "new" && route !== "worlds" && !speedPage && !levelArrival());
           if (o.from==="recovery" && o.refused) installRecoveryNotice(forge,o.refused);
           if (typeof __forgeErrorSharing !== "undefined" && __forgeErrorSharing) {
             try {
@@ -733,4 +739,4 @@ else void startWorld({
 // startWorld has now configured the trusted signer. Start the account check
 // while the terrain loads, before the first toolbar frame.
 if (!visiting) keepWorlds(() => !!forge?.keptHere, () => !!forge?.inXR);
-if (!visiting && !mirrorDemo && !route && !speedPage && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);
+if (!visiting && !levelArrival() && !mirrorDemo && !route && !speedPage && !tidekeeper && !phoneNotice && new URLSearchParams(location.search).get("xr") !== "emulate") firstVisit = desktopWelcome(() => forge ? forge.worked || forge.hasWorlds?.() : undefined);

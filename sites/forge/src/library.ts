@@ -320,9 +320,11 @@ export class Library {
     if (text === writeList(shelf.rows, shelf.marks)) return;
     await this.relist((now) => writeList(now.rows, mergeMarks(now.marks, marks)));
   }
-  put(info: Entry, recipe?: Recipe, last=false, made?: Made) {
+  put(info: Entry, recipe?: Recipe, last=false, made?: Made, claim?: (rows: Entry[]) => void) {
     const row = metadata(info), withIt = (now: Shelf) => {
+      claim?.(living(now.rows, now.marks));
       let rows = merge(now.rows, [row]);
+      if (claim && rows.length > 512) throw Error("Library full. Existing saves preserved.");
       // Full: the oldest versions of deleted worlds make room, those that are nowhere else last of all. Nothing of a world that lives does.
       if (rows.length > 512) {
         const kept = living(rows, now.marks), gone = rows.filter((r) => !kept.includes(r)).sort((a, b) => Number(!!a.event) - Number(!!b.event));
@@ -333,7 +335,7 @@ export class Library {
     };
     const key = this.prefix + "library", list = withIt(this.shelf()), own = made?.world === info.world ? made : undefined, text = recipe && worldText(recipe, own), at = own ? this.own(info) : this.prefix + info.root, stands = (now: string | null) => (own ? keepsNames(now, text!) : text!), end: [string, string][] = last ? [[this.prefix + "last", info.root]] : [];
     // It has an entry with a name from now on.
-    if (begunAt(this.store.getItem(this.prefix + "begun"), info.root)) end.push([this.prefix + "begun", ""]);
+    if (!claim && begunAt(this.store.getItem(this.prefix + "begun"), info.root)) end.push([this.prefix + "begun", ""]);
     // As it stands on the device at that moment: see `relist`.
     if ("write" in this.store) return this.store.write(this.prefix, [...(text ? [[at, stands] as [string, (now: string | null) => string]] : []), [key, (now) => withIt(readShelf(now))], ...end]);
     for (const [k, v] of [...(text ? [[at, stands(this.store.getItem(at))]] : []), [key, list], ...end]) this.store.setItem(k!, v!);

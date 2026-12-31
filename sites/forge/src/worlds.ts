@@ -13,6 +13,7 @@ import { openRelease, prepareHosts } from "./release.js";
 import { RELEASE } from "./release-codec.js";
 import { canonical } from "./voxel/canonical.js";
 import { exactPublicEvent, postAtlas } from "./cloud.js";
+import {levelArrival, requestedLevel, levelTarget, refreshDoors, throughLevel, sources} from "./level-link.js";
 import {openAtlasDevice} from "./atlas-device.js";
 import {WorldAtlas} from "./world-atlas.js";
 import {editDistrict,readDistrict,type AtlasHead,type Address} from "./atlas-editor.js";
@@ -143,6 +144,7 @@ const merge = (...sets: Entry[][]) => mergeAll(...(savingTest.who ? sets.map((ro
 export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = false) {
   const c = kit.controls,
     signer = worldSigner();
+  let arriving = levelArrival();
   const params = new URLSearchParams(location.search);
   const route = tourAt(pageAddress()!), speedPage = speedAt(pageAddress()!);
   let tourOpen = route === "worlds";
@@ -702,8 +704,8 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     await device.prepare(localPrefix(owner));
     await near.ready;
     check(owner);
-    await fromTab(owner);
-    if (!level && !active) {
+    if(!arriving)await fromTab(owner);
+    if (!arriving && !level && !active) {
       try {
         await comeBack(library(), f.root);
       } catch {
@@ -740,6 +742,13 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
       check(owner);
       beside = cloud.beside;
       rows = merge(rows, remote);
+      if(arriving){
+        marks=mergeMarks(marks,cloud.marks);
+        listed=true;
+        listedThere=remote.length;
+        status=counted=howMany();
+        return;
+      }
       outOfTab();
       await heed(cloud.marks);
       check(owner);
@@ -1551,6 +1560,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   const keptIn = () => active?.world ?? library().list().find((r) => r.root === f.root)?.world ?? "";
   /** `all`: the account's list has come, or won't. */
   function goBack(all = !who) {
+    if (arriving) return;
     // One that had no room in the small store is known a moment later.
     if (backFrom === "tour" && !comingBack) tourLeft ??= worldLeft(true);
     lookLeft();
@@ -2044,6 +2054,24 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   let saveOnceIn = 0;
   const refreshNow = async () => {
     await run(CHECKING, refresh);
+    if (arriving && !busy && who && who===account(signer)) {
+      const wanted=requestedLevel(), until=Date.now()+15000;
+      arriving=false;
+      if(!f.ready)await whenFree(()=>f.ready&&!busy,()=>Date.now()<until&&f.recipe()===initial&&wanted?.owner===who,()=>false,100);
+      const row=wanted?.owner===who ? levelTarget(living(rows,marks),wanted) : undefined;
+      if (!f.ready || busy || !row || f.recipe()!==initial || f.unfinished || f.team?.active) {
+        say("Your world or account changed. Choose the latest version in My Worlds.");
+        kit.editMenu?.("my-worlds");
+        return;
+      }
+      await load(async()=>{
+        const doc=await complete(row,await retrieve(row));
+        if(f.recipe()!==initial || f.unfinished || f.team?.active)throw Error("Finish your drawing first.");
+        return doc;
+      });
+      if(active?.world!==row.world)kit.editMenu?.("my-worlds");
+      return;
+    }
     if (saveOnceIn && signed() && !busy) {
       const meant = Date.now() - saveOnceIn < 10 * 60_000;
       saveOnceIn = 0;
@@ -5388,7 +5416,16 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
     else f.openWorlds?.();
   };
   // The Forge's own door leads here.
-  const throughDoor = (door: DevDoor) => door.to.path === "/?tour=return" ? closeDoors() : depart(door.name, () => goThrough(kit, door, f.inXR));
+  const throughDoor = (door: DevDoor) => {
+    if (door.to.path === "/?tour=return") return closeDoors();
+    // A check or a choice of dates must not begin a departure or put our drawing away.
+    if (!door.resolved && door.to.path && sources.has(door.to.path)) {
+      const path = throughLevel(door.to.path, words => c.say(words));
+      if (!path) return;
+      door = {...door, to:{path}, resolved:true};
+    }
+    depart(door.name, () => goThrough(kit, door, f.inXR));
+  };
   for (const action of actions) {
     if (action.section !== "my-worlds" || action.id === "fg-status") continue;
     const hidden = action.hidden;
@@ -5397,7 +5434,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   actions.push(
     // One way to everything we have made, as a list and as halls to walk (dev-menu.ts, dev-world.ts).
     { id: "fg-dev", section: "my-worlds", icon: "door", label: "Dev Worlds",
-      hidden: () => tourOpen || !available() || !hasDevWorld(), act() { tourOpen = true; } },
+      hidden: () => tourOpen || !available() || !hasDevWorld(), act() { refreshDoors(); tourOpen = true; } },
     ...devMenu(kit, { tests: savingRows, hidden: () => !showingTour(), go: throughDoor, back: closeDoors,
       halls: () => depart("Dev Worlds", () => { noteDevDoor(null); openForgePage(DEV_WORLD, f.inXR); }) }),
   );
@@ -5588,7 +5625,7 @@ export function myWorlds(kit: WorldKit, f: Forge, level?: Door, offerDraft = fal
   // On a sign-in's own card, too: one yes for all worlds. Said only by a page that saves there.
   if (streamed.open) signer.useOwnFiles({ name: "the Forge", saves: "worlds" });
   const initialRefresh = refreshNow();
-  if (link||atlasParam) kit.editMenu?.("my-worlds");
+  if (link||atlasParam||arriving) kit.editMenu?.("my-worlds");
   // An arrival carrying a post must offer its Open action when reporting ready.
   return link ? initialRefresh : undefined;
 }
