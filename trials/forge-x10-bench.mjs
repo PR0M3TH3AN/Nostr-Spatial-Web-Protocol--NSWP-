@@ -21,14 +21,17 @@ export async function bench(page,out){
     await page.waitForFunction(()=>window.__forge.theForge().group.userData.x10Bench.running);
     if(key==="turn") await page.evaluate(()=>{
       const start=performance.now();
-      window.pan=setInterval(()=>window.__xr.quaternion.setFromAxisAngle({x:0,y:1,z:0},Math.sin((performance.now()-start)/900)*.6),60);
+      window.pan=setInterval(()=>{
+        const halfAngle=Math.sin((performance.now()-start)/900)*.3;
+        window.__xr.quaternion.set(0,Math.sin(halfAngle),0,Math.cos(halfAngle));
+      },60);
     });
     if(key==="sustain"){
       await page.waitForFunction(()=>window.__forge.theForge().group.userData.x10Bench.runActive);
       await press("stop");
     }
     await ready();
-    if(key==="turn")await page.evaluate(()=>{clearInterval(window.pan);window.__xr.quaternion.identity();});
+    if(key==="turn")await page.evaluate(()=>{clearInterval(window.pan);window.__xr.quaternion.set(0,0,0,1);});
     const result=await page.evaluate(()=>{
       const b=window.__forge.theForge().group.userData.x10Bench;
       return {turns:b.turns,lines:b.lines};
@@ -105,7 +108,7 @@ export async function compareShaders(page,out){
         });
       });
       console.log(spot,result);
-    assert.equal(result.direct,true,"Terrain specialization must actually run");
+      assert.equal(result.direct,true,"Terrain specialization must actually run");
       writeFileSync(resolve(out,spot+".json"),JSON.stringify(result));
       for(const pixels of [result.layers,result.opaque,result.repeated])assert.deepEqual(pixels.map(e=>e.changes),[0,0]);
     }
