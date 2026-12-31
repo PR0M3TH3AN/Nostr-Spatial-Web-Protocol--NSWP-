@@ -12909,7 +12909,7 @@ postMessage({ t: "started" });
     }
     return parts4.join(".") || null;
   }
-  function deviceOf(agent, touches) {
+  function deviceOf(agent, touches2) {
     if (/\bQuest 3S\b/i.test(agent))
       return "quest_3s";
     if (/\bQuest 3\b/i.test(agent))
@@ -12922,7 +12922,7 @@ postMessage({ t: "started" });
       return "unspecified";
     if (/\biP(?:hone|od)\b/.test(agent) || /\bAndroid\b/.test(agent) && /\bMobile\b/.test(agent))
       return "phone";
-    if (/\b(?:iPad|Android)\b/.test(agent) || /\bMacintosh\b/.test(agent) && touches > 1)
+    if (/\b(?:iPad|Android)\b/.test(agent) || /\bMacintosh\b/.test(agent) && touches2 > 1)
       return "unspecified";
     return /\b(?:Windows NT|Macintosh|X11|CrOS|Linux)\b/.test(agent) ? "desktop" : "unspecified";
   }
@@ -18429,7 +18429,7 @@ postMessage({ t: "started" });
     }
     throw new Error(`THREE.TextureUtils: Unknown texture type ${type}.`);
   }
-  var REVISION, CullFaceNone, CullFaceBack, CullFaceFront, PCFShadowMap, PCFSoftShadowMap, VSMShadowMap, FrontSide, BackSide, DoubleSide, NoBlending, NormalBlending, AdditiveBlending, SubtractiveBlending, MultiplyBlending, CustomBlending, AddEquation, SubtractEquation, ReverseSubtractEquation, MinEquation, MaxEquation, ZeroFactor, OneFactor, SrcColorFactor, OneMinusSrcColorFactor, SrcAlphaFactor, OneMinusSrcAlphaFactor, DstAlphaFactor, OneMinusDstAlphaFactor, DstColorFactor, OneMinusDstColorFactor, SrcAlphaSaturateFactor, ConstantColorFactor, OneMinusConstantColorFactor, ConstantAlphaFactor, OneMinusConstantAlphaFactor, NeverDepth, AlwaysDepth, LessDepth, LessEqualDepth, EqualDepth, GreaterEqualDepth, GreaterDepth, NotEqualDepth, MultiplyOperation, MixOperation, AddOperation, NoToneMapping, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, CustomToneMapping, AgXToneMapping, NeutralToneMapping, AttachedBindMode, DetachedBindMode, UVMapping, CubeReflectionMapping, CubeRefractionMapping, EquirectangularReflectionMapping, EquirectangularRefractionMapping, RepeatWrapping, ClampToEdgeWrapping, MirroredRepeatWrapping, NearestFilter, NearestMipmapNearestFilter, NearestMipmapLinearFilter, LinearFilter, LinearMipmapNearestFilter, LinearMipmapLinearFilter, UnsignedByteType, ByteType, ShortType, UnsignedShortType, IntType, UnsignedIntType, FloatType, HalfFloatType, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedInt101111Type, AlphaFormat, RGBFormat, RGBAFormat, DepthFormat, DepthStencilFormat, RedFormat, RedIntegerFormat, RGFormat, RGIntegerFormat, RGBAIntegerFormat, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, RG11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, RED_GREEN_RGTC2_Format, SIGNED_RED_GREEN_RGTC2_Format, LoopOnce, LoopRepeat, LoopPingPong, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolateBezier, ZeroCurvatureEnding, ZeroSlopeEnding, WrapAroundEnding, NormalAnimationBlendMode, AdditiveAnimationBlendMode, TrianglesDrawMode, TriangleStripDrawMode, TriangleFanDrawMode, BasicDepthPacking, TangentSpaceNormalMap, ObjectSpaceNormalMap, NoColorSpace, SRGBColorSpace, LinearSRGBColorSpace, LinearTransfer, SRGBTransfer, KeepStencilOp, AlwaysStencilFunc, NeverCompare, LessCompare, EqualCompare, LessEqualCompare, GreaterCompare, NotEqualCompare, GreaterEqualCompare, AlwaysCompare, StaticDrawUsage, DynamicDrawUsage, GLSL3, WebGLCoordinateSystem, WebGPUCoordinateSystem, _cache, _setConsoleFunction, ReversedDepthFuncs, EventDispatcher, _lut, _seed, DEG2RAD, RAD2DEG, MathUtils, _Vector2, Vector2, Quaternion, _Vector3, Vector3, _vector$c, _quaternion$5, _Matrix3, Matrix3, _m3, LINEAR_REC709_TO_XYZ, XYZ_TO_LINEAR_REC709, ColorManagement, _canvas, ImageUtils, _sourceId, TextureSource, _textureId, _tempVec3, Texture, _Vector4, Vector4, RenderTarget, WebGLRenderTarget, DataArrayTexture, Data3DTexture, _Matrix4, Matrix4, _v1$7, _m1$2, _zero, _one, _x, _y, _z, _matrix$2, _quaternion$4, Euler, Layers, _object3DId, _v1$6, _q1, _m1$1, _target, _position$4, _scale$3, _quaternion$3, _xAxis, _yAxis, _zAxis, _addedEvent, _removedEvent, _childaddedEvent, _childremovedEvent, Object3D, Group, _moveEvent, WebXRController, _colorKeywords, _hslA, _hslB, Color, _color, Scene, _v0$2, _v1$5, _v2$4, _v3$2, _vab, _vac, _vbc, _vap, _vbp, _vcp, _v40, _v41, _v42, Triangle, Box3, _points, _vector$b, _box$4, _v0$1, _v1$4, _v2$3, _f0, _f1, _f2, _center, _extents, _triangleNormal, _testAxis, _vector$a, _vector2$1, _id$2, BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute, Float32BufferAttribute, _box$3, _v1$3, _v2$2, Sphere, _id$1, _m1, _obj, _offset, _box$2, _boxMorphTargets, _vector$9, BufferGeometry, InterleavedBuffer, _vector$8, InterleavedBufferAttribute, _vector1, _vector2, _normalMatrix, Plane, _materialId, Material, SpriteMaterial, _geometry, _intersectPoint, _worldScale, _mvPosition, _alignedPosition, _rotatedPosition, _viewWorldMatrix, _vA$1, _vB$1, _vC$1, _uvA, _uvB, _uvC, Sprite, _vector$7, _segCenter, _segDir, _diff, Ray, MeshBasicMaterial, _inverseMatrix$3, _ray$3, _sphere$6, _sphereHitAt, _vA, _vB, _vC, _tempA, _morphA, _intersectionPoint, _intersectionPointWorld, Mesh, _baseVector, _skinIndex, _skinWeight, _vector4, _matrix4, _vertex, _sphere$5, _inverseMatrix$2, _ray$2, SkinnedMesh, Bone, DataTexture, _offsetMatrix, _identityMatrix, Skeleton, InstancedBufferAttribute, _instanceLocalMatrix, _instanceWorldMatrix, _instanceIntersects, _box3, _identity, _mesh$1, _sphere$4, InstancedMesh, _sphere$3, _defaultSpriteCenter, _vector$6, Frustum, _projScreenMatrix$1, FrustumArray, LineBasicMaterial, _vStart, _vEnd, _inverseMatrix$1, _ray$1, _sphere$1, _intersectPointOnRay, _intersectPointOnSegment, Line, _start, _end, LineSegments, LineLoop, PointsMaterial, _inverseMatrix, _ray, _sphere, _position$3, Points, VideoTexture, CubeTexture, CanvasTexture, DepthTexture, CubeDepthTexture, ExternalTexture, BoxGeometry, CapsuleGeometry, CylinderGeometry, PlaneGeometry, SphereGeometry, UniformsUtils, default_vertex, default_fragment, ShaderMaterial, RawShaderMaterial, MeshStandardMaterial, MeshPhysicalMaterial, MeshDepthMaterial, MeshDistanceMaterial, Interpolant, CubicInterpolant, LinearInterpolant, DiscreteInterpolant, BezierInterpolant, KeyframeTrack, BooleanKeyframeTrack, ColorKeyframeTrack, NumberKeyframeTrack, QuaternionLinearInterpolant, QuaternionKeyframeTrack, StringKeyframeTrack, VectorKeyframeTrack, AnimationClip, Cache, LoadingManager, DefaultLoadingManager, Loader, loading2, HttpError, FileLoader, _loading, ImageLoader, TextureLoader, Light, HemisphereLight, _projScreenMatrix, _lightPositionWorld, _lookTarget, LightShadow, _position$2, _quaternion$2, _scale$2, Camera, _v3$1, _minTarget, _maxTarget, PerspectiveCamera, SpotLightShadow, SpotLight, PointLightShadow, PointLight, OrthographicCamera, DirectionalLightShadow, DirectionalLight, LoaderUtils, InstancedBufferGeometry, _errorMap, ImageBitmapLoader, _context, AudioContext2, fov, aspect, CubeCamera, ArrayCamera, Timer, _position$1, _quaternion$1, _scale$1, _forward, _up, AudioListener, Audio2, _position, _quaternion, _scale, _orientation, PositionalAudio, PropertyMixer, _RESERVED_CHARS_RE, _reservedRe, _wordChar, _wordCharOrDot, _directoryRe, _nodeRe, _objectRe, _propertyRe, _trackRe, _supportedObjectNames, Composite, PropertyBinding, AnimationAction, _controlInterpolantsResultBuffer, AnimationMixer, _matrix, Raycaster, _Matrix2, Matrix2;
+  var REVISION, CullFaceNone, CullFaceBack, CullFaceFront, PCFShadowMap, PCFSoftShadowMap, VSMShadowMap, FrontSide, BackSide, DoubleSide, NoBlending, NormalBlending, AdditiveBlending, SubtractiveBlending, MultiplyBlending, CustomBlending, AddEquation, SubtractEquation, ReverseSubtractEquation, MinEquation, MaxEquation, ZeroFactor, OneFactor, SrcColorFactor, OneMinusSrcColorFactor, SrcAlphaFactor, OneMinusSrcAlphaFactor, DstAlphaFactor, OneMinusDstAlphaFactor, DstColorFactor, OneMinusDstColorFactor, SrcAlphaSaturateFactor, ConstantColorFactor, OneMinusConstantColorFactor, ConstantAlphaFactor, OneMinusConstantAlphaFactor, NeverDepth, AlwaysDepth, LessDepth, LessEqualDepth, EqualDepth, GreaterEqualDepth, GreaterDepth, NotEqualDepth, MultiplyOperation, MixOperation, AddOperation, NoToneMapping, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, CustomToneMapping, AgXToneMapping, NeutralToneMapping, AttachedBindMode, DetachedBindMode, UVMapping, CubeReflectionMapping, CubeRefractionMapping, EquirectangularReflectionMapping, EquirectangularRefractionMapping, RepeatWrapping, ClampToEdgeWrapping, MirroredRepeatWrapping, NearestFilter, NearestMipmapNearestFilter, NearestMipmapLinearFilter, LinearFilter, LinearMipmapNearestFilter, LinearMipmapLinearFilter, UnsignedByteType, ByteType, ShortType, UnsignedShortType, IntType, UnsignedIntType, FloatType, HalfFloatType, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedInt101111Type, AlphaFormat, RGBFormat, RGBAFormat, DepthFormat, DepthStencilFormat, RedFormat, RedIntegerFormat, RGFormat, RGIntegerFormat, RGBAIntegerFormat, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, RG11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, RED_GREEN_RGTC2_Format, SIGNED_RED_GREEN_RGTC2_Format, LoopOnce, LoopRepeat, LoopPingPong, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolateBezier, ZeroCurvatureEnding, ZeroSlopeEnding, WrapAroundEnding, NormalAnimationBlendMode, AdditiveAnimationBlendMode, TrianglesDrawMode, TriangleStripDrawMode, TriangleFanDrawMode, BasicDepthPacking, TangentSpaceNormalMap, ObjectSpaceNormalMap, NoColorSpace, SRGBColorSpace, LinearSRGBColorSpace, LinearTransfer, SRGBTransfer, KeepStencilOp, AlwaysStencilFunc, NeverCompare, LessCompare, EqualCompare, LessEqualCompare, GreaterCompare, NotEqualCompare, GreaterEqualCompare, AlwaysCompare, StaticDrawUsage, DynamicDrawUsage, GLSL3, WebGLCoordinateSystem, WebGPUCoordinateSystem, _cache, _setConsoleFunction, ReversedDepthFuncs, EventDispatcher, _lut, _seed, DEG2RAD, RAD2DEG, MathUtils, _Vector2, Vector2, Quaternion, _Vector3, Vector3, _vector$c, _quaternion$5, _Matrix3, Matrix3, _m3, LINEAR_REC709_TO_XYZ, XYZ_TO_LINEAR_REC709, ColorManagement, _canvas, ImageUtils, _sourceId, TextureSource, _textureId, _tempVec3, Texture, _Vector4, Vector4, RenderTarget, WebGLRenderTarget, DataArrayTexture, Data3DTexture, _Matrix4, Matrix4, _v1$7, _m1$2, _zero, _one, _x, _y, _z, _matrix$2, _quaternion$4, Euler, Layers, _object3DId, _v1$6, _q1, _m1$1, _target, _position$4, _scale$3, _quaternion$3, _xAxis, _yAxis, _zAxis, _addedEvent, _removedEvent, _childaddedEvent, _childremovedEvent, Object3D, Group, _moveEvent, WebXRController, _colorKeywords, _hslA, _hslB, Color, _color, Scene, _v0$2, _v1$5, _v2$4, _v3$2, _vab, _vac, _vbc, _vap, _vbp, _vcp, _v40, _v41, _v42, Triangle, Box3, _points, _vector$b, _box$4, _v0$1, _v1$4, _v2$3, _f0, _f1, _f2, _center, _extents, _triangleNormal, _testAxis, _vector$a, _vector2$1, _id$2, BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute, Float32BufferAttribute, _box$3, _v1$3, _v2$2, Sphere, _id$1, _m1, _obj, _offset, _box$2, _boxMorphTargets, _vector$9, BufferGeometry, InterleavedBuffer, _vector$8, InterleavedBufferAttribute, _vector1, _vector2, _normalMatrix, Plane, _materialId, Material, SpriteMaterial, _geometry, _intersectPoint, _worldScale, _mvPosition, _alignedPosition, _rotatedPosition, _viewWorldMatrix, _vA$1, _vB$1, _vC$1, _uvA, _uvB, _uvC, Sprite, _vector$7, _segCenter, _segDir, _diff, Ray, MeshBasicMaterial, _inverseMatrix$3, _ray$3, _sphere$6, _sphereHitAt, _vA, _vB, _vC, _tempA, _morphA, _intersectionPoint, _intersectionPointWorld, Mesh, _baseVector, _skinIndex, _skinWeight, _vector4, _matrix4, _vertex, _sphere$5, _inverseMatrix$2, _ray$2, SkinnedMesh, Bone, DataTexture, _offsetMatrix, _identityMatrix, Skeleton, InstancedBufferAttribute, _instanceLocalMatrix, _instanceWorldMatrix, _instanceIntersects, _box3, _identity, _mesh$1, _sphere$4, InstancedMesh, _sphere$3, _defaultSpriteCenter, _vector$6, Frustum, _projScreenMatrix$1, FrustumArray, LineBasicMaterial, _vStart, _vEnd, _inverseMatrix$1, _ray$1, _sphere$1, _intersectPointOnRay, _intersectPointOnSegment, Line, _start, _end, LineSegments, LineLoop, PointsMaterial, _inverseMatrix, _ray, _sphere, _position$3, Points, VideoTexture, CubeTexture, CanvasTexture, DepthTexture, CubeDepthTexture, ExternalTexture, BoxGeometry, CapsuleGeometry, CylinderGeometry, PlaneGeometry, SphereGeometry, UniformsUtils, default_vertex, default_fragment, ShaderMaterial, RawShaderMaterial, MeshStandardMaterial, MeshPhysicalMaterial, MeshLambertMaterial, MeshDepthMaterial, MeshDistanceMaterial, Interpolant, CubicInterpolant, LinearInterpolant, DiscreteInterpolant, BezierInterpolant, KeyframeTrack, BooleanKeyframeTrack, ColorKeyframeTrack, NumberKeyframeTrack, QuaternionLinearInterpolant, QuaternionKeyframeTrack, StringKeyframeTrack, VectorKeyframeTrack, AnimationClip, Cache, LoadingManager, DefaultLoadingManager, Loader, loading2, HttpError, FileLoader, _loading, ImageLoader, TextureLoader, Light, HemisphereLight, _projScreenMatrix, _lightPositionWorld, _lookTarget, LightShadow, _position$2, _quaternion$2, _scale$2, Camera, _v3$1, _minTarget, _maxTarget, PerspectiveCamera, SpotLightShadow, SpotLight, PointLightShadow, PointLight, OrthographicCamera, DirectionalLightShadow, DirectionalLight, LoaderUtils, InstancedBufferGeometry, _errorMap, ImageBitmapLoader, _context, AudioContext2, fov, aspect, CubeCamera, ArrayCamera, Timer, _position$1, _quaternion$1, _scale$1, _forward, _up, AudioListener, Audio2, _position, _quaternion, _scale, _orientation, PositionalAudio, PropertyMixer, _RESERVED_CHARS_RE, _reservedRe, _wordChar, _wordCharOrDot, _directoryRe, _nodeRe, _objectRe, _propertyRe, _trackRe, _supportedObjectNames, Composite, PropertyBinding, AnimationAction, _controlInterpolantsResultBuffer, AnimationMixer, _matrix, Raycaster, _Matrix2, Matrix2;
   var init_three_core = __esm({
     "node_modules/three/build/three.core.js"() {
       /**
@@ -33915,6 +33915,89 @@ postMessage({ t: "started" });
           this.specularIntensityMap = source.specularIntensityMap;
           this.specularColor.copy(source.specularColor);
           this.specularColorMap = source.specularColorMap;
+          return this;
+        }
+      };
+      MeshLambertMaterial = class extends Material {
+        /**
+         * Constructs a new mesh lambert material.
+         *
+         * @param {Object} [parameters] - An object with one or more properties
+         * defining the material's appearance. Any property of the material
+         * (including any property from inherited materials) can be passed
+         * in here. Color values can be passed any type of value accepted
+         * by {@link Color#set}.
+         */
+        constructor(parameters) {
+          super();
+          this.isMeshLambertMaterial = true;
+          this.type = "MeshLambertMaterial";
+          this.color = new Color(16777215);
+          this.map = null;
+          this.lightMap = null;
+          this.lightMapIntensity = 1;
+          this.aoMap = null;
+          this.aoMapIntensity = 1;
+          this.emissive = new Color(0);
+          this.emissiveIntensity = 1;
+          this.emissiveMap = null;
+          this.bumpMap = null;
+          this.bumpScale = 1;
+          this.normalMap = null;
+          this.normalMapType = TangentSpaceNormalMap;
+          this.normalScale = new Vector2(1, 1);
+          this.displacementMap = null;
+          this.displacementScale = 1;
+          this.displacementBias = 0;
+          this.specularMap = null;
+          this.alphaMap = null;
+          this.envMap = null;
+          this.envMapRotation = new Euler();
+          this.combine = MultiplyOperation;
+          this.reflectivity = 1;
+          this.envMapIntensity = 1;
+          this.refractionRatio = 0.98;
+          this.wireframe = false;
+          this.wireframeLinewidth = 1;
+          this.wireframeLinecap = "round";
+          this.wireframeLinejoin = "round";
+          this.flatShading = false;
+          this.fog = true;
+          this.setValues(parameters);
+        }
+        copy(source) {
+          super.copy(source);
+          this.color.copy(source.color);
+          this.map = source.map;
+          this.lightMap = source.lightMap;
+          this.lightMapIntensity = source.lightMapIntensity;
+          this.aoMap = source.aoMap;
+          this.aoMapIntensity = source.aoMapIntensity;
+          this.emissive.copy(source.emissive);
+          this.emissiveMap = source.emissiveMap;
+          this.emissiveIntensity = source.emissiveIntensity;
+          this.bumpMap = source.bumpMap;
+          this.bumpScale = source.bumpScale;
+          this.normalMap = source.normalMap;
+          this.normalMapType = source.normalMapType;
+          this.normalScale.copy(source.normalScale);
+          this.displacementMap = source.displacementMap;
+          this.displacementScale = source.displacementScale;
+          this.displacementBias = source.displacementBias;
+          this.specularMap = source.specularMap;
+          this.alphaMap = source.alphaMap;
+          this.envMap = source.envMap;
+          this.envMapRotation.copy(source.envMapRotation);
+          this.combine = source.combine;
+          this.reflectivity = source.reflectivity;
+          this.envMapIntensity = source.envMapIntensity;
+          this.refractionRatio = source.refractionRatio;
+          this.wireframe = source.wireframe;
+          this.wireframeLinewidth = source.wireframeLinewidth;
+          this.wireframeLinecap = source.wireframeLinecap;
+          this.wireframeLinejoin = source.wireframeLinejoin;
+          this.flatShading = source.flatShading;
+          this.fog = source.fog;
           return this;
         }
       };
@@ -51769,6 +51852,35 @@ if(nswpAirOn>0.){
     copiesKnown.set(mesh, copies);
     return copies;
   }
+  function* trianglesNearInTurns(geometry, { x, y, z }, reach2, tell2, until) {
+    const position = geometry.attributes.position;
+    const { index, drawRange } = geometry;
+    const count3 = index?.count ?? position.count;
+    const from = Math.ceil(drawRange.start / 3) * 3;
+    const to = Math.min(count3, drawRange.start + drawRange.count);
+    const step = RUN_TRIANGLES * 3;
+    let boxes;
+    if (count3 / 3 >= SHAPE_SMALL) {
+      let runs;
+      while (!(runs = makeRuns(geometry, position, until()))) yield;
+      boxes = runs.boxes;
+    }
+    for (let at = 0; at < count3; at += step) {
+      if (at && at % (step * 8) === 0 && performance.now() >= until()) yield;
+      const b = at / step * 6;
+      if (boxes && (boxes[b] > x + reach2 || boxes[b + 3] < x - reach2 || boxes[b + 1] > y + reach2 || boxes[b + 4] < y - reach2 || boxes[b + 2] > z + reach2 || boxes[b + 5] < z - reach2)) continue;
+      for (let i = Math.max(at, from), end = Math.min(at + step, to); i + 2 < end + 0.5; i += 3) {
+        const [p, q2, r] = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
+        const [x1, x2, x3] = [position.getX(p), position.getX(q2), position.getX(r)];
+        if (Math.min(x1, x2, x3) > x + reach2 || Math.max(x1, x2, x3) < x - reach2) continue;
+        const [y1, y2, y3] = [position.getY(p), position.getY(q2), position.getY(r)];
+        if (Math.min(y1, y2, y3) > y + reach2 || Math.max(y1, y2, y3) < y - reach2) continue;
+        const [z1, z2, z3] = [position.getZ(p), position.getZ(q2), position.getZ(r)];
+        if (Math.min(z1, z2, z3) > z + reach2 || Math.max(z1, z2, z3) < z - reach2) continue;
+        tell2(i);
+      }
+    }
+  }
   function runsMade(geometry, position) {
     const known = runsKnown.get(geometry);
     return known && known.index === geometry.index && known.of[2] === position.count && known.of[3] === (geometry.index?.count ?? -1) ? known : null;
@@ -51905,6 +52017,555 @@ if(nswpAirOn>0.){
     }
   });
 
+  // packages/sdk/src/bullet-holes.ts
+  function clipToReach(points, reach2) {
+    let from = points;
+    let whole2 = true;
+    for (let k = 0; k < points.length && whole2; k++) whole2 = Math.abs(points[k]) <= reach2;
+    if (whole2) return points;
+    for (let axis = 0; axis < 3 && from.length; axis++) for (const side of [1, -1]) {
+      const to = [];
+      const n = from.length / 3;
+      for (let i = 0; i < n; i++) {
+        const a = i * 3;
+        const b = (i + 1) % n * 3;
+        const da = reach2 - side * from[a + axis];
+        const db = reach2 - side * from[b + axis];
+        if (da >= 0) to.push(from[a], from[a + 1], from[a + 2]);
+        if (da >= 0 !== db >= 0) {
+          const t = da / (da - db);
+          for (let k = 0; k < 3; k++) to.push(from[a + k] + (from[b + k] - from[a + k]) * t);
+        }
+      }
+      from = to;
+      if (from.length < 9) return [];
+    }
+    return from;
+  }
+  function awayFrom(x, y, z, piece, face) {
+    const n = piece.length / 3;
+    const off = (x - piece[0]) * face[0] + (y - piece[1]) * face[1] + (z - piece[2]) * face[2];
+    let inside = true;
+    let least = Infinity;
+    for (let i = 0; i < n; i++) {
+      const a = i * 3;
+      const b = (i + 1) % n * 3;
+      const [ex, ey, ez] = [piece[b] - piece[a], piece[b + 1] - piece[a + 1], piece[b + 2] - piece[a + 2]];
+      const [px, py, pz] = [x - piece[a], y - piece[a + 1], z - piece[a + 2]];
+      if ((ey * pz - ez * py) * face[0] + (ez * px - ex * pz) * face[1] + (ex * py - ey * px) * face[2] < 0) inside = false;
+      const long = ex * ex + ey * ey + ez * ez;
+      const t = long ? Math.min(1, Math.max(0, (px * ex + py * ey + pz * ez) / long)) : 0;
+      least = Math.min(least, (px - ex * t) ** 2 + (py - ey * t) ** 2 + (pz - ez * t) ** 2);
+    }
+    return inside ? off * off : least;
+  }
+  function touches(a, b) {
+    for (let k = 0; k < 3; k++) if (a.box[k] > b.box[k + 3] || b.box[k] > a.box[k + 3]) return false;
+    const [p1, p2] = [a.points, b.points];
+    for (let i = 0; i < p1.length; i += 3) for (let k = 0; k < p2.length; k += 3) {
+      if (Math.abs(p1[i] - p2[k]) < TOUCH2 / 2 && Math.abs(p1[i + 1] - p2[k + 1]) < TOUCH2 / 2 && Math.abs(p1[i + 2] - p2[k + 2]) < TOUCH2 / 2) return true;
+    }
+    for (const [p, q2] of [[a, b], [b, a]]) {
+      for (let k = 0; k < p.points.length; k += 3) if (awayFrom(p.points[k], p.points[k + 1], p.points[k + 2], q2.points, q2.face) < TOUCH2 * TOUCH2) return true;
+    }
+    return false;
+  }
+  function isLevel(pieces, reach2) {
+    let covered = 0;
+    for (const { points, box } of pieces) {
+      if (box[5] > 5e-4 || box[2] < -5e-4 - TOUCH2) return false;
+      for (let a = 0, n = points.length, b = n - 3; a < n; b = a, a += 3) covered += (points[b] * points[a + 1] - points[a] * points[b + 1]) / 2;
+    }
+    return Math.abs(covered / (4 * reach2 * reach2) - 1) < 0.01;
+  }
+  function* cutInTurns(mesh, matrixWorld, frame2, reach2, way, until) {
+    const cutTo = new Matrix4(), cutAt = new Vector3();
+    const out = { at: [], normal: [], index: [], whole: reach2 };
+    const { geometry } = mesh;
+    const position = geometry.attributes.position;
+    if (!position) return out;
+    cutTo.copy(frame2).invert();
+    const along = cutAt.copy(way).transformDirection(cutTo).clone();
+    cutTo.multiply(matrixWorld);
+    cutBack.copy(cutTo).invert();
+    cutAt.setFromMatrixPosition(cutBack);
+    const e = cutBack.elements;
+    const stretch = Math.sqrt(3) * Math.sqrt(Math.max(e[0] ** 2 + e[1] ** 2 + e[2] ** 2, e[4] ** 2 + e[5] ** 2 + e[6] ** 2, e[8] ** 2 + e[9] ** 2 + e[10] ** 2));
+    const turned = cutTo.determinant() < 0;
+    const { index } = geometry;
+    let pieces = [];
+    const near2 = [];
+    yield* trianglesNearInTurns(geometry, cutAt, reach2 * stretch, (first2) => near2.push(first2), until);
+    for (let i = 0; near2.length > MOST_NEAR && i < 4; i++) {
+      reach2 *= Math.sqrt(MOST_NEAR / near2.length) * 0.95;
+      near2.length = 0;
+      yield* trianglesNearInTurns(geometry, cutAt, reach2 * stretch, (first2) => near2.push(first2), until);
+    }
+    out.whole = reach2;
+    let examined = 0;
+    for (const first2 of near2) {
+      if (++examined % 8 === 0 && performance.now() >= until()) yield;
+      const corner2 = (k, to) => to.fromBufferAttribute(position, index ? index.getX(first2 + k) : first2 + k).applyMatrix4(cutTo);
+      corner2(0, cutA);
+      corner2(turned ? 2 : 1, cutB);
+      corner2(turned ? 1 : 2, cutC);
+      cutFace.crossVectors(cutB.sub(cutA), cutC.sub(cutA));
+      const size = cutFace.length();
+      if (size < 1e-12) continue;
+      cutFace.divideScalar(size);
+      if (cutFace.dot(along) > 0.2) continue;
+      const points = clipToReach([cutA.x, cutA.y, cutA.z, cutA.x + cutB.x, cutA.y + cutB.y, cutA.z + cutB.z, cutA.x + cutC.x, cutA.y + cutC.y, cutA.z + cutC.z], reach2);
+      if (!points.length) continue;
+      const face = [cutFace.x, cutFace.y, cutFace.z];
+      const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+      for (let k = 0; k < points.length; k++) {
+        const a = k % 3;
+        box[a] = Math.min(box[a], points[k] - TOUCH2);
+        box[a + 3] = Math.max(box[a + 3], points[k]);
+      }
+      pieces.push({ points, face, box, near: awayFrom(0, 0, 0, points, face) });
+    }
+    if (pieces.length > 32 && isLevel(pieces, reach2)) return levelGround(reach2);
+    pieces.sort((a, b) => a.near - b.near);
+    const most = HOLES.triangles * 2;
+    if (pieces.length > most) {
+      out.whole = Math.min(reach2, Math.sqrt(pieces[most].near));
+      pieces = pieces.slice(0, most);
+    }
+    const first = pieces.shift();
+    if (!first || first.near > TOUCH2 * TOUCH2 * 4) return out;
+    const open3 = [first];
+    while (open3.length) {
+      let next = 0;
+      for (let i = 1; i < open3.length; i++) if (open3[i].near < open3[next].near) next = i;
+      const [piece] = open3.splice(next, 1);
+      const { points, face } = piece;
+      const base = out.at.length / 3;
+      const n = points.length / 3;
+      if (base + n > HOLES.corners || out.index.length / 3 + n - 2 > HOLES.triangles) {
+        out.whole = Math.min(out.whole, Math.sqrt(piece.near));
+        break;
+      }
+      for (let k = 0; k < points.length; k += 3) {
+        out.at.push(points[k], points[k + 1], points[k + 2]);
+        out.normal.push(...face);
+      }
+      for (let k = 2; k < n; k++) out.index.push(base, base + k - 1, base + k);
+      let kept3 = 0;
+      for (let j = 0; j < pieces.length; j++) {
+        if (++examined % 64 === 0 && performance.now() >= until()) yield;
+        const other2 = pieces[j];
+        if (touches(piece, other2)) open3.push(other2);
+        else pieces[kept3++] = other2;
+      }
+      pieces.length = kept3;
+    }
+    return out;
+  }
+  function holeMaterial(steps = 12) {
+    const m = new MeshLambertMaterial({
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+      blending: CustomBlending,
+      blendSrc: SrcAlphaFactor,
+      blendDst: OneMinusSrcAlphaFactor,
+      blendSrcAlpha: ZeroFactor,
+      blendDstAlpha: OneFactor
+    });
+    m.name = "nswp-bullet-holes";
+    m.onBeforeCompile = (shader) => {
+      shader.vertexShader = "attribute vec3 holeAt;attribute vec4 holeHow,holeTurn;" + HOLE_COMMON + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvHoleAt=holeAt;vHoleHow=holeHow;vHoleTurn=holeTurn;");
+      shader.fragmentShader = `#define HOLE_STEPS ${steps}
+` + HOLE_COMMON + HOLE_TURN + holeShape + shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + holeSurface).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif(holeNormal.z>0.)normal=normalize((viewMatrix*vec4(holeTurned(vHoleTurn,holeNormal),0.)).xyz);").replace("#include <opaque_fragment>", "outgoingLight*=holePaint;\n#include <opaque_fragment>\n// Preserve the rim even when the room capture writes face depth here.\ngl_FragColor.a=cover;");
+    };
+    m.customProgramCacheKey = () => "nswp-bullet-holes-" + steps;
+    return m;
+  }
+  function shapeAt(g) {
+    const p = g.attributes.position;
+    return { p, version: pointVersion(p), index: g.index, order: g.index?.version, count: p?.count, indices: g.index?.count, start: g.drawRange.start, length: g.drawRange.count };
+  }
+  function sameShape(s, g) {
+    return s.p === g.attributes.position && s.version === pointVersion(s.p) && s.index === g.index && s.order === g.index?.version && s.count === s.p?.count && s.indices === g.index?.count && s.start === g.drawRange.start && s.length === g.drawRange.count;
+  }
+  function instanceSlot(hit) {
+    const batch = hit.object;
+    const i = hit.instanceId;
+    if (i !== void 0 && batch.isInstancedMesh) return batch.nswpInstanceSlot?.(i) ?? { index: i };
+  }
+  function createBulletHoles(scene, first) {
+    const { most, corners: corners2, triangles } = HOLES;
+    const geometry = new BufferGeometry();
+    const list = (size) => new BufferAttribute(new Float32Array(most * corners2 * size), size).setUsage(DynamicDrawUsage);
+    const [position, normal, at, how, turn2] = [list(3), list(3), list(3), list(4), list(4)];
+    for (const [name2, a] of Object.entries({ position, normal, holeAt: at, holeHow: how, holeTurn: turn2 })) geometry.setAttribute(name2, a);
+    const index = new BufferAttribute(new Uint16Array(most * triangles * 3), 1).setUsage(DynamicDrawUsage);
+    geometry.setIndex(index);
+    geometry.setDrawRange(0, 0);
+    const mesh = new Mesh(geometry, holeMaterial());
+    mesh.name = "nswp-bullet-holes";
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 2;
+    mesh.userData.nswpNoHit = mesh.userData.nswpNoLampShadow = true;
+    mesh.raycast = () => {
+    };
+    scene.add(mesh);
+    const slots = Array.from({ length: most }, () => null);
+    const waiting3 = [];
+    let nth = 0;
+    let again = 0, picture2 = 0, until = 0;
+    const deadline = () => until;
+    let reorder = false;
+    const info = { holes: 0, triangles: 0, waiting: 0, cutMs: 0 };
+    const [world2, frame2, v2, n, side, up, from, to] = [new Matrix4(), new Matrix4(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    const q2 = new Quaternion();
+    const ones = new Vector3();
+    const matrixOf = (on4, into) => on4.copy ? into.multiplyMatrices(on4.mesh.matrixWorld, on4.copy) : into.copy(on4.mesh.matrixWorld);
+    const onOf = (hit) => {
+      const mesh2 = hit.object;
+      mesh2.updateWorldMatrix(true, false);
+      let copy = null;
+      if (mesh2.isInstancedMesh && hit.instanceId !== void 0) mesh2.getMatrixAt(hit.instanceId, copy = new Matrix4());
+      const on4 = { mesh: mesh2, copy, instance: instanceSlot(hit), matrix: new Matrix4(), geometry: mesh2.geometry, shape: shapeAt(mesh2.geometry) };
+      matrixOf(on4, on4.matrix);
+      return on4;
+    };
+    const frameOf = (hit, on4, way) => {
+      if (hit.face) n.copy(hit.face.normal).applyNormalMatrix(normalMatrix.getNormalMatrix(on4.matrix));
+      else n.copy(way).negate();
+      n.normalize();
+      if (n.dot(way) > 0) n.negate();
+      up.set(0, 1, 0);
+      if (Math.abs(n.y) > 0.9) up.set(0, 0, 1);
+      side.crossVectors(up, n).normalize();
+      up.crossVectors(n, side);
+      return frame2.makeBasis(side, up, n).setPosition(hit.point);
+    };
+    const normalMatrix = new Matrix3();
+    const write = (slot) => {
+      const hole = slots[slot];
+      const { ground } = hole;
+      const base = slot * corners2;
+      if (!ground) return;
+      frame2.multiplyMatrices(matrixOf(hole.on, world2), hole.frame);
+      frame2.decompose(v2, q2, ones);
+      const count3 = ground.at.length / 3;
+      for (let k = 0; k < count3; k++) {
+        const i = base + k;
+        at.setXYZ(i, ground.at[k * 3], ground.at[k * 3 + 1], ground.at[k * 3 + 2]);
+        v2.fromArray(ground.at, k * 3).applyMatrix4(frame2);
+        position.setXYZ(i, v2.x, v2.y, v2.z);
+        v2.fromArray(ground.normal, k * 3).applyQuaternion(q2);
+        normal.setXYZ(i, v2.x, v2.y, v2.z);
+        how.setXYZW(i, hole.size, hole.seed, HOLE_KINDS[hole.kind], ground.whole);
+        turn2.setXYZW(i, q2.x, q2.y, q2.z, q2.w);
+      }
+      for (const a of [position, normal, at, how, turn2]) {
+        a.addUpdateRange(base * a.itemSize, count3 * a.itemSize);
+        a.needsUpdate = true;
+      }
+    };
+    const order = () => {
+      let k = 0;
+      const array = index.array;
+      const shown5 = slots.map((hole, slot) => ({ hole, slot })).filter((s) => !!s.hole?.shown && !!s.hole.ground).sort((a, b) => a.hole.nth - b.hole.nth);
+      for (const { hole, slot } of shown5) for (const i of hole.ground.index) array[k++] = slot * corners2 + i;
+      geometry.setDrawRange(0, k);
+      index.clearUpdateRanges();
+      if (k) index.addUpdateRange(0, k);
+      index.needsUpdate = k > 0;
+      mesh.visible = k > 0;
+      info.holes = shown5.length;
+      info.triangles = k / 3;
+    };
+    const resume = (slot) => {
+      const hole = slots[slot], { on: on4 } = hole;
+      if (!hole.work) {
+        frame2.multiplyMatrices(matrixOf(on4, world2), hole.frame);
+        frame2.decompose(v2, q2, ones);
+        frame2.compose(v2, q2, ones.set(1, 1, 1));
+        hole.frame.copy(world2).invert().multiply(frame2);
+        const reach2 = hole.radius * HOLE_SIZE[hole.kind].dust;
+        const bends = on4.mesh.isSkinnedMesh || !!on4.mesh.morphTargetInfluences?.length;
+        if (bends) hole.ground = levelGround(reach2);
+        else hole.work = cutInTurns(on4.mesh, world2, frame2, reach2, v2.copy(hole.way).transformDirection(world2), deadline);
+      }
+      if (hole.work) {
+        const part = hole.work.next();
+        if (!part.done) return false;
+        hole.work = void 0;
+        hole.ground = part.value;
+      }
+      const ground = hole.ground;
+      if (!ground.index.length || ground.whole <= 0) return true;
+      hole.size = Math.min(hole.radius, ground.whole / 1.4);
+      on4.matrix.copy(matrixOf(on4, world2));
+      hole.shown = true;
+      write(slot);
+      reorder = true;
+      return true;
+    };
+    const there = (o) => {
+      let top = o;
+      let seen2 = top.visible;
+      while (top.parent) seen2 = (top = top.parent).visible && seen2;
+      return seen2 && top === scene;
+    };
+    const same = ({ on: on4 }) => on4.mesh.geometry === on4.geometry && sameShape(on4.shape, on4.geometry);
+    const lookAgain = (slot) => {
+      const hole = slots[slot];
+      frame2.multiplyMatrices(matrixOf(hole.on, world2), hole.frame);
+      v2.setFromMatrixPosition(frame2);
+      n.setFromMatrixColumn(frame2, 2).normalize();
+      const hit = first?.(from.copy(v2).addScaledVector(n, 0.02), to.copy(v2).addScaledVector(n, -0.01));
+      const lies = !!hit?.face && hit.point.distanceTo(v2) < 0.012;
+      if (lies && there(hit.object)) {
+        const on4 = onOf(hit);
+        hole.way.transformDirection(world2).transformDirection(up2.copy(on4.matrix).invert());
+        hole.frame.copy(up2).multiply(frame2.setPosition(hit.point));
+        hole.on = on4;
+        hole.ground = null;
+        hole.retry = void 0;
+        hole.missed = void 0;
+        waiting3.push(slot);
+        return true;
+      }
+      return false;
+    };
+    const up2 = new Matrix4();
+    const unqueue = (slot) => {
+      const had = waiting3.indexOf(slot);
+      if (had >= 0) waiting3.splice(had, 1);
+    };
+    const forget = (slot) => {
+      if (slots[slot]?.shown) reorder = true;
+      slots[slot] = null;
+      unqueue(slot);
+      info.waiting = waiting3.length;
+    };
+    return {
+      mesh,
+      info,
+      forget,
+      add(hit, way, kind, size = HOLE_SIZE[kind].rim, slot = nth % most) {
+        forget(slot);
+        const on4 = onOf(hit);
+        const inv = new Matrix4().copy(on4.matrix).invert();
+        const seed = Math.random() * 90 + 1, radius = size * (0.88 + Math.random() * 0.24);
+        slots[slot] = { on: on4, frame: inv.clone().multiply(frameOf(hit, on4, way)), way: way.clone().normalize().transformDirection(inv), kind, size: radius, radius, seed, nth: nth++, ground: null, shown: false };
+        waiting3.push(slot);
+        info.waiting = waiting3.length;
+      },
+      update() {
+        for (const a of [position, normal, at, how, turn2]) a.clearUpdateRanges();
+        picture2++;
+        let check2 = -1;
+        for (let k = 0; k < most; k++) {
+          const slot = (again + k) % most;
+          const hole = slots[slot];
+          if (!hole) continue;
+          const { on: on4 } = hole;
+          const many = on4.mesh;
+          const present = !on4.instance || on4.instance.index < many.count;
+          if (present && on4.instance) many.getMatrixAt(on4.instance.index, on4.copy);
+          if (!present || !there(on4.mesh) || !same(hole)) {
+            if (hole.shown) {
+              hole.shown = false;
+              reorder = true;
+            }
+            if (hole.retry === void 0) {
+              unqueue(slot);
+              hole.work = void 0;
+              hole.retry = picture2;
+            }
+            if (first && check2 < 0 && (hole.retry <= picture2 || hole.missed && !sameShape(hole.missed, on4.mesh.geometry))) check2 = slot;
+            continue;
+          }
+          if (hole.retry !== void 0) {
+            hole.retry = void 0;
+            hole.missed = void 0;
+            if (!hole.ground) waiting3.push(slot);
+          }
+          if (!hole.ground?.index.length || hole.ground.whole <= 0) continue;
+          if (!hole.shown) {
+            hole.shown = true;
+            reorder = true;
+          }
+          matrixOf(on4, world2);
+          if (!closeTo(world2, on4.matrix)) {
+            on4.matrix.copy(world2);
+            write(slot);
+          }
+        }
+        const began = performance.now();
+        until = began + HOLES.ms - 0.1;
+        if (check2 >= 0 && (!waiting3.length || picture2 % 2 === 0)) {
+          again = (check2 + 1) % most;
+          if (!lookAgain(check2)) {
+            const h = slots[check2];
+            h.retry = picture2 + 30;
+            h.missed = shapeAt(h.on.mesh.geometry);
+          }
+        }
+        while (waiting3.length && performance.now() < until) {
+          const slot = waiting3[0];
+          if (!resume(slot)) break;
+          waiting3.shift();
+        }
+        info.cutMs = performance.now() - began;
+        info.waiting = waiting3.length;
+        if (reorder) {
+          order();
+          reorder = false;
+        }
+      },
+      dispose() {
+        mesh.removeFromParent();
+        geometry.dispose();
+        mesh.material.dispose();
+      }
+    };
+  }
+  var HOLES, HOLE_KINDS, HOLE_SIZE, cutA, cutB, cutC, cutFace, cutBack, TOUCH2, MOST_NEAR, levelGround, HOLE_COMMON, HOLE_TURN, linear, holeShape, holeSurface, pointVersion, closeTo;
+  var init_bullet_holes = __esm({
+    "packages/sdk/src/bullet-holes.ts"() {
+      "use strict";
+      init_three_module();
+      init_first_shape();
+      HOLES = { most: 32, corners: 192, triangles: 128, ms: 0.5 };
+      HOLE_KINDS = { concrete: 0, metal: 1, wood: 2, ground: 3 };
+      HOLE_SIZE = {
+        concrete: { rim: 0.035, dust: 2.4 },
+        metal: { rim: 0.017, dust: 2.6 },
+        wood: { rim: 0.02, dust: 2.2 },
+        ground: { rim: 0.05, dust: 2 }
+      };
+      cutA = new Vector3();
+      cutB = new Vector3();
+      cutC = new Vector3();
+      cutFace = new Vector3();
+      cutBack = new Matrix4();
+      TOUCH2 = 1e-3;
+      MOST_NEAR = 600;
+      levelGround = (reach2) => ({ at: [-reach2, -reach2, 0, reach2, -reach2, 0, reach2, reach2, 0, -reach2, reach2, 0], normal: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], index: [0, 1, 2, 0, 2, 3], whole: reach2 });
+      HOLE_COMMON = /* glsl */
+      `
+varying vec3 vHoleAt;flat varying vec4 vHoleHow,vHoleTurn;
+`;
+      HOLE_TURN = /* glsl */
+      `
+vec3 holeTurned(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+`;
+      linear = (hex) => `vec3(${new Color(hex).toArray().map((n) => n.toFixed(4)).join(",")})`;
+      holeShape = /* glsl */
+      `
+float holeHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+/** Smooth and random, from -1 to 1. */
+float holeNoise(vec2 p){
+  vec2 i=floor(p),f=p-i;f*=f*(3.-2.*f);
+  return 2.*mix(mix(holeHash(i),holeHash(i+vec2(1.,0.)),f.x),mix(holeHash(i+vec2(0.,1.)),holeHash(i+1.),f.x),f.y)-1.;
+}
+// vHoleHow: how wide to its rim in meters, its own number, what it is broken into, and how far from the hit its ground is all there.
+/** Its own number once more, for its fine grain. */
+float holeFine(){return vHoleHow.y*7.31+3.;}
+float holeWide(vec2 p){
+  float r=length(p);vec2 d=p/max(r,1e-6);
+  int kind=int(vHoleHow.z+.5);
+  float jag=kind==${HOLE_KINDS.metal}?.03:kind==${HOLE_KINDS.wood}?.2:.10;
+  return vHoleHow.x*(1.+(kind==${HOLE_KINDS.metal}?.08:.20)*holeNoise(d*1.6+vHoleHow.y)+jag*holeNoise(d*(kind==${HOLE_KINDS.wood}?5.:3.4)+vHoleHow.y+19.));
+}
+/** Wood breaks out along its grain. */
+vec2 holeAlong(vec2 p){return int(vHoleHow.z+.5)==${HOLE_KINDS.wood}?vec2(p.x*1.5,p.y*.62):p;}
+/** How deep the dish is at its deepest, without the bore, and how wide the bore is. */
+vec2 holeDeep(){
+  int kind=int(vHoleHow.z+.5);
+  return kind==${HOLE_KINDS.metal}?vec2(.0045,.0050):kind==${HOLE_KINDS.wood}?vec2(.0065,.0046):kind==${HOLE_KINDS.ground}?vec2(.02,0.):vec2(.009+.10*vHoleHow.x,.0052);
+}
+/** What is broken out there: how deep, in meters. q: 0 in the middle, 1 at the rim. */
+float holeDish(vec2 at,out float q){
+  vec2 p=holeAlong(at);
+  q=length(p)/holeWide(p);
+  if(q>=1.)return 0.;
+  int kind=int(vHoleHow.z+.5);
+  float deep=holeDeep().x,up=1.-q;
+  if(kind==${HOLE_KINDS.metal})return .0004+(deep-.0004)*pow(up,1.4);
+  if(kind==${HOLE_KINDS.wood})return .0012+(deep-.0012)*pow(up,.8)+.0016*holeNoise(vec2(at.x*420.,at.y*38.)+holeFine())*(1.-smoothstep(.8,1.,q));
+  if(kind==${HOLE_KINDS.ground})return deep*up*up*(3.-2.*up)+.002*holeNoise(at*110.+holeFine())*(1.-smoothstep(.7,1.,q));
+  return .0022+(deep-.0022)*pow(up,.75)+.0032*holeNoise(at*95.+holeFine())*(1.-smoothstep(.75,1.,q));
+}
+`;
+      holeSurface = /* glsl */
+      `
+vec3 holeNormal=vec3(0.),holePaint;float cover;
+{
+  float far=length(vViewPosition),amount=1.-smoothstep(1.8,3.,far),q;
+  int kind=int(vHoleHow.z+.5);
+  vec3 at=vHoleAt;
+  vec2 deep=holeDeep();
+  float dish=holeDish(at.xy,q),soft=clamp(fwidth(q),.02,.6),grain=1.-smoothstep(1.2,3.,far);
+  // On a side of the thing, or on what stands beside it, it counts from the hit straight there.
+  float round1=length(vec3(at.xy,at.z*1.2))/vHoleHow.x;
+  if(at.z>.0015)q=max(q,round1);
+  bool gone=q<1.&&at.z>-dish;
+  float inside=1.-smoothstep(1.-soft,1.,q);
+  if(at.z<-.0015)inside*=1.-smoothstep(.75,1.05,round1);
+  float shut=0.,bore=0.;
+  if(gone&&amount>0.){
+    // On from the surface till the end of what is broken out.
+    vec3 way=normalize(holeTurned(vec4(-vHoleTurn.xyz,vHoleTurn.w),(vec4(-vViewPosition,0.)*viewMatrix).xyz));
+    float span=min((deep.x+.003)*amount/max(-way.z,.12),vHoleHow.x*1.6),t=0.,before=0.,u;
+    for(int i=0;i<HOLE_STEPS;i++){
+      before=t;t+=span/float(HOLE_STEPS);
+      vec3 p=at+way*t;
+      if(p.z<-holeDish(p.xy,u)*amount)break;
+    }
+    for(int i=0;i<3;i++){float half1=.5*(before+t);vec3 p=at+way*half1;if(p.z<-holeDish(p.xy,u)*amount)t=half1;else before=half1;}
+    at+=way*t;
+    dish=holeDish(at.xy,u);
+    q=min(u,1.);
+  }
+  float r=length(at.xy);
+  if(gone){
+    const float e=.0012;float u;
+    vec2 slope=vec2(holeDish(at.xy+vec2(e,0.),u)-holeDish(at.xy-vec2(e,0.),u),holeDish(at.xy+vec2(0.,e),u)-holeDish(at.xy-vec2(0.,e),u))/(2.*e);
+    holeNormal=normalize(vec3(clamp(slope,-2.2,2.2)*mix(.35,1.,amount),1.));
+    shut=clamp(dish/deep.x,0.,1.)*(kind==${HOLE_KINDS.metal}?.25:.42);
+    bore=deep.y>0.?1.-smoothstep(deep.y*.92,deep.y*1.08+fwidth(r),r):0.;
+  }
+  vec3 stone=mix(mix(${linear(9669758)},${linear(10590860)},.35+.35*holeNoise(at.xy*60.+holeFine())),${linear(7300954)},.3+.3*holeNoise(at.xy*24.+vHoleHow.y));
+  vec3 steel=mix(${linear(10987944)},${linear(6963496)},.45*smoothstep(.35,1.,q)*(.5+.5*holeNoise(at.xy*150.+holeFine())));
+  vec3 timber=mix(${linear(13082475)},${linear(9266232)},.4+.4*holeNoise(vec2(at.x*700.,at.y*45.)+holeFine()));
+  vec3 soil=mix(${linear(4864554)},${linear(6968637)},.5+.5*holeNoise(at.xy*70.+holeFine()));
+  holePaint=kind==${HOLE_KINDS.metal}?steel:kind==${HOLE_KINDS.wood}?timber:kind==${HOLE_KINDS.ground}?soil:stone;
+  if(kind==${HOLE_KINDS.concrete})holePaint*=1.12-.12*(1.-smoothstep(.94,1.,q));
+  if(grain>0.&&kind!=${HOLE_KINDS.metal})holePaint*=1.+grain*(.22*holeNoise(at.xy*420.+holeFine())+.16*holeNoise(at.xy*1100.+vHoleHow.y));
+  holePaint*=(1.-.72*shut);
+  holePaint=mix(holePaint,${linear(723465)}*.3,bore);
+  // Round about it: dust that settled, or paint that is scorched and gone dull.
+  float dust=kind==${HOLE_KINDS.metal}?2.6:kind==${HOLE_KINDS.wood}?2.2:2.4,out1=round1*(1.+.18*holeNoise(vHoleAt.xy*40.+vHoleHow.y));
+  float lies=(1.-smoothstep(.8,dust,out1))*(kind==${HOLE_KINDS.metal}?.34:kind==${HOLE_KINDS.wood}?.22:.30);
+  vec3 powder=kind==${HOLE_KINDS.metal}?${linear(2827553)}:kind==${HOLE_KINDS.wood}?${linear(3812381)}:kind==${HOLE_KINDS.ground}?${linear(3352604)}:${linear(10590860)};
+  // It runs out before its ground does, or the end of that would be seen.
+  float ends=1.-smoothstep(.72,.98,length(vHoleAt)/vHoleHow.w);
+  lies*=ends;inside*=ends;
+  cover=inside+lies*(1.-inside);
+  holePaint=mix(powder,holePaint,inside/max(cover,1e-4));
+  diffuseColor.a=cover;
+  if(cover<.004)discard;
+  // Lit as if it were the wall, and its own color laid on afterwards: else a strong lamp bleaches it.
+  diffuseColor.rgb=vec3(.36);
+  holePaint/=.36;
+}
+`;
+      pointVersion = (p) => p && ("data" in p ? p.data.version : p.version);
+      closeTo = (a, b) => a.elements.every((x, i) => Math.abs(x - b.elements[i]) < 1e-6);
+    }
+  });
+
   // packages/sdk/src/bullets.ts
   function createBulletStreak(chosen) {
     const edge = chosen ? new Color(chosen) : STREAK_EDGE;
@@ -51979,13 +52640,20 @@ if(nswpAirOn>0.){
     if (material?.transparent && material.opacity < 0.7) return "glass";
     return "concrete";
   }
-  function createStrikes(scene) {
+  function createStrikes(scene, first) {
+    let holes = null;
     const marks = new InstancedMesh(new PlaneGeometry(1, 1), markInk(), STRIKES.marks);
     const put = Array.from({ length: STRIKES.marks }, () => null);
     const nowhere = new Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < STRIKES.marks; i++) marks.setMatrixAt(i, nowhere);
     marks.instanceColor = new InstancedBufferAttribute(new Float32Array(STRIKES.marks * 3), 3);
     let nextMark = 0;
+    const basis = new Matrix4();
+    const mounted = (on4, instance) => {
+      if (!instance) return on4.matrixWorld;
+      on4.getMatrixAt(instance.index, basis);
+      return basis.premultiply(on4.matrixWorld);
+    };
     const quad = new PlaneGeometry(1, 1);
     const bits = new InstancedBufferGeometry();
     bits.index = quad.index;
@@ -52057,7 +52725,10 @@ void main(){
       };
       scene.add(mesh);
     }
-    const info = { marks: 0, bits: 0, last: null };
+    let flat = 0;
+    const info = { get marks() {
+      return flat + (holes ? holes.info.holes + holes.info.waiting : 0);
+    }, bits: 0, last: null, holes: null };
     const [normal, side, up, m, c, v2] = [new Vector3(), new Vector3(), new Vector3(), new Matrix4(), new Color(), new Vector3()];
     const lit = () => Math.min(1.1, itemLightNow() ?? 0.9);
     return {
@@ -52078,20 +52749,32 @@ void main(){
         side.set(0, 1, 0).cross(normal);
         if (side.lengthSq() < 1e-4) side.set(1, 0, 0).cross(normal);
         side.normalize();
-        if (what.mark) {
+        const slot = what.mark ? nextMark++ % STRIKES.marks : -1;
+        if (slot >= 0 && put[slot]) {
+          put[slot] = null;
+          flat--;
+          marks.setMatrixAt(slot, nowhere);
+          marks.instanceMatrix.needsUpdate = true;
+          marks.visible = flat > 0;
+        }
+        if (kind in HOLE_KINDS && kind !== "ground") {
+          if (!holes) holes = createBulletHoles(scene, first), info.holes = holes.info;
+          holes.add(hit, way, kind, void 0, slot);
+        } else if (what.mark) {
           const turn2 = Math.random() * Math.PI * 2;
           const size = what.mark * (0.85 + Math.random() * 0.3);
           side.applyAxisAngle(normal, turn2);
           up.crossVectors(normal, side);
           m.makeBasis(side, up, normal).scale(v2.setScalar(size)).setPosition(v2.copy(hit.point).addScaledVector(normal, 2e-3));
-          const i = nextMark++ % STRIKES.marks;
-          put[i] = { on: hit.object, at: new Matrix4().copy(hit.object.matrixWorld).invert().multiply(m) };
+          const i = slot, instance = instanceSlot(hit);
+          holes?.forget(i);
+          put[i] = { on: many, instance, shape: shapeAt(many.geometry), at: new Matrix4().copy(mounted(many, instance)).invert().multiply(m) };
           marks.setMatrixAt(i, m);
           marks.instanceColor.setXYZ(i, ...what.rim);
           marks.instanceMatrix.needsUpdate = true;
           marks.instanceColor.needsUpdate = true;
           marks.visible = true;
-          info.marks = Math.min(STRIKES.marks, info.marks + 1);
+          flat++;
         }
         const own3 = struckMaterial(hit);
         const light = lit();
@@ -52115,6 +52798,7 @@ void main(){
       },
       update(dt) {
         now.value += dt;
+        holes?.update();
         if (air.visible && now.value > quietAt) {
           air.visible = false;
           now.value = quietAt = 0;
@@ -52128,9 +52812,8 @@ void main(){
           let top = p.on;
           let seen2 = top.visible;
           while (top.parent) seen2 = (top = top.parent).visible && seen2;
-          if (top !== scene) put[i] = null;
-          m.multiplyMatrices(p.on.matrixWorld, p.at);
-          if (top !== scene || !seen2) m.copy(nowhere);
+          if (top !== scene || !seen2 || p.instance && p.instance.index >= p.on.count || !sameShape(p.shape, p.on.geometry)) m.copy(nowhere);
+          else m.multiplyMatrices(mounted(p.on, p.instance), p.at);
           const was = marks.instanceMatrix.array;
           for (let k = 0; k < 16; k++) if (Math.abs(was[i * 16 + k] - m.elements[k]) > 1e-5) {
             marks.setMatrixAt(i, m);
@@ -52141,6 +52824,7 @@ void main(){
         if (moved2) marks.instanceMatrix.needsUpdate = true;
       },
       dispose() {
+        holes?.dispose();
         for (const mesh of [marks, air]) {
           mesh.removeFromParent();
           mesh.geometry.dispose();
@@ -52157,6 +52841,7 @@ void main(){
       "use strict";
       init_dist();
       init_three_module();
+      init_bullet_holes();
       init_item_light();
       BULLET_STREAK = { seconds: 1 / 50, width: 0.015, dots: 1.5 };
       MADE_OF = ["concrete", "metal", "wood", "ground", "water", "glass"];
@@ -52186,7 +52871,7 @@ void main(){
         const m = hit.object.material;
         return (Array.isArray(m) ? m[hit.face?.materialIndex ?? 0] : m) ?? null;
       };
-      STRIKES = { marks: 32, bits: 128 };
+      STRIKES = { marks: HOLES.most, bits: 128 };
       STRUCK = {
         concrete: { mark: 0.07, rim: [0.5, 0.48, 0.45], bits: [{ n: 6, color: "#a8a198", own: true, size: 0.1, speed: 1.6, falls: 0.4, life: 0.75, wide: 0.5 }, { n: 5, color: "#8d867c", own: true, size: 7e-3, speed: 4, falls: 9.8, life: 0.6, wide: 0.9 }] },
         metal: { mark: 0.045, rim: [0.95, 1, 1], bits: [{ n: 9, color: "#ffb35a", glow: 1, size: 4e-3, speed: 7, falls: 9.8, life: 0.32, wide: 0.9 }, { n: 1, color: "#ffe2b0", glow: 1, size: 0.09, speed: 0, falls: 0, life: 0.06, wide: 0 }] },
@@ -53256,6 +53941,7 @@ void main(){
       }
       return f > 1 ? null : { f, at: a.clone().addScaledVector(way, f), hit: onWorld ? hit : null };
     };
+    const strikesNow = () => strikes ?? (strikes = createStrikes(o.scene, (from, to) => firstOn(from, to)?.hit));
     const fly = (thing, dt) => {
       const a = new Vector3().fromArray(shotAt(thing.shot, thing.t));
       const b = new Vector3().fromArray(shotAt(thing.shot, thing.t + dt));
@@ -53282,7 +53968,7 @@ void main(){
           done = () => {
             stick(thing, hit.point, hit.object, "world");
             if (thing.shot.slows) {
-              const on4 = (strikes ?? (strikes = createStrikes(o.scene))).hit(hit, step);
+              const on4 = strikesNow().hit(hit, step);
               bulletEars()?.strikes(on4, heardAt(hit.point));
             } else hear(thing.item, thing.send.lands, hit.point);
             o.onStruck?.({ object: hit.object, point: hit.point.clone(), by: thing.by, name: thing.shot.name });
@@ -54289,6 +54975,11 @@ void main(){
           kept3.set(name2, { most, carried: Math.max(0, Math.min(most, Math.floor(given.carried))) });
         }
         paintWords();
+      },
+      strike(from, to) {
+        const [a, b] = [new Vector3(...from), new Vector3(...to)];
+        const met2 = firstOn(a, b);
+        return met2?.hit ? strikesNow().hit(met2.hit, b.sub(a).normalize()) : null;
       },
       refill(name2, n, body) {
         const stock = (body === void 0 ? supplies : bodySupplies.get(body))?.get(name2);
@@ -72661,6 +73352,11 @@ void main() {
         return !!real?.laserDotSeen;
       },
       sentBy: (pubkey) => real?.sentBy(pubkey) ?? 0,
+      strike(from, to) {
+        if (real) return real.strike(from, to);
+        come(true);
+        return null;
+      },
       info: () => real?.info() ?? {
         flying: 0,
         stuck: 0,
@@ -86893,7 +87589,7 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       if (!g || typeof g.getImageData !== "function") return null;
       g.drawImage(image, 0, 0, 32, 16);
       const px = g.getImageData(0, 4, 32, 8).data;
-      const linear = (c) => {
+      const linear2 = (c) => {
         const v2 = c / 255;
         return v2 <= 0.04045 ? v2 / 12.92 : Math.pow((v2 + 0.055) / 1.055, 2.4);
       };
@@ -86903,9 +87599,9 @@ kbd { font: inherit; font-size: .82em; min-width: 1.6em; padding: 1px 5px; text-
       const n = px.length / 4;
       if (!n) return null;
       for (let i = 0; i < px.length; i += 4) {
-        r += linear(px[i]);
-        gr += linear(px[i + 1]);
-        b += linear(px[i + 2]);
+        r += linear2(px[i]);
+        gr += linear2(px[i + 1]);
+        b += linear2(px[i + 2]);
       }
       return [r / n, gr / n, b / n];
     } catch {

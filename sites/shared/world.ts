@@ -3305,7 +3305,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.supply = (name, given) => presence.play?.supply(name, given);
   hooks.refill = (name, n) => presence.play?.refill(name, n);
   hooks.strike = (from, to) => presence.play?.strike(from, to) ?? null;
-  hooks.playReady = async () => (await presence.play?.ready()) ?? false;
+  hooks.playReady = async () => (await presence.play?.ready?.()) ?? false;
   hooks.itemSecond = () => presence.play?.second();
   hooks.hold = (item) => presence.setHolding(item);
   hooks.wear = (item, tints) => presence.setWearing(item, tints);
