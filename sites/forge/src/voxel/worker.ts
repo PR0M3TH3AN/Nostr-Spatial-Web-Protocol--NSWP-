@@ -9,7 +9,7 @@ import { groundAhead } from "./ahead.js";
 import { landscapeBounds } from "./strokes.js";
 import { border,GridTopology,heightsAhead,hillGrid,volumeField,type Tile } from "./residency.js";
 import { renderDefaults } from "../render-defaults.js";
-import {terrainLevels,type Levels} from "./distant.js";
+import {speedHeightfield,terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BasinCache } from "./basins.js";
@@ -50,6 +50,7 @@ export interface MeshJob {
   preview?: boolean;
   patches?: Record<string,Tile>;
   reducedTerrain?: boolean;
+  speedTerrain?: boolean;
 }
 
 export interface MeshAnswer {
@@ -227,7 +228,7 @@ scope.onmessage = async (e) => {
         scope.postMessage({job,key,flow,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,[]);
         continue;
       }
-      const [answer, transfer] = await make(job, recipe, key, field!, digest, e.data.preview, e.data.patches?.[key], e.data.reducedTerrain);
+      const [answer, transfer] = await make(job, recipe, key, field!, digest, e.data.preview, e.data.patches?.[key], e.data.reducedTerrain, e.data.speedTerrain);
       if (slow) { answer.slow = slow; slow = undefined; }
       scope.postMessage(answer, transfer);
     } catch (err) {
@@ -238,7 +239,7 @@ scope.onmessage = async (e) => {
 };
 
 /** One chunk: its field, its surface, timed, and what to hand over without copying. */
-async function make(job: number, recipe: Recipe, key: string, field: Field, digest?: boolean, preview?:boolean, tile?: Tile, reducedTerrain=false): Promise<[MeshAnswer, Transferable[]]> {
+async function make(job: number, recipe: Recipe, key: string, field: Field, digest?: boolean, preview?:boolean, tile?: Tile, reducedTerrain=false, speedTerrain=false): Promise<[MeshAnswer, Transferable[]]> {
   {
     const t0 = performance.now();
     // Prime both the exact and height-only field paths once per recipe.
@@ -263,7 +264,9 @@ async function make(job: number, recipe: Recipe, key: string, field: Field, dige
         paint[i*4+7]=m.relief[i+1]!;
       }
       transfer.push(paint.buffer);
-      const levels:Levels = preview ? {indices:m.indices} : await terrainLevels(m,paint,tile?.span,!!tile,reducedTerrain && !!tile && !f && !tile.volume);
+      const reduced=reducedTerrain && !!tile && !f && !tile.volume;
+      const levels:Levels = preview ? {indices:m.indices} : await terrainLevels(m,paint,tile?.span,!!tile,reduced,
+        reduced && speedTerrain && speedHeightfield(recipe,tile));
       const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let i=0; i<m.positions.length; i+=3) for (let k=0; k<3; k++) {
         const v = m.positions[i+k]!;

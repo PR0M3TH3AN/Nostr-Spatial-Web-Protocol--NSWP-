@@ -41,7 +41,9 @@ export function terrainDetail(g: T.BufferGeometry, eye: T.Vector3, load=0, xrPla
   // error allowance. In VR play keep 13 m at full detail, and never
   // enter the outer tier inside 32 m. Both use the same exit margin.
   const reduced=xrPlay && g.userData.reducedTerrain;
-  const range = reduced ? 200 : 1000 - 140*load;
+  // The 60% speed cut allows 75/60 times the world-space error at the
+  // same projected size. Keep the same nearest-corner limits for both.
+  const range = reduced ? (g.userData.speedTerrain ? 160 : 200) : 1000 - 140*load;
   const outerRange = adaptive ? Math.max(32,range*errors[1]+.3)*(outer?1:1.15) : outer?110:126;
   if (horizon && distance > outerRange) {
     g.setDrawRange(horizon, g.index!.count - horizon);
