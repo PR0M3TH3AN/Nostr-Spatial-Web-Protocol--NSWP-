@@ -10,13 +10,11 @@ import { FineWalls } from "./surface-detail.js";
 import { CloseUp } from "./surface-close.js";
 import { MaterialAtlas } from "./material-atlas.js";
 import { pixelWork } from "./pixel-work.js";
-import { questBudget } from "./quest-budget.js";
 import { without } from "./light-programs.js";
 
 
 /** Where the tile's three sizes stand in the table with their neighbours: column and row. */
 const tileRows = [[0, 21], [0, 37], [8, 37]] as const;
-const tableRows = questBudget ? 5 : 45;
 /** Ground mixes finishes within a face. A wall's face has one. */
 const cornerRows = (receiver: string) => pixelWork.finishRows && receiver !== "ground";
 
@@ -78,7 +76,7 @@ export class CoatingShader {
   private pattern = slots.map(() => new T.Vector4());
   private tint = slots.map(() => new T.Vector4());
   private light = slots.map(() => new T.Vector4());
-  private table = new T.DataTexture(new Float32Array(16 * tableRows * 4), 16, tableRows, T.RGBAFormat, T.FloatType);
+  private table = new T.DataTexture(new Float32Array(16 * 45 * 4), 16, 45, T.RGBAFormat, T.FloatType);
   /** The visitor's tile, 16 by 16, and the same at half and at a quarter of the size. */
   private readonly tile = new Uint8Array(256);
   private code?: string;
@@ -119,10 +117,7 @@ export class CoatingShader {
         +(on || !!stack),
       );
     });
-    if (p.tile && p.tile !== this.code) {
-      for (let i = 0; i < 256; i++) this.tile[i] = parseInt(p.tile[i]!, 16) * 17;
-      this.atlas.setTile(this.tile);
-    }
+    if (p.tile && p.tile !== this.code) for (let i = 0; i < 256; i++) this.tile[i] = parseInt(p.tile[i]!, 16) * 17;
     this.code = p.tile;
     this.send();
   }
@@ -130,12 +125,6 @@ export class CoatingShader {
   private send() {
     const now = new Float32Array(this.table.image.data!.length);
     [this.knobs, this.light, this.pattern, this.tint, this.freq].forEach((list, row) => list.forEach((v, i) => v.toArray(now, 4 * (row * 16 + i))));
-    if (!questBudget) this.tableTile(now);
-    if (now.every((v, i) => v === this.table.image.data![i])) return;
-    (this.table.image.data as unknown as Float32Array).set(now);
-    this.table.needsUpdate = true;
-  }
-  private tableTile(now: Float32Array) {
     let level = Float32Array.from(this.tile, (v) => v / 255);
     for (let k = 0, n = 16; k < 3; k++, n >>= 1) {
       level.forEach((v, i) => { now[4 * ((5 + Math.floor(i / n)) * 16 + i % n) + k] = v; });
@@ -144,6 +133,9 @@ export class CoatingShader {
       const half = n >> 1, finer = level;
       level = Float32Array.from({ length: half * half }, (_, i) => { const at = 2 * Math.floor(i / half) * n + 2 * (i % half); return (finer[at]! + finer[at + 1]! + finer[at + n]! + finer[at + n + 1]!) / 4; });
     }
+    if (now.every((v, i) => v === this.table.image.data![i])) return;
+    (this.table.image.data as unknown as Float32Array).set(now);
+    this.table.needsUpdate = true;
   }
   // Gates use the orange paint slot. Respect its existing reflection
   // and roughness settings without changing the fixture's base paint.
@@ -203,14 +195,9 @@ export class CoatingShader {
      uniform highp sampler2DArray fgMaps;
      ${without("noMaps","const vec4 fgPack=vec4(-1.,1.,0.,0.);","uniform vec4 fgPack;")}     // Each finish's numbers: knobs, light, pattern, tint, contrast. As uniforms they took 80 of the 224 vectors a headset has
      // for a whole fragment program, and the walls of a lit room no longer fitted there.
-     // The image shares either the finish table or the paint stack. No extra sampler.
+     // The tile a visitor drew is in the same picture, under them: a wall already uses as many pictures as it may.
      uniform highp sampler2D coatTable;
-     uniform highp sampler2DArray coatStack;
-     ${questBudget ? `float coatTile(vec2 uv,vec2 dx,vec2 dy){
-       float level=clamp(log2(16.*max(max(length(dx),length(dy)),.0001)),0.,2.);
-       ivec3 dim=textureSize(coatStack,0);
-       return textureLod(coatStack,vec3(uv*(16./float(dim.x)),float(dim.z-1)),level).r*(255./240.);
-     }` : `float coatTileAt(vec2 uv,int level){
+     float coatTileAt(vec2 uv,int level){
        int last=(16>>level)-1;
        vec2 q=uv*float(last+1)-.5,f=fract(q);
        ${pixelWork.tileReads ? `ivec2 a=(ivec2(floor(q))&last)+(level==0?ivec2(${tileRows[0]}):level==1?ivec2(${tileRows[1]}):ivec2(${tileRows[2]}));
@@ -223,13 +210,14 @@ export class CoatingShader {
        int low=int(level);
        ${pixelWork.tileReads ? "if(level<=0.)return coatTileAt(uv,0);" : ""}
        return mix(coatTileAt(uv,low),coatTileAt(uv,min(low+1,2)),level-float(low));
-     }`}
+     }
      ${cornerRows(receiver) ? `flat varying vec4 coatKnobs,coatLight,coatPattern,coatTint;flat varying vec2 coatFreq;
      vec4 coatRow(int kind,int slotId){return kind==0?coatKnobs:kind==1?coatLight:kind==2?coatPattern:kind==3?coatTint:vec4(coatFreq,0.,0.);}` :
      "vec4 coatRow(int kind,int slotId){return texelFetch(coatTable,ivec2(max(slotId,0),kind),0);}"}
      uniform vec3 coatSky;
      uniform sampler2D coatNoise;
      ${plainGround ? "const bool coatOn=false;" : "uniform bool coatOn;"}
+     uniform highp sampler2DArray coatStack;
      uniform float coatReady[${slots.length}];
      ${closest ? "vec2 closeMortar=vec2(-1.,0.);" : ""}
      float coatDetail(vec2 uv, vec4 k,int slotId){
@@ -240,7 +228,7 @@ export class CoatingShader {
        vec2 dx=dFdx(uv),dy=dFdy(uv);
        float footprint=length(abs(dx)+abs(dy));
        if(footprint>=.32)return 0.;
-       vec2 g=${preview || questBudget ? "k.x>11.5 ? vec2(0.) : " : ""}textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
+       vec2 g=${preview ? "k.x>11.5 ? vec2(0.) : " : ""}textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
        float f=g.g;
        if(k.x>11.5)f=coatTile(uv,dx,dy);
        else if(k.x>10.5){

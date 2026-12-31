@@ -1,7 +1,6 @@
 import * as T from "three";
 import { slots, type FinishLayer, type Finishes } from "./environment.js";
 import { side, bakeRows } from "./material-bake.js";
-import { questBudget } from "./quest-budget.js";
 
 // One array shared by construction and both terrain variants. No worker or
 // backing array for ordinary worlds. Keep only the latest request per slot.
@@ -32,26 +31,6 @@ export class MaterialAtlas {
   private entries = new Map<string, Uint8Array>();
   private queue = new Map<number, Job>();
   private redraw?: () => void;
-  private tile?: Uint8Array;
-  // Keep the builder's image in the last slice. Until a paint stack comes
-  // along a single 16² slice suffices. Both sizes have the same wrap and mips.
-  setTile(bytes: Uint8Array) {
-    if (!questBudget) return;
-    this.tile = bytes;
-    if (this.texture.value.image.width === 1) {
-      this.texture.value.dispose();
-      this.texture.value = array(16, 1);
-    }
-    const t = this.texture.value, { width, depth, data } = t.image;
-    const start = (depth - 1) * width * width;
-    // Nibbles scaled by 16 instead of 17. Even the mean of a 4×4 block
-    // fits exactly in a byte. The shader restores 240 to white.
-    for (let y = 0; y < width; y++) for (let x = 0; x < width; x++) {
-      data![4 * (start + x + y * width)] = bytes[(x & 15) + 16 * (y & 15)]! / 17 * 16;
-    }
-    t.addLayerUpdate(depth - 1);
-    t.needsUpdate = true;
-  }
   // The current finish and library sphere share the world bake. A library-only
   // preview uses one replaceable queue entry and never allocates a GPU slice.
   sample(f: FinishLayer, notify: () => void) {
@@ -96,10 +75,9 @@ export class MaterialAtlas {
     this.next();
   }
   private upload(i: number, key: string, pixels: Uint8Array) {
-    if (this.texture.value.image.width < side) {
+    if (this.texture.value.image.width === 1) {
       this.texture.value.dispose();
-      this.texture.value = array(side, count * 2 + Number(questBudget));
-      if (this.tile) this.setTile(this.tile);
+      this.texture.value = array(side, count * 2);
     }
     const t = this.texture.value;
     t.image.data!.set(pixels, i * stride);
