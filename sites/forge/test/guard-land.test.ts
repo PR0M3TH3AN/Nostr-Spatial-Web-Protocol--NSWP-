@@ -114,8 +114,11 @@ it("seats the road, leaves the van level and keeps the wood off concrete and bar
   expect(vanRoad(v,field.top)?.fits).toBe(true);
   for (const [x,z] of vanRim(v)) expect(Math.abs(field.top(x,z)-v.y)).toBeLessThan(40);
   for (const b of s.blocks.slice(source.studio!.blocks.length)) {
-    if (b.finish==="orange") {
-      // The steel post stands on its poured footing and carries the arm.
+    if (b.type==="wall" && b.z===8000 && b.y>0) {
+      // Cast onto the wall above the apron, not set into the ground.
+      expect(s.blocks.some(a=>a.z+a.d===b.z && a.y<b.y+b.h && a.y+a.h>b.y && a.x<b.x+b.w && a.x+a.w>b.x)).toBe(true);
+    } else if (b.finish==="orange" || b.z===8000) {
+      // The steel post, gutter and foot of each pour need support below.
       expect(s.blocks.some(a=>a!==b && a.y<b.y && a.y+a.h>=b.y && a.x<b.x+b.w && a.x+a.w>b.x && a.z<b.z+b.d && a.z+a.d>b.z)).toBe(true);
     } else expect(field.top(b.x+b.w/2,b.z+b.d/2)).toBeGreaterThan(b.y);
     if (b.type === "floor") expect(field.top(b.x+b.w/2,b.z+b.d/2)).toBeLessThan(b.y+b.h);

@@ -88,11 +88,8 @@ function valley(source: Recipe) {
       [x,0,8450],[x,3130,8450],[x,3130,9050],[x,0,9050],
     ] });
   }
-  // Break the drip edge at different heights along the lintel.
-  stroke({ op:"dig", radiusMm:670, pointsMm:[
-    [-3300,3500,8800],[-1500,3660,8780],[-350,3480,9010],[2650,3920,8770],
-    [4800,3630,8970],[5800,3500,8850],[8040,3840,8710],
-  ] });
+  // Finish the rock in one level pass behind the concrete cap.
+  stroke({ op:"dig", radiusMm:790, pointsMm:[[-3470,3880,8710],[8470,3880,8710]] });
   // Fines accumulating against the two wings, part buried under the slab.
   stroke({ op:"add", radiusMm:660, pointsMm:[[-3690,-360,10600],[-3650,-470,11800],[-3480,-410,13150],[-3830,-540,14000]] });
   stroke({ op:"add", radiusMm:820, pointsMm:[[8690,-560,10850],[8620,-470,12400],[8400,-590,13600],[8900,-365,14400]] });
@@ -152,6 +149,37 @@ function approach(s: Studio, top: (x:number,z:number) => number) {
   }
 }
 
+// Cast the mouth on the apron, outside the sliding leaf and its steel frame.
+function front(s: Studio) {
+  const cast = (x:number, y:number, w:number, h:number, d:number, tint:number) =>
+    s.blocks.push({type:"wall", x,y,z:8000,w,h,d, thickness:150, finish:"gray", cladding:"panels", tint});
+  // Keep the button to the right of the return and the fitting under the hood.
+  cast(-1000,0,150,2580,320,0xb4aa94);
+  cast(850,0,150,2580,150,0xb4aa94); // See the switch even from the middle of the doorway.
+  cast(-1270,2580,2540,380,630,0xc1b7a4);
+  for (const x of [-2360,2470,7000]) {
+    cast(x-340,0,680,1120,810,0x797970);
+    cast(x-235,1120,470,2100,460,0xa9a694);
+  }
+  // Low sill and brow, clear of the guard's line of sight.
+  cast(3980,1000,2040,170,290,0x989487);
+  cast(3900,1750,2200,220,480,0xb2ab98);
+  cast(-3500,3220,12000,960,420,0x999588);
+
+  // Open rectangular gutter with two stop ends. The square downpipe
+  // turns back under the cap to follow the wall, then out onto the apron.
+  const steel = (x:number,y:number,z:number,w:number,h:number,d:number,tint:number) =>
+    s.blocks.push({type:"wall", x,y,z,w,h,d, thickness:100, finish:"orange", tint});
+  const zinc=0x65716c, seam=0x414a46;
+  steel(7990,0,8000,260,240,450,seam);
+  steel(8020,240,8000,200,2780,190,zinc);
+  steel(8000,3020,8000,240,200,660,seam);
+  steel(8020,3220,8440,200,640,190,zinc);
+  steel(-3390,3860,8420,11770,110,360,seam);
+  steel(-3290,3970,8680,11570,230,100,zinc);
+  for (const x of [-3390,8280]) steel(x,3970,8420,100,255,420,seam);
+}
+
 function winter(marks: Mark[]) {
   // The middle of each planting follows a shelf. Bare stems at the edge
   // let the skyline through. Keep the scree, both approaches and van free.
@@ -179,6 +207,7 @@ export function guardLand(recipe: Recipe): Recipe {
   const world = normalize({ ...recipe, format: undefined, boundsMm: WIDE_BOUNDS, edits: valley(recipe) });
   const s = world.studio!, { top } = fieldReader(world);
   approach(s, top);
+  front(s);
   // Keep the sun on the horizon and lift the light coming from open sky.
   s.fill = 178;
   const marks = s.marks ??= [];
