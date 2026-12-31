@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { MENU_LIMITS } from "@nswp/core";
 import { copiedRefused, mayShareScreen, screenNotHere } from "../src/client-frame.js";
-import { PASTE_SAID } from "../src/keyboard.js";
+import { PASTE_SAID } from "../src/keyboard-late.js";
 
 /**
  * A row that reads what the visitor copied ("Put in the item I copied", "Someone whose key I copied") is refused by
@@ -43,7 +43,8 @@ describe("the words when what was copied can't be read", () => {
     expect(reading.length).toBeGreaterThanOrEqual(3);
     for (const f of reading) {
       const text = readFileSync(f, "utf8");
-      expect(text, f).toMatch(/copiedRefused\(/);
+      // The keyboard says them through `PASTE_SAID`, held to them above.
+      expect(text, f).toMatch(/copiedRefused\(|PASTE_SAID\.refused\(/);
       expect(text, f).not.toMatch(/allow this site to read what you copy/);
     }
   });

@@ -115,6 +115,52 @@ describe("in the flat menu", () => {
     click(a, undefined, 0);
     expect(pressed).toEqual(["Leave now"]);
   });
+  describe("words typed in one go, as a text expander does it: no turn of the page's own between two keys", () => {
+    const box = (more: object = {}) => ({ ...key("Search the songs"), matches: () => false, tagName: "INPUT", ...more });
+    const type = (on: Key, of: string) => {
+      say(root, "keydown", on, { key: of });
+      say(page, "keyup", on, { key: of });
+    };
+    it("a space in a box is no press: the Enter after it sends the words", () => {
+      type(box(), " ");
+      click(key("Search"), undefined, 0);
+      expect(pressed).toEqual(["Search"]);
+    });
+    it("nor is one where a page lets words be written in any other element", () => {
+      type(box({ tagName: "P", isContentEditable: true }), " ");
+      click(key("Search"), undefined, 0);
+      expect(pressed).toEqual(["Search"]);
+    });
+    it("Enter is a press of its own, whatever a space before it was on", () => {
+      type(key("Go inside", "one"), " ");
+      click(key("Go inside", "one"), undefined, 0);
+      type(key("Jump"), " ");
+      say(root, "keydown", key("Go beside", "two"), { key: "Enter" });
+      click(key("Go beside", "two"), undefined, 0);
+      expect(pressed).toEqual(["Go inside", "Go beside"]);
+    });
+    it("and a space still held then goes by its rule all the same", () => {
+      const a = key("Join them", "room");
+      say(root, "keydown", a, { key: " " });
+      a.dataset.means = "Leave now";
+      say(root, "keydown", key("Go beside", "two"), { key: "Enter" });
+      click(key("Go beside", "two"), undefined, 0);
+      say(page, "keyup", null, { key: "Enter" });
+      say(page, "keyup", null, { key: " " });
+      click(a, undefined, 0);
+      expect(pressed).toEqual(["Go beside"]);
+    });
+    it("also where that Enter pressed nothing", () => {
+      const a = key("Join them", "room");
+      say(root, "keydown", a, { key: " " });
+      a.dataset.means = "Leave now";
+      say(root, "keydown", null, { key: "Enter" });
+      say(page, "keyup", null, { key: "Enter" });
+      say(page, "keyup", null, { key: " " });
+      click(a, undefined, 0);
+      expect(pressed).toEqual([]);
+    });
+  });
   it("Enter held down is one press: its repeats are kept from the button, and from nothing else", () => {
     const a = key("Go inside");
     expect(say(root, "keydown", a, { key: "Enter" }).defaultPrevented).toBe(false);

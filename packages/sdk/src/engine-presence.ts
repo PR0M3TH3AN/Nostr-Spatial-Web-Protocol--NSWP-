@@ -17,6 +17,7 @@ import { engineParts } from "./engine-menu.js";
 import { addFramePart, engineWorld } from "./engine-world.js";
 import { arrival } from "./index.js";
 import type { ItemBoxOptions } from "./item-box.js";
+import { sayHeldRig } from "./engine-hands.js";
 import type { ItemStore } from "./item-store.js";
 import { createItems, type Items } from "./items.js";
 import { createPresence, type Presence } from "./presence.js";
@@ -93,6 +94,7 @@ export function enginePresence(): Presence | null {
     marker: () => new THREE.Group(),
     clips: () => [],
   } as unknown as Items;
+  sayHeldRig(world.rig);
   presence = createPresence({
     // Paid things others hold or wear: drawn only beside a proof that checks out, the same as in the Three.js kit
     // (paid-shown.ts). The engine is handed a thing on someone, or nothing; it never sees a proof.

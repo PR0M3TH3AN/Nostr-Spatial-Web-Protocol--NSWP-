@@ -23,15 +23,17 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gatedHere } from "./release-gated.mjs";
-import { deployPrebuilt, prebuild } from "./prebuilt.mjs";
+import { sendSite, WRANGLER } from "./send-site.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const go = process.argv.includes("--go");
 const portal = join(root, "..", "bitportal");
 const template = join(root, "..", "nswp-world-template");
 const projects = JSON.parse(readFileSync(join(root, "sites", "vercel-projects.json"), "utf8"));
-/** How many deployments this makes: the worlds, the Starter Home, The Foundry, BitPortal. */
-const NEEDED = WORLDS.length + 3;
+/** The sites that live at Cloudflare (sites/vercel-projects.json); every other one is a deployment at Vercel. */
+const AT_CLOUDFLARE = [...WORLDS.map((name) => projects.sites[name]), projects.templateDemo, projects.godotDemo].filter((site) => site.cloudflare).length;
+/** How many deployments this makes at Vercel: of the worlds, the Starter Home, The Foundry and BitPortal, those still there. */
+const NEEDED = WORLDS.length + 3 - AT_CLOUDFLARE;
 /**
  * How many deployments Vercel allows in any 24 hours, by the plan the team is on (vercel.com/docs/limits,
  * "Deployments Created per Day"). The plan is asked for each time, and a plan this doesn't know, or one that
@@ -170,6 +172,17 @@ try {
 }
 need(used !== null && used + NEEDED <= DAILY, used === null ? "Vercel couldn't be asked how many deployments were made today" : `${used} deployments in the last 24 hours; this makes ${NEEDED} more, of ${DAILY} allowed on the ${plan} plan`, used === null ? "the Vercel CLI didn't answer: is it installed and logged in?" : `only ${DAILY - used} deployments are left today, and this needs ${NEEDED}`);
 
+// Asked before the tests and the builds: without it the release would stop at the first world, an hour later.
+if (AT_CLOUDFLARE) {
+  let signedIn = false;
+  try {
+    signedIn = /logged in/i.test(run("npx", ["--yes", WRANGLER, "whoami"], root, { env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, timeout: 60000 }));
+  } catch {
+    /* not signed in, or not reachable */
+  }
+  need(signedIn, `signed in at Cloudflare, for the ${AT_CLOUDFLARE} sites that live there`, `Cloudflare doesn't know this computer: run \`npx ${WRANGLER} login\``);
+}
+
 if (problems.length) {
   console.log(`\nNothing was deployed. To put right first:\n${problems.map((p) => `  - ${p}`).join("\n")}\n`);
   process.exit(1);
@@ -225,22 +238,18 @@ try {
   // Prebuilt, every one (scripts/prebuilt.mjs; the owner, 2026-12-15: "We should always build the sites ourselves. And
   // send vercel only the publish version."): each built folder laid out as Vercel's Build Output here, its content
   // rules checked into it, and only that uploaded. Vercel builds nothing, and bills no build minutes.
-  const deploy = (name, dist, projectId) =>
+  // A site that has moved to Cloudflare is sent there instead (scripts/send-site.mjs).
+  const deploy = (name, dist, site) =>
     step(name, () => {
-      const stage = prebuild(dist, { orgId: projects.orgId, projectId });
-      try {
-        deployPrebuilt(stage);
-      } finally {
-        rmSync(stage, { recursive: true, force: true });
-      }
+      sendSite(dist, site, projects.orgId);
       done.push(name);
     });
   // The worlds first and BitPortal last: a portal is never on a newer kit than the worlds it sends people to.
-  for (const name of WORLDS) deploy(name, join(root, "sites", name, "dist"), projects.sites[name].projectId);
-  deploy("starter", join(home, "dist"), projects.templateDemo.projectId);
-  deploy("foundry", join(root, "engines", "godot", "dist"), projects.godotDemo.projectId);
+  for (const name of WORLDS) deploy(name, join(root, "sites", name, "dist"), projects.sites[name]);
+  deploy("starter", join(home, "dist"), projects.templateDemo);
+  deploy("foundry", join(root, "engines", "godot", "dist"), projects.godotDemo);
   const portalProject = JSON.parse(readFileSync(join(portal, "vercel-project.json"), "utf8"));
-  deploy("portal", join(portal, "dist"), portalProject.projectId);
+  deploy("portal", join(portal, "dist"), portalProject);
 } catch {
   console.log(`\nStopped. Deployed so far: ${done.length ? done.join(", ") : "nothing"}. Not deployed: ${sites.map(([n]) => n).filter((n) => !done.includes(n)).join(", ")}.\nPut right what failed and run it again: sites already on this kit are deployed again, which is harmless.\n`);
   process.exitCode = 1;

@@ -24,6 +24,7 @@ const stand = (name: string, body: string) => {
   chmodSync(at, 0o755);
 };
 stand("vercel", 'echo "stand-in vercel: never deploys" >&2\nexit 1');
+stand("npx", 'echo "stand-in npx: signed in nowhere"');
 stand("git", `if [ "$1" = "fetch" ]; then exit 1; fi\nexec "${realGit}" "$@"`);
 writeFileSync(
   join(work, "nofetch.mjs"),
@@ -48,6 +49,8 @@ describe("npm run release:all, by its exit code", () => {
     });
     expect(ran.stdout).toContain("Nothing was deployed. To put right first:");
     expect(ran.stdout).toContain("the Vercel CLI didn't answer");
+    // Asked before anything is built, since most worlds are sent to Cloudflare.
+    expect(ran.stdout).toContain("Cloudflare doesn't know this computer");
     expect(ran.stdout).not.toContain("Deploying");
     // The lookup was the stand-in's: every door's address is said to have no record.
     expect(ran.stdout).toContain("has no DNS record yet");

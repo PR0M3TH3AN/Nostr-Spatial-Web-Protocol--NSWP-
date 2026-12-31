@@ -1,6 +1,9 @@
 // The flashlight on a held thing in the Forge: its shadows lie where they have to, and off it isn't there.
 //
-//   node trials/forge-flashlight.mjs <dist> <out> [desk|day|headset|casters …]      after a build with --quest-tour; no server, no login, about a minute
+//   node trials/forge-flashlight.mjs <dist> <out> [desk|day|headset|casters …]      no server, no login, about a minute
+//
+// After a build with the live Forge's switches, without which the guard quarters don't open:
+//   node --import tsx sites/forge/build.mjs --tree-gen --quest-tour --cost-changes --build-mode --library --library-destination --library-furniture --read-survey-van --cast
 //
 // In the guard quarters a thin post stands between a held lamp and a wall. From where the lens is, where the post stands and how far
 // the wall is, this works out where the post's shadow has to be and looks there in the picture: dark, and lit on both sides of it. Then

@@ -211,7 +211,11 @@ func _ready() -> void:
   (engine script 33). On the
   world's tile, the world's own tabs, or the world's press
   (`world_menu_pressed`). The arch again, or Close, puts it away, and so does
-  turning the palm back down. No controller button opens it: B, Y and every
+  turning the palm back down. A hand that reaches for the other's wrist finds
+  the arch there however that arm is turned (engine script 34): the visitor
+  node gives `Nswp.hands` each hand's `ray` for it. Where your world puts
+  something of its own in a hand, say `holds: true` on that hand's pad, so that
+  two hands on one thing don't bring the arch. No controller button opens it: B, Y and every
   other button are your world's. Home is in it, under Travel, and so is the
   way out of the headset. The kit decides which forearm is up, by the same
   test as its own worlds (`Nswp.hands`, given each grip and the head, answers

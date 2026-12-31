@@ -1025,7 +1025,11 @@ export { addBagControls } from "./bag-pictures.js";
 // What makes those pictures, for a page that draws a thing somewhere of its own (a client's page, beside its menu):
 // the very code a world's Bag is drawn with, so a thing looks the same in both.
 export { createItemPreviews, type ItemPreviews, type ItemPreviewsOptions } from "./item-preview.js";
-export { allowScript, createPlay, mayHold, paintHealth, scriptAllowed, type Landed, type Play, type PlayBody, type PlayInfo, type PlayOptions, type PlayPerson, type PlaySnapshot } from "./play.js";
+export { allowScript, mayHold, scriptAllowed } from "./hold.js";
+export { paintHealth } from "./paint-health.js";
+// What runs them is a file of its own, fetched when something here first needs it (play-late.ts).
+export { latePlay as createPlay } from "./play-late.js";
+export type { Landed, Play, PlayBody, PlayInfo, PlayOptions, PlayPerson, PlaySnapshot } from "./play.js";
 export { runInBox, type BoxAsk, type BoxRun, type ItemBoxOptions } from "./item-box.js";
 export { addItemControls, TAP_MS, type ItemControls, type ItemControlsOptions } from "./item-controls.js";
 export { createDoorRatings, type DoorRatings, type DoorRatingsOptions } from "./door-ratings.js";
@@ -1054,7 +1058,8 @@ export { addSoundControls, createSounds, CUES, type Cue, type Jukebox, type Song
 export { addWavlakeControls, cleanRelease, cleanTrack, createWavlake, releaseTracks, searchWavlake, WAVLAKE, WAVLAKE_PREVIEW_SAID, wavlakeMatch, wavlakeSong, type WavlakeCatalog, type WavlakeControlsOptions, type WavlakeFound, type WavlakeOptions, type WavlakeRelease, type WavlakeTrack } from "./wavlake.js";
 export { browserVoice, computerVoice, createVoice, recordVoice, toPcm16, type Hearing, type SpeakRoom, type Voice, type VoiceSource, type VoiceState } from "./speech.js";
 export { clipListener, type HeardEnd, type HeardFailure, type HeardWords, type Listener, type Listening } from "./listen.js";
-export { createKeyboard, PASTE_SAID, type AskOptions, type Keyboard, type KeyboardOptions } from "./keyboard.js";
+export { createKeyboard, PASTE_SAID } from "./keyboard-late.js";
+export type { AskOptions, Keyboard, KeyboardOptions } from "./keyboard.js";
 // Out of VR for a moment, for BitLogin's own screens, and back in one press (ui/vr-aside.ts): for a world's own
 // presses that need one, as the kit's own do. `addViewControls` hosts it; with no host it just opens.
 export { outOfVr, whenWindowGone, type Opened, type VrAsideWhy } from "./ui/vr-aside.js";

@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createKeyboard, type Keyboard } from "../src/keyboard.js";
+import { createKeys, type Keyboard } from "../src/keyboard.js";
 import { createMenuAim, MENU_AIM } from "../src/menu-aim.js";
 import type { Voice } from "../src/speech.js";
 
@@ -35,7 +35,7 @@ function set() {
   scene.updateMatrixWorld(true);
   let toggled = 0;
   const voice = { source: { name: "a stand-in", private: true, hear: () => ({ stop() {}, cancel() {} }) }, state: "idle", toggle: () => void toggled++, cancel() {}, add: () => () => {}, subscribe: () => () => {} } as unknown as Voice;
-  const keyboard = createKeyboard({ scene, camera, voice });
+  const keyboard = createKeys({ scene, camera, voice });
   const ticks: number[] = [];
   const firm: number[] = [];
   const menus = createMenuAim(scene, { panels: { keyboard, pick: (r) => keyboard.pick(r), aim: (h) => keyboard.aim(h), press: (h) => keyboard.press(h), boards: () => keyboard.boards() }, tick: (h) => void ticks.push(h), pressed: (h) => void firm.push(h) });

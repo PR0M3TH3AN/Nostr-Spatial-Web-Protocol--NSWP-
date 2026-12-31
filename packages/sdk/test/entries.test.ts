@@ -54,7 +54,7 @@ describe("the kit's entries", () => {
     const play = readFileSync(join(sdk, "src", "play.ts"), "utf8");
     expect(play).toMatch(/export \{ allowScript, mayHold, scriptAllowed \};/);
     const three = readFileSync(join(sdk, "src", "three.ts"), "utf8");
-    expect(three).toMatch(/export \{ allowScript, createPlay, mayHold, paintHealth, scriptAllowed,/);
+    expect(three).toMatch(/export \{ latePlay as createPlay \} from/);
     expect(three).toMatch(/export \{ addBagControls \} from "\.\/bag-pictures\.js";/);
     expect(readFileSync(join(sdk, "src", "library.ts"), "utf8")).toMatch(/export \{ fileStore \};/);
   });

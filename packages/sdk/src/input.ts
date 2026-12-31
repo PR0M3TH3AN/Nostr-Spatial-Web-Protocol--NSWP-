@@ -24,6 +24,7 @@
  *   input.grabbable(mesh);
  */
 import { handsOff, heardPad } from "./hands-off.js";
+import { tellHolds } from "./hand-holds.js";
 import { pinchTaken } from "./pinch-taken.js";
 import * as THREE from "three";
 import { FADE_S, Locomotion, NO_PAD, readPad, type Comfort, type Handedness, type HeldPad, type PadLike, type PadState, isIntense } from "./actions.js";
@@ -788,6 +789,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     }
   };
 
+  stops.push(tellHolds(rig, (side) => [...held.values()].some((h) => h.side === side)));
   slots.forEach((s, i) => {
     // A controller's grip picks up; a tracked hand has no grip, so its pinch does, when something is in reach.
     listen(s.ray, "squeezestart", (() => void grab(i, "squeeze")) as never);

@@ -6,6 +6,7 @@
  * Everything here that isn't drawing is the same for a world made with another engine: `drawn()` gives such a
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
+import { tellHolds } from "./hand-holds.js";
 import { heardPad } from "./hands-off.js";
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import { letPinchGo, takePinch } from "./pinch-taken.js";
@@ -39,7 +40,9 @@ import { CHEST_DOTS, emojiDots, EYE_DOTS } from "./docent-screens.js";
 import { onChatChange, showsChat, wrapWords } from "./ui/chat.js";
 import { setAimScale } from "./desk.js";
 import { applyTints, showsItems, type Items } from "./items.js";
-import { createPlay, mayHold, type Play, type PlayOptions } from "./play.js";
+import { mayHold } from "./hold.js";
+import type { Play, PlayOptions } from "./play.js";
+import { itemActs, latePlay } from "./play-late.js";
 import { mayWear } from "./hold.js";
 import { drawnAtOwnSize, keepSize, keptSize, onOwnSizeChange } from "./own-size.js";
 import { createSizeReader, type SizeReader } from "./size-reader.js";
@@ -1199,11 +1202,9 @@ export function createPresence(d: PresenceOptions): Presence {
   /** In a headset the item is in a hand: the one it was put in (`heldSide`), where there is one, else the right. */
   const hand = (): number => {
     if (!d.renderer.xr.isPresenting || !d.controllers.length) return -1;
-    const sources = [...(d.renderer.xr.getSession()?.inputSources ?? [])];
-    const inSide = sources.findIndex((s) => s.handedness === heldSide);
-    if (inSide >= 0 && inSide < d.controllers.length) return inSide;
-    const right = sources.findIndex((s) => s.handedness === "right");
-    return right >= 0 && right < d.controllers.length ? right : 0;
+    const inSide = ownGrips.slot(heldSide);
+    if (inSide >= 0) return inSide;
+    return Math.max(0, ownGrips.slot("right"));
   };
   let inHand = -2;
   // ---- Where what they hold sits in their view, at a desk or on a phone, and bringing it up to the eye.
@@ -1262,7 +1263,7 @@ export function createPresence(d: PresenceOptions): Presence {
   };
   /** Put what they hold in the hand at slot `i` by its grip, and true; false where that hand's grip isn't known yet. */
   const holdInOwnHand = (i: number, thing: THREE.Object3D, how: Pick<HowHeld, "grips" | "carry">): boolean => {
-    const handed = [...(d.renderer.xr.getSession()?.inputSources ?? [])][i]?.handedness;
+    const handed = ownGrips.source(i)?.handedness;
     const side = handed === "left" || handed === "right" ? handed : null;
     const grip = side ? gripOf(side) : null;
     const ray = d.controllers[i];
@@ -1346,6 +1347,12 @@ export function createPresence(d: PresenceOptions): Presence {
       swapTo(side);
     }
   };
+  // The arch comes to no wrist from the hand that holds it, nor to that hand's (hand-holds.ts, console.ts).
+  tellHolds(d.rig, (side) => {
+    if (!mine && !own) return false;
+    const on = ownGrips.source(hand())?.handedness;
+    return side === (on === "left" || on === "right" ? on : heldSide);
+  });
   /** The item into the other hand: in a headset the thing moves at the next frame's placing, at a desk the view's side. */
   const swapTo = (side: "left" | "right"): void => {
     if (side === heldSide) return;
@@ -1359,7 +1366,7 @@ export function createPresence(d: PresenceOptions): Presence {
   /** The tag over the holding hand: shown while something that does something is held in a headset (held-tag.ts). */
   const tendHeldTag = (dt: number): void => {
     const i = mine || own ? hand() : -1;
-    const source = i >= 0 ? [...(d.renderer.xr.getSession()?.inputSources ?? [])][i] : undefined;
+    const source = i >= 0 ? ownGrips.source(i) : undefined;
     const side = source?.handedness === "left" || source?.handedness === "right" ? source.handedness : null;
     // The thumb on B or Y (xr-standard's sixth button), touched or pressed.
     const upper = source?.gamepad?.buttons[5];
@@ -1498,7 +1505,7 @@ export function createPresence(d: PresenceOptions): Presence {
     d.camera.add(mineModel);
   };
   const play: Play | null = d.items
-    ? createPlay({
+    ? latePlay({
         scene: d.scene,
         camera: d.camera,
         rig: d.rig,
@@ -2629,7 +2636,8 @@ export function createPresence(d: PresenceOptions): Presence {
       const may = mayHold(described, { rule: itemsRule(), lists: d.itemLists?.() ?? {}, scripts: !!d.itemScripts, asked: askedScript, guest, guestItems: rulesNow().guestItems !== false });
       if (!may.ok || !described) return may.ok ? { ok: false, said: "That item's description couldn't be found." } : may;
       mineTints = cleanTints(described, tints ?? {});
-      const model = await d.items.model(described, mineTints);
+      // What it does comes with it: a thing that acts is in hand once it can (play-late.ts).
+      const [model] = await Promise.all([d.items.model(described, mineTints), itemActs(described) ? play?.ready?.(described) : undefined]);
       put();
       // A thing from the Bag takes the hand: the world's own thing in it is let go.
       releaseOwn();
@@ -2666,7 +2674,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const described = mine ? d.items?.known(mine) : null;
       const front = described && mineModel && ownHeld ? howHeld(described).grips[1] : null;
       if (!front || i < 0 || i === hand()) return false;
-      const handed = [...(d.renderer.xr.getSession()?.inputSources ?? [])][i]?.handedness;
+      const handed = ownGrips.source(i)?.handedness;
       const grip = handed === "left" || handed === "right" ? gripOf(handed) : null;
       if (!grip) return false;
       return mineModel!.localToWorld(new THREE.Vector3(...front.at)).distanceTo(grip.getWorldPosition(new THREE.Vector3())) <= FRONT_REACH;
@@ -2812,7 +2820,7 @@ export function createPresence(d: PresenceOptions): Presence {
       if (!ownHeld || !mineModel || !described || i < 0) return null;
       const r = (n: number) => Math.round(n * 1000) / 1000;
       const how = howHeld(described);
-      const handed = [...(d.renderer.xr.getSession()?.inputSources ?? [])][i]?.handedness;
+      const handed = ownGrips.source(i)?.handedness;
       const handGrip = handed === "left" ? mirroredGrip(how.grips[0]!) : how.grips[0]!;
       mineModel.updateWorldMatrix(true, false);
       // The controller is the held hand's group's first part, the hand its second (held-hands.ts).

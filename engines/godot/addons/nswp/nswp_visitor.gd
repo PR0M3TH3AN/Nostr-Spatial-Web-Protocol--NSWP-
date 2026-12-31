@@ -1308,6 +1308,22 @@ func _hand_ray(slot: int, pads: Array) -> Array:
 	return [hand.global_position, -hand.global_transform.basis.z]
 
 
+## The same hands with where each points, so that the arch comes to a wrist the other hand reaches
+## for, however that arm is turned (engine script 34; an older script takes no notice).
+func _with_rays(pads: Array) -> Array:
+	var out: Array = []
+	for pad: Variant in pads:
+		if typeof(pad) == TYPE_DICTIONARY and not pad.has("ray"):
+			var ray := _hand_ray(int(pad.get("index", -1)), pads)
+			if not ray.is_empty():
+				var from: Vector3 = ray[0]
+				var towards: Vector3 = ray[1]
+				pad = (pad as Dictionary).duplicate()
+				pad["ray"] = {"at": [from.x, from.y, from.z], "toward": [towards.x, towards.y, towards.z]}
+		out.append(pad)
+	return out
+
+
 ## What a hand points at: a physics hit, or nothing.
 func _hand_hit(slot: int, pads: Array) -> Dictionary:
 	var ray := _hand_ray(slot, pads)
@@ -1407,6 +1423,7 @@ func _hands_frame(delta: float) -> Vector3:
 			if typeof(calm) == TYPE_DICTIONARY:
 				calm["stick"] = [0.0, 0.0]
 			told.append(calm)
+	told = _with_rays(told)
 	var eyes: Node3D = headset_camera if _presenting else flat_camera
 	var head_at := _head()
 	var facing := -eyes.global_transform.basis.z.normalized()

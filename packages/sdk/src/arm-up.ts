@@ -148,6 +148,8 @@ export interface ArmKept {
   edge: ArmEdge;
   /** While the menu is open: how wide the bar is that it was slid aside for (`FOREARM.aside`), or 0 where it wasn't. */
   aside?: number | null;
+  /** Of an arm that may use all four sides (`allRound`): whether it was on one of the two narrow ones. */
+  sideways?: boolean;
 }
 
 /** Where the arch and the menu go on a forearm, in the room. Every way is a unit vector. */
@@ -163,6 +165,8 @@ export interface ArmPlace {
   edge: ArmEdge;
   /** As in `ArmKept`: null while no menu is open. */
   aside: number | null;
+  /** Given `allRound`: they are on a narrow side of the forearm, toward the thumb or the little finger (`top` says which way). */
+  sideways?: boolean;
   /** Where the arch goes, and where the world's tile goes beside it, toward the elbow. */
   tiles: Vec3;
   world: Vec3;
@@ -206,20 +210,34 @@ const armTurned = (a: Vec3, b: Vec3, degrees: number): { a: Vec3; b: Vec3 } => {
  *
  * `bar`, while the menu is open, is how wide its bar is on the arm, in metres (0 without one). Whether the menu is slid
  * aside, and for how wide a bar, is settled as it opens or changes sides, and kept: it never slides under a press.
+ *
+ * `allRound`, for an arm the other hand reached for (`createPointedArm`): it may be held any way, so all four sides of the
+ * forearm count and not only its two broad ones, which both stand edge-on to the eyes with the thumb up. What is on it lies
+ * as flat on that side as it does on the broad ones.
  */
-export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?: ArmKept, bar?: number): ArmPlace {
+export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, before?: ArmKept, bar?: number, allRound = false): ArmPlace {
   // The grip's x, out of the left palm and into the right; its y from z and x (x × y = z).
   const x: Vec3 = side === "left" ? grip.palm : [-grip.palm[0], -grip.palm[1], -grip.palm[2]];
-  const z = grip.z;
+  let z = grip.z;
   const y = armNorm(armCross(z, x), [0, 1, 0]);
   const w = FOREARM.wrist;
   const wrist = armOff(armOff(armOff(grip.at, grip.palm, -w.back), y, w.y), z, w.z);
   const e = FOREARM.elbow;
   const elbow = armNorm(armOff(armOff(armOff([0, 0, 0], grip.palm, -e.back), y, e.y), z, e.z), y);
   // The back of the wrist, square to the forearm; and how far it is turned to the eyes.
-  const back = armAcross([-grip.palm[0], -grip.palm[1], -grip.palm[2]], elbow, y);
+  let back = armAcross([-grip.palm[0], -grip.palm[1], -grip.palm[2]], elbow, y);
   const toEyes = armNorm(armSub(head, wrist), back);
-  const turned = armDot(back, toEyes);
+  let turned = armDot(back, toEyes);
+  // A narrow side, where it is the one the eyes see: everything below a quarter turn round the forearm.
+  const narrow = armCross(elbow, back);
+  const past = before?.sideways === undefined ? 0 : before.sideways ? -FOREARM.turnOver : FOREARM.turnOver;
+  const sideways = allRound && Math.abs(armDot(narrow, toEyes)) > Math.abs(turned) + past;
+  if (sideways) {
+    back = narrow;
+    turned = armDot(narrow, toEyes);
+    z = armCross(elbow, z);
+  }
+  const was = (before?.sideways ?? false) === sideways ? before : undefined;
   const t = FOREARM.turnOver;
   const seen: ArmFace = was?.seen === "inside" ? (turned > t ? "back" : "inside") : was?.seen === "back" ? (turned < -t ? "inside" : "back") : turned >= 0 ? "back" : "inside";
   const top: Vec3 = seen === "back" ? back : [-back[0], -back[1], -back[2]];
@@ -247,7 +265,7 @@ export function armPlace(grip: ArmGrip, side: "left" | "right", head: Vec3, was?
   const stays = was?.seen === seen && was.edge === edge ? was.aside : null;
   const aside = bar === undefined ? null : (stays ?? ((seen === "inside") === (edge === "little") && tipped.a[1] <= a.over ? bar : 0));
   const foot = armOff(armOff(armOff(wrist, elbow, aside ? a.end - aside / 2 : m.along), round.b, aside ? m.edge + a.out : m.edge), round.a, m.lift);
-  return { wrist, elbow, top, seen, out, edge, aside, tiles, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
+  return { wrist, elbow, top, seen, out, edge, aside, ...(allRound && { sideways }), tiles, world, arch: flat, menu: { foot, right, up: tipped.a, face: tipped.b } };
 }
 
 /**
@@ -323,6 +341,122 @@ export function palmUpNow(hands: readonly ArmHand[], head: Vec3, facing: Vec3, a
 }
 
 /**
+ * When a hand reaches for the other's wrist (the owner, 2026-12-30: "if one arm gets close enough to activate the pointer
+ * for the other arms wrist arch, the arch should appear on the wrist. Regardless of if it was turned correctly"): this
+ * near to where the arch would be, in metres, and pointing within so many degrees of its edge, the same as the way to an
+ * open menu shows from (`MENU_AIM.near`). `keep`: held on to more loosely, so that nothing flickers at the edge. `afterS`:
+ * long enough that a hand passing by brings nothing, too short to be felt. `stick`: a hand pushing its stick further than
+ * this is walking or choosing where to step, and reaches for nothing.
+ */
+export const ARM_POINT = { near: 0.45, off: 15, afterS: 0.1, stick: 0.5, keep: { near: 0.6, off: 25 } } as const;
+
+/** A hand, as `createPointedArm` needs it. */
+export interface PointingArmHand extends ArmHand {
+  /** Its grip's own z axis, for `armPlace`; null where it isn't known: the grip stands for the wrist then. */
+  z: Vec3 | null;
+  /** Where its ray starts and the way it goes (unit), or null for a hand that points nowhere. */
+  ray: { at: Vec3; toward: Vec3 } | null;
+  /** It holds something: it never brings the arch, nor gets it this way. */
+  holds: boolean;
+  /** It is pressing, or pushing its stick, now: nothing begins with it, and what is there stays. */
+  pressing: boolean;
+}
+
+/**
+ * The arm the arch is on because the other hand reaches for it, however it is turned. Asked before `palmUpNow` each frame;
+ * its answer goes to the arm's keeper with `atOnce`. `menu`: "away" also while it waits out of sight for an arm, "arm" on
+ * the arm, "front" where it stands before the eyes or keeps its own arm: nothing comes to a wrist then.
+ *
+ * `round`: the arm that has it (this frame's `arm`, or the one given) got it like this, so
+ * `armPlace` is asked with all four sides of the forearm for as long as that arm has it.
+ *
+ * It never takes the arch from an arm that has it. A menu opened on an arm that got the arch like this stays there while
+ * that arm is near and in view, turned or not (`stays`); opened on a wrist turned up, it goes by that rule as ever.
+ */
+export function createPointedArm(): {
+  frame(dt: number, hands: readonly PointingArmHand[], head: Vec3, facing: Vec3, arm: "left" | "right" | "", menu: "away" | "arm" | "front"): { arm: "left" | "right" | ""; by: "left" | "right" | ""; round: boolean };
+  reset(): void;
+} {
+  /** The arm that has it only by being pointed at. */
+  let mine: "left" | "right" | "" = "";
+  /** The arm that got it so, and hasn't let it go since: turned up properly meanwhile, what is on it doesn't jump. */
+  let round: "left" | "right" | "" = "";
+  let stays = false;
+  let next: "left" | "right" | "" = "";
+  let nextFor = 0;
+  const seen: { left?: ArmKept; right?: ArmKept } = {};
+  const none = () => ({ arm: "", by: "", round: !!round }) as const;
+  const inSight = (h: ArmHand, head: Vec3, facing: Vec3, t: { far: number; inView: number }): boolean => {
+    const to = armSub(h.at, head);
+    const far = hypot3(to[0], to[1], to[2]);
+    return far > 0 && far < t.far && armDot(to, facing) / far > t.inView;
+  };
+  /** Turned up by the usual rule, whatever that hand is busy with. */
+  const turnedUp = (h: ArmHand, head: Vec3, facing: Vec3, arm: "left" | "right" | "") => palmUpNow([{ ...h, busy: false }], head, facing, arm) === h.side;
+  const pointedAt = (hands: readonly PointingArmHand[], head: Vec3, facing: Vec3, arm: "left" | "right" | ""): { arm: "left" | "right"; by: "left" | "right" } | null => {
+    let best: { arm: "left" | "right"; by: "left" | "right" } | null = null;
+    let least = Infinity;
+    for (const h of hands) {
+      const by = hands.find((x) => x.side !== h.side);
+      const kept = h.side === arm;
+      if (!by?.ray || h.holds || by.holds || (!kept && (h.pressing || by.pressing))) continue;
+      // An arm that has it keeps it, and the other never takes it.
+      if (arm && !kept) continue;
+      if (!inSight(h, head, facing, kept ? ARM_UP.keep : ARM_UP)) continue;
+      const t = kept ? ARM_POINT.keep : ARM_POINT;
+      const place = h.z ? armPlace({ at: h.at, palm: h.palm, z: h.z }, h.side, head, seen[h.side], undefined, !kept || round === h.side) : null;
+      if (place) seen[h.side] = { seen: place.seen, edge: place.edge, sideways: place.sideways };
+      const at = place?.tiles ?? h.at;
+      const hand = armSub(at, by.at);
+      const way = armSub(at, by.ray.at);
+      const far = hypot3(way[0], way[1], way[2]);
+      // From the grip or from where it points, whichever is nearer: a bare hand points from its fingers, and its grip
+      // here is worked out from its wrist, 8 cm behind them.
+      if (Math.min(far, hypot3(hand[0], hand[1], hand[2])) > t.near) continue;
+      if (far < 1e-6) continue;
+      // From the edge of what is pressed, as the way to a menu is measured: near by, that is a good part of the view.
+      const off = ((Math.acos(Math.min(1, Math.max(-1, armDot(way, by.ray.toward) / far))) - Math.atan(ARM_TILE.press / 2 / far)) * 180) / Math.PI;
+      if (off > t.off || off >= least) continue;
+      least = off;
+      best = { arm: h.side, by: by.side };
+    }
+    return best;
+  };
+  return {
+    frame(dt, hands, head, facing, arm, menu) {
+      if (mine !== arm) mine = "";
+      if (round !== arm) round = "";
+      if (menu === "front") return (mine = ""), (stays = false), (next = ""), none();
+      if (menu === "arm") {
+        if (mine) stays = true;
+        const h = stays ? hands.find((x) => x.side === mine) : undefined;
+        return h && inSight(h, head, facing, ARM_UP.keep) ? { arm: h.side, by: "", round: !!round } : none();
+      }
+      stays = false;
+      const now = pointedAt(hands, head, facing, arm);
+      if (!now || now.arm !== next) nextFor = 0;
+      next = now?.arm ?? "";
+      if (!now) return none();
+      // Turned up properly meanwhile, it is that rule's: what is opened then goes as it always has.
+      const h = hands.find((x) => x.side === now.arm)!;
+      const usual = turnedUp(h, head, facing, arm);
+      if (arm) return (mine = usual ? "" : arm), { ...now, round: !!round };
+      if ((nextFor += dt) < ARM_POINT.afterS) return none();
+      mine = usual ? "" : now.arm;
+      // Nothing is on it yet, so nothing jumps: any side of it may carry the arch, turned up or not.
+      round = now.arm;
+      return { ...now, round: !!round };
+    },
+    reset() {
+      mine = round = next = "";
+      stays = false;
+      nextFor = 0;
+      seen.left = seen.right = undefined;
+    },
+  };
+}
+
+/**
  * Which hands count as busy, kept a moment (`ARM_UP.heldAfter`) after they last pressed or pointed at the menu: a hand
  * that is using the menu never takes it to its own arm, though the menu's own arm keeps it as before (`palmUpNow`).
  * `frame` moves its clock on; `use` says a hand is pressing or pointing at it now.
@@ -364,8 +498,9 @@ export function rayHand(from: Vec3, hands: readonly { side: "left" | "right"; at
 /**
  * The arch's arm from frame to frame: up a moment and it comes, to the other hand if that one is turned up a moment,
  * down a moment and it goes. `dropped` is true the frame it went: a menu opened on that arm is put away with it.
+ * `atOnce`: the arm is there without the moment's wait, where none is yet (`createPointedArm`, which has waited its own).
  */
-export function createArmKeeper(): { frame(dt: number, nowUp: "left" | "right" | ""): { arm: "left" | "right" | ""; dropped: boolean }; readonly arm: "left" | "right" | ""; take(side: "left" | "right"): void; drop(): void; reset(): void } {
+export function createArmKeeper(): { frame(dt: number, nowUp: "left" | "right" | "", atOnce?: boolean): { arm: "left" | "right" | ""; dropped: boolean }; readonly arm: "left" | "right" | ""; take(side: "left" | "right"): void; drop(): void; reset(): void } {
   let arm: "left" | "right" | "" = "";
   let upHand: "left" | "right" | "" = "";
   let upFor = 0;
@@ -374,14 +509,14 @@ export function createArmKeeper(): { frame(dt: number, nowUp: "left" | "right" |
     get arm() {
       return arm;
     },
-    frame(dt, nowUp) {
+    frame(dt, nowUp, atOnce = false) {
       if (nowUp && nowUp === upHand) upFor += dt;
       else upFor = nowUp ? dt : 0;
       upHand = nowUp;
       if (nowUp) downFor = 0;
       else downFor += dt;
       let dropped = false;
-      if (!arm && nowUp && upFor > ARM_UP.showAfter) arm = nowUp;
+      if (!arm && nowUp && (atOnce || upFor > ARM_UP.showAfter)) arm = nowUp;
       else if (arm && nowUp && nowUp !== arm && upFor > ARM_UP.showAfter) arm = nowUp;
       else if (arm && !nowUp && downFor > ARM_UP.hideAfter) {
         arm = "";

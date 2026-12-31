@@ -793,6 +793,105 @@ describe("a hall's frame", () => {
     hall.dispose();
   });
 
+  /** An upright phone as Cyberspace has it, ten metres along the hall and looking `turned` to the right of straight ahead. */
+  const phoneAt = (along: number, turned = 0) => {
+    const camera = new THREE.PerspectiveCamera(62, 390 / 844, 0.05, 300);
+    camera.position.copy(head(along));
+    camera.rotation.y = -turned;
+    camera.updateMatrixWorld(true);
+    return camera;
+  };
+  const doorsOf = (urls: string[]) => urls.map((u) => Number(/\/(\d+)\.webp$/.exec(u)![1]));
+
+  it("gives its few pictures to the doors in sight, nearest first: on an upright phone those are none of the nearest", async () => {
+    const { createDoorHall, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
+    const run = async (camera?: THREE.Camera) => {
+      salt++;
+      const { urls, fetchFn } = counting();
+      const hall = createDoorHall({ feed: feeder({ size: 20, pages: 1 }).feed, fetch: fetchFn, device: () => "phone" });
+      for (let i = 0; i < 20; i++) {
+        hall.update(0.05, head(10), camera);
+        await settled(hall);
+      }
+      expect(hall.info().pictures).toBe(HALL_PICTURES_MOST.phone);
+      hall.dispose();
+      return doorsOf(urls);
+    };
+    // Rows stand at 3 m and every 2.5 m after. From 10 m an opening comes into this view about 7.4 m ahead: the rows at 18 and 20.5 m.
+    expect(await run(phoneAt(10))).toEqual([12, 13, 14, 15]);
+    // With no camera, and so nothing known of what is in sight: the nearest, as before.
+    expect(await run()).toEqual([6, 7, 4, 5]);
+  });
+
+  it("walking on, the pictures go ahead with the visitor, and never more at once than the device takes", async () => {
+    const { createDoorHall, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ feed: feeder({ size: 20, pages: 3 }).feed, fetch: fetchFn, device: () => "phone" });
+    for (let along = 0; along <= 40; along += 0.12) {
+      hall.update(0.05, head(along), phoneAt(along));
+      await settled(hall);
+      expect(hall.info().pictures).toBeLessThanOrEqual(HALL_PICTURES_MOST.phone);
+    }
+    // Each asked for once, in the order they come into sight, well before they are reached: the last stand 7.4 m ahead or more.
+    const asked = doorsOf(urls);
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(asked).toEqual([...asked].sort((a, b) => a - b));
+    expect(Math.max(...asked)).toBeGreaterThanOrEqual(37);
+    hall.dispose();
+  });
+
+  it("a quick turn of the head fetches nothing; a look that stays does, and looking back fetches nothing again", async () => {
+    const { createDoorHall } = await import("../src/door-hall.js");
+    const { urls, fetchFn } = counting();
+    const hall = createDoorHall({ feed: feeder({ size: 20, pages: 1 }).feed, fetch: fetchFn, device: () => "phone" });
+    const look = async (turned: number, seconds: number) => {
+      for (let i = 0; i < Math.round(seconds / 0.05); i++) {
+        hall.update(0.05, head(10), phoneAt(10, turned));
+        await settled(hall);
+      }
+    };
+    await look(0, 1);
+    expect(doorsOf(urls)).toEqual([12, 13, 14, 15]);
+    for (let k = 0; k < 5; k++) {
+      await look(Math.PI / 2, 0.2);
+      await look(0, 0.2);
+    }
+    expect(urls).toHaveLength(4);
+    // The door beside them, looked at: its picture comes.
+    await look(Math.PI / 2, 1);
+    expect(doorsOf(urls)).toContain(7);
+    const then = urls.length;
+    await look(0, 1);
+    expect(urls).toHaveLength(then);
+    hall.dispose();
+  });
+
+  it("pictures held out of sight give way: with fewer doors in sight than there are pictures, those in sight get theirs", async () => {
+    const { createDoorHall, HALL_PICTURES_MOST } = await import("../src/door-hall.js");
+    // Short halls, and so the last rows of any: how many doors, where the visitor stands, and the only two in sight there.
+    for (const [doors, along, seen] of [[8, 2, [6, 7]], [10, 4, [8, 9]], [12, 6, [10, 11]]] as const)
+      for (const [before, camera] of [["with no camera", undefined], ["looking back", phoneAt(along, Math.PI)], ["looking to the side", phoneAt(along, Math.PI / 2)]] as const) {
+        salt++;
+        const { urls, fetchFn } = counting();
+        const hall = createDoorHall({ feed: feeder({ size: doors, pages: 1 }).feed, fetch: fetchFn, device: () => "phone" });
+        const look = async (at: THREE.Camera | undefined, seconds: number) => {
+          for (let i = 0; i < Math.round(seconds / 0.05); i++) {
+            hall.update(0.05, head(along), at);
+            await settled(hall);
+          }
+        };
+        const said = `${doors} doors, from ${along} m, first ${before}`;
+        await look(camera, 2);
+        // The four pictures there are have gone to others: otherwise this would show nothing.
+        expect(hall.info().pictures, said).toBe(HALL_PICTURES_MOST.phone);
+        expect(doorsOf(urls).filter((i) => (seen as readonly number[]).includes(i)), said).toEqual([]);
+        await look(phoneAt(along), 1);
+        expect(doorsOf(urls).filter((i) => (seen as readonly number[]).includes(i)), said).toEqual([...seen]);
+        expect(hall.info().pictures, said).toBe(HALL_PICTURES_MOST.phone);
+        hall.dispose();
+      }
+  });
+
   it("ranks its doors nearest first by where they stand in the world, however the hall is placed", async () => {
     const { createDoorHall } = await import("../src/door-hall.js");
     /** The full pictures a hall fetches, in order, for a visitor standing at `at` in the hall's own frame. */

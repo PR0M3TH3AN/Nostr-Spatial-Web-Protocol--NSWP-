@@ -65,3 +65,23 @@ looked at in a headset with it yet.
   writes a table. A "no" without one of the three exceptions stops the release. So does finished light that is missing in a room, or was made of
   other walls or lamps than stand there now, and a world that doesn't open. A new world of ours is in the check by itself.
 - One picture of the guard quarters and one of another room, from the same distance, looked at side by side.
+
+## Let through once: release 74
+
+The owner allowed release 74 to go out once with these gaps, on 30 December 2026. They were asked for by name, before the release. The release
+after it is held to the whole standard again, and a gap that isn't named here was not allowed.
+
+1. Finished light in every room outside the guard quarters.
+2. A real sky and sun shadows in the Orchard, Crowded, published worlds, new worlds and older ones without a sky.
+3. The finest close-up detail on walls outside the guard room.
+4. Fine detail on the ground.
+5. Painted steel like the bunk's, and some other metal.
+6. Beams of light through windows, dust and failing lamps outside the guard quarters.
+7. Bare brick, holes and cracks outside the guard quarters.
+8. Soft clouds, and clouds that shade the land.
+9. The visitor's own hands with gloves and sleeves.
+10. The shadows of lamps on the ground.
+11. The Bunker as a second copy of the guard quarters.
+12. Fine detail on people.
+13. Three ground-floor rooms of Afterlight, darker than before. A page lights four lamps at a time, and which four they are is chosen by
+    distance alone. The mend is in that choice, or in finished light for published worlds.

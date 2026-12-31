@@ -454,6 +454,7 @@ says, onSit, onStand })` is one press to take, in every way of playing:
 | Squeezes the free hand's grip on the item the other hand holds, or pinches it with a free bare hand | Takes it into that hand, by that hand's grip (mirrored), in the same frame: nothing is dropped between, and the first hand opens with its controller drawn again. The tag, the trigger and B or Y follow it (Y on the left). Within `SWAP_REACH` (6 cm) of the thing, from the grip, or for a bare hand from where it pinches (between the thumb's and index's tips, `ownGrips.pinchAt`); farther off it takes nothing of it. A bare hand's pinch is its select too: the pinch that took it is no press of what that hand points at (`input.claimed(slot)`, which a page already asks before a select presses anything), and the next pinch is. Everywhere else it is the Bag tab's "Swap hands" press (`presence.swapHands`). The room is told (`hand:left`, NSWP-06), and others see it move to that hand of the holder's Docent |
 | Presses B or Y | The world's: no controller button opens the console. On a free hand it is `onUpper(slot)` (`createXrInput`), for the world to use. While a hand holds something with a second press, that hand's B or Y is the press (Reload). A tag over the holding hand says so ("Trigger Fire", "B Reload"; Y on the left) for a few seconds when the thing is taken up, and again while the thumb rests on B or Y (`held-tag.ts`), and the console's bar leads with Fire and Reload while it is held |
 | Turns a hand palm up, or a wrist toward the eyes as to read a watch, and holds it a moment (a controller, or a bare hand) | The arch, a watch face, and the world's own tile if it has one, lie flat on the face of that forearm the eyes see. The other hand's trigger or pinch on the arch opens BitPortal's menu lying flat beside the forearm in its plane, 0.26 of its size, its bar along the forearm's upper edge as seen and its words upright, turning with the arm and never toward the eyes (`armPlace`, arm-up.ts), and on the side toward the hand that presses slid toward the arm's own hand, so that its bar is not before the arch (`FOREARM.aside`, settled as it opens); on the world's tile, the world's menu. Each tile is drawn 3.1 cm wide and can be pressed 4.5 cm wide (`ARM_TILE`). What the kit says while that menu is open lies below the tiles. The wrist turned away puts both away. A hand that holds or presses anything never brings it up, so aiming a held thing doesn't. The first time in a headset, one line says "Look at your wrist, as at a watch, or turn a hand palm up, to find your menu." It waits while they read a board and comes when they look away, or over the board after half a minute; somebody who opens the menu first never hears it (`reading`, below). Nothing else of the menu floats in front of the visitor, but where no hand is tracked at all: then the arch floats low in front. Pressed in a session's first seconds (`ARM_MENU.waitS`), or once a hand or controller has been seen, the menu opens at the arm's size, `ARM_MENU.ahead` in front, and goes on to the forearm when one turns up: the hands' poses come a moment after a crossing, and it was full size a metre ahead until 2026-12-16. With no hand or controller past that, it is the floating menu, full size |
+| Reaches with one hand for the other's wrist, however that arm is turned | The arch is there, on whichever of the forearm's four sides the eyes see (with the thumb up the two broad ones both stand edge-on: `armPlace`, `allRound`), a tenth of a second after the hand is within 45 cm of it and its ray within 15° of its edge (`ARM_POINT`, arm-up.ts; the 15° are `MENU_AIM.near`), and the line and dot lead to it as to an open menu. Opened like this, the menu stays while that arm is near and in view, turned up or not. The hand gone, the arch goes after half a second; it is held on to out to 60 cm and 25°, so it doesn't flicker. Turned up meanwhile, the row above takes over. Never by accident: not from a hand that holds something, nor to one that does (two hands on a rifle point along each other's wrists all the time), not from a hand that presses or pushes its stick, and never from the arm that has it to the other. A trigger already down as it comes doesn't press it. A page wires nothing: what the kit put in a hand it knows (hand-holds.ts); a hand busy with something the page itself drew there is said with `createConsole`'s `busy`. The same with bare hands, and in another engine's world whose pads say their `ray` (engine script 34) |
 | Has something open the menu while no wrist is up (`controls.signal("show:<tab>")`, or the console's `setOpen(true)`) | It waits at the wrist, never in the air: a line says "It's on your wrist.", and as a wrist comes up the menu is there on that tab, with no press on the arch. The line comes before whatever is being said, and that is back afterwards for the time it had left. After 20 seconds nothing waits (`ON_THE_WRIST`). With a wrist up it is on that arm at once and nothing is said. Bare hands at rest, which a headset doesn't see, count as there. Without any hand or controller it opens in front of the eyes. The kit's own first-time note about moving still floats up by itself. A page that means "in front of them" says `setOpen(true, "here")`. A menu open in front of them stays there as they put the controllers down; a bare hand takes it onto its arm with the palm turned up, not by pointing |
 | Holds the trigger on the menu that is on their arm | The menu stands still until it is let go, a second at the most, so a button doesn't slide away under the press |
 | Has the menu on an arm the headset loses (the other hand over it, a controller put down) | The menu keeps its place for half a second, then it is put away, as with an arm that goes down |
@@ -743,10 +744,41 @@ In a world made from the template, a scene asks with `ctx.ask({ title, maxLength
 box on the page on a flat screen, one at a time, and `null` where they gave up, went through a door or took the headset
 off. The console's own rows are written the same way.
 
+- **A browser with a keyboard of its own hears of it:** where `nswp.can("keys")`, the kit calls `nswp.keys(true)` as its keys come into
+  sight in a headset and `nswp.keys(false)` as they go, for whatever reason, and once more after a sleep. Nothing to do for a page.
+- **Its keys are a file of their own,** fetched as the headset's session begins (`createPanels({ session })`, `keyboard-late.ts`), so a
+  first visit doesn't carry them. Asked for sooner, the asking is kept and answered when they are here, and nothing is put up until
+  then. After 0.6 s the menu's line says that the keyboard is loading. Where the file doesn't come it says so, the answer is `null`,
+  and the next press fetches it again. A build that makes one file of everything has them in it.
 - **For a field of the console it is the lower part of the console.** The keys are on the menu's own sheet, right under the
-  field that was pressed, with the menu's colours and corners. The menu comes forward to be written in, 66 cm from the
-  eyes and square to them, and goes back to the arm afterwards. Another tab or row pressed meanwhile ends the writing and is
-  then done.
+  field that was pressed, with the menu's colours and corners. The menu stays on the arm that wears it, at its own width,
+  and the other hand types; while that hand's trigger is held the menu stands still. Another tab or row
+  pressed meanwhile ends the writing and is then done. Only where no arm wears the menu does it come forward to be written in,
+  66 cm from the eyes and square to them.
+- **An arm lowered ends nothing.** The menu is out of sight, `xrConsole.lowered`, with `open` and `section` as they were, and
+  `panels.keyboard.open` is false, so triggers and sticks are the world's. As an arm comes up it goes on in the same place.
+- **A panel you draw in the console yourself asks on its own sheet** (`ConsolePanel`, a client's `localPanel`). Its `press` is
+  given `ask` as a second argument:
+
+  ```ts
+  press(id, kit) {
+    if (id !== "local:message") return open(id);
+    void kit?.ask({ title: "Your message", value: draft, multiline: true, does: "Put it in", onText: (text) => (draft = text) })
+      .then((answer) => { if (!answer) draft = before; });
+  },
+  room(height) { free = height; },   // what is left above the field, in the panel's own units; null: all of it again
+  ```
+
+  The panel keeps its size and its place, with the field and its keys over its lower part. Of one 1120 by 738 units about 240
+  stay free with one line written, 165 with three or more: the field shows three lines and scrolls from there. Draw what matters there, by the number `room` gives you. It is still
+  scrolled and pressed above the field.
+  The answer is `{ text, by }`: `by: "done"` for the key that ends it, `by: "left"` for anything else (another thing pressed,
+  another tab, the menu closed, `until` aborted, the headset taken off). Those words may be half a sentence: only `"done"` may
+  send. `null` where they gave up on purpose. `onText` has had every word before, and a second field pressed begins only when
+  the first has its answer. A panel that takes no second argument goes on as before.
+- **A plain row whose press asks something** does it with `xrConsole.ask(o)`: the same question and answer, on the tab that is up.
+  It is `null` at once, not a promise, while the console is put away: `xrConsole.ask(o) ?? panels.keyboard.ask(o)` asks in the
+  room then, whose answer is the words alone.
 - **What was typed and not sent waits in its field,** where that is safe. In the chat panel it waits for the room, for the feed
   or for the one conversation, each by itself; `controls.letters.attach({ key })` says which conversation it is, since two
   people can share a name, and without `key` it is forgotten when a conversation is put up again. A row says what it is about:
@@ -850,12 +882,15 @@ const hall = createDoorHall({
   look: "neon", // doorways as lit edges; "plain", the polished arch
 });
 scene.add(hall.group);
-// each frame: hall.update(dt, head), and your canStand asks hall.canStand(x, z)
+// each frame: hall.update(dt, head, camera), and your canStand asks hall.canStand(x, z)
 ```
 
 - It costs the same however far they walk: what is far behind is taken
   away, at most `HALL_DOORS_MOST` doorways and `HALL_PICTURES_MOST`
   pictures standing at once.
+- Give `update` your camera and the few pictures go to the doors in sight,
+  nearest first. Doors stand at the sides, so on an upright phone the nearest
+  ones are out of sight, and without a camera the doors ahead stay soft.
 - Walking back and forth costs nothing more. A door's picture is checked
   with the browser's own hashing and decoded off the page's thread
   (`decodePanorama`), at `HALL_PICTURE_SIZE` (1024x512) whatever size its
@@ -2547,6 +2582,16 @@ addBagControls(controls, {
   - `addItemControls(controls, { play: () => presence.play, holdingHand: () => presence.holdingHand, dom: renderer.domElement })`
     for the two presses, and a call to its `trigger(hand)` where you handle
     a headset's trigger, after your own console.
+- **What runs them is a file of its own** (`play-late.ts`), so a first visit
+  doesn't carry it. It is asked for as soon as your world reads the note of
+  a thing that acts: one laid there, one in a Bag that is opened, one in
+  somebody's hand. `presence.play` is there from the start and takes
+  everything meanwhile. Taken in hand early, such a thing comes to hand with
+  the file (six seconds at most), and after 0.6 s it is said to need a
+  moment. Where the file doesn't come, the thing is in hand all the same and
+  says so (`play.notReady` has the words); it is asked for again by itself
+  and at each press, and a press is kept for three seconds and carried out
+  once. A build that makes one file of everything has it in there.
 - Where you handle a press on the view yourself, ask `pressOf(way, hit)`
   (below, "One rule decides every press") with `item: { heldMs }` where
   something in hand does something. Where it answers `item`, call

@@ -57,7 +57,8 @@ describe("making them in a page", () => {
       spies.forEach((spy) => spy.mockRestore());
       vi.unstubAllGlobals();
     }
-  });
+    // Every number of every sound is counted here, and judged by a clock of its own: a busy machine only takes longer.
+  }, 30_000);
 });
 
 describe("a shot from far off", () => {
