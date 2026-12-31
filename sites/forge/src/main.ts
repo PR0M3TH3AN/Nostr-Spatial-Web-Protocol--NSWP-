@@ -1,5 +1,6 @@
 // First, so that it hears each key before anything else does.
 import "./library-keys.js";
+import {configureEyes} from "./quest-budget.js";
 import { precision } from "./ux-precision.js";
 import {mirrorPage} from "./mirror-light.js";
 import { touchpadRow } from "./touchpad.js";
@@ -160,6 +161,7 @@ else void startWorld({
     // Register synchronously. An immediate headset arrival can connect both
     // controllers before the recipe loads or a window animation frame runs.
     const xr = kit.editorXR?.();
+    if(xr)configureEyes(xr);
     // Before VR begins: a running headset can't change its picture's size.
     if (xr && stress640 && (came?.test === "size" && partsBefore(came.parts).length === 1 || came?.test === "costs" && costPages[costsBefore(came.parts).length]?.size === .75)) drawSmall(xr);
     // Register travel before any scene code runs. A failed model or missing

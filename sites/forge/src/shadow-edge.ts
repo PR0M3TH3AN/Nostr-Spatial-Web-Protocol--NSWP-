@@ -1,5 +1,6 @@
 import * as T from "three";
 import { onComputer } from "./computer.js";
+import { questBudget } from "./quest-budget.js";
 
 /** Half the width the sun's shadow covers, and how many metres before its edge it begins to thin out. */
 export const shadowReach = 47, shadowFade = 9;
@@ -73,7 +74,15 @@ vec2 sunSlope( vec3 toSun ) {
 }
 float sunFilter( sampler2DShadow map, vec2 whole, float size, float start, float bias, vec3 at, vec2 slope ) {
 	if ( at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0 || at.z > 1.0 ) return 1.0;
-	vec2 on = at.xy * size - 0.5, middle = floor( on + 0.5 ), off = on - middle;
+	vec2 on = at.xy * size - 0.5, middle = floor( on + 0.5 ), off = on - middle;${questBudget ? `
+	#ifdef FG_ROOM_RESIDUAL
+	// At most 0.8% direct sun survives here. Take the centre of this same
+	// kernel, at the receiver's depth there. Keep both cascades and fades.
+	if ( fgRoomResidual ) {
+		vec2 point = ( middle + 0.5 ) / size;
+		return textureLod( map, vec3( sunPixel(point*size,size,start,whole), at.z + 0.3 * bias + dot( slope, point - at.xy ) ), 0.0 );
+	}
+	#endif` : ""}
 	vec2 less = 0.5 - off, more = 0.5 + off, weigh[ 5 ];
 	weigh[ 1 ] = 0.5 * less * less; weigh[ 2 ] = 0.75 - off * off; weigh[ 3 ] = 0.5 * more * more; weigh[ 0 ] = weigh[ 4 ] = vec2( 0.0 );
 	float wide = sunWide * smoothstep( 0.5, 1.5, length( slope ) );

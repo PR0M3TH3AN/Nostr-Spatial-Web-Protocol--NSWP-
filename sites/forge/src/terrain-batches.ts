@@ -4,6 +4,7 @@ import * as T from "three";
 import { firstIndex, endIndex, bandIndices } from "./triangle-bands.js";
 import { wireBand } from "./editor-preview.js";
 import { TerrainMesh } from "./visibility.js";
+import { packetLimit,questBudget } from "./quest-budget.js";
 import { renderDefaults } from "./render-defaults.js";
 import { FarLand } from "./land-far.js";
 import { parseKey } from "./voxel/field.js";
@@ -102,7 +103,7 @@ type Member = { mesh:T.Mesh; source:T.BufferGeometry; index:T.BufferAttribute; v
 type Packet = { mesh:T.Mesh; index:T.BufferAttribute; indices:Uint16Array; version:number; ready:boolean; reset:boolean; selected:number; bytes:number };
 type Cluster = { members:Member[]; packet?:Packet; bound:number; scratch:number };
 const maxPatches = 24; // one bit per patch
-const maxBytes = 5 * 1024 * 1024;
+
 const perFrame = 512 * 1024;
 
 // First-use order is deterministic within each patch. Replay it on a
@@ -201,7 +202,7 @@ function updateIndices(packet:Packet, members:Member[], remap:Uint16Array, prefi
 }
 
 export class TerrainBatches {
-  suffix=renderDefaults.terrainSuffix;
+  suffix=questBudget || renderDefaults.terrainSuffix;
   // Requested bytes, not driver timings. Each quartile counts changes
   // by the unchanged fraction of the new visible index stream.
   readonly uploads={changes:0,quartiles:[0,0,0,0],prefixBytes:0,rangeBytes:0,initialBytes:0};
@@ -274,9 +275,7 @@ export class TerrainBatches {
       group.scratch=Math.max(group.scratch,vertices);
       group.members.push({mesh,source:g,index:g.index!,version:g.index!.version,start:g.drawRange.start,count:g.drawRange.count,base:0});
     }
-    // Keep both additions below 15% of the original chunk buffers. Small
-    // scenes can spend up to one frame's upload allowance instead.
-    this.limit=Math.min(maxBytes,Math.max(perFrame,Math.floor(sourceBytes*.145))-horizonBytes);
+    this.limit=packetLimit(sourceBytes,horizonBytes);
     let scratch=0;
     for(const [key,group] of groups){
       if(group.members.length<2 || group.bound+group.scratch*2>this.limit){

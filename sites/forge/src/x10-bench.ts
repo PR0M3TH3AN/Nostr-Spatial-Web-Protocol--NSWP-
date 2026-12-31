@@ -113,8 +113,8 @@ export class X10Bench {
           switches?.set(part==="flat"?"ground":"usual");
           room.away(part==="absent"?"land":"full");
           if(test==="engine"){
-            material.landFast?.(part==="layers"?!original.layers:original.layers);
-            plants.opaqueCrowns=part==="crowns"?!original.opaque:original.opaque;
+            material.landFast?.(part==="layers");
+            plants.opaqueCrowns=part==="crowns";
           }
           if(test==="turn"){
             packets.suffix=part==="suffix"?!original.suffix:original.suffix;

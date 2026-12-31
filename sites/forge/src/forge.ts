@@ -74,6 +74,7 @@ import { cornersCarry } from "./pixel-work.js";
 import { cantDraw } from "./cant-draw.js";
 import { openThings } from "./things-choice.js";
 import {FrameBudget} from "./frame-budget.js";
+import {terrainPressure as terrainLoadFor} from "./quest-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
@@ -564,8 +565,9 @@ export class Forge {
     const {fine,shade}=this.blockout.coatings,travelled=this.budgetEye.distanceTo(this.localEye)>4;
     this.budgetEye.copy(this.localEye);
     if(!this.inXR || !this.playing || !this.ready || travelled || fine?.preparing || shade.programs.preparing)budget.arrive();
-    if(budget.level!==this.terrainLoad){
-      this.terrainLoad=budget.level;
+    const targetLoad=terrainLoadFor(budget.level,this.inXR && this.playing);
+    if(targetLoad!==this.terrainLoad){
+      this.terrainLoad=targetLoad;
       this.terrainSample.invalidate();
     }
     this.fx.batch.pressure=this.blockout.water.pressure=this.material.terrainPressure.value=budget.pressure;

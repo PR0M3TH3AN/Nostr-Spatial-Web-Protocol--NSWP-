@@ -1,5 +1,6 @@
 declare const __x10Try: boolean;
-import { frameProfile } from "./frame-profile.js";
+import { paceSummary } from "./quest-budget.js";
+import { frameProfile, type FrameProfile } from "./frame-profile.js";
 import { x10Try } from "./address.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { closedAt, parts, whatItCosts, type CostTurn } from "./room-costs-plan.js";
@@ -7,7 +8,7 @@ import { HeadsetClock, type CostEnd, type CostPage } from "./room-costs.js";
 import { x10, type CostSpot } from "./x10-spots.js";
 
 export const tourSection = "x10-speed-tour";
-type Result = { spot: CostSpot; line: string; fps?: number; gpu?: number; turns: CostTurn[] };
+type Result = { spot: CostSpot; line: string; tail?:FrameProfile; fps?: number; gpu?: number; turns: CostTurn[] };
 interface Host {
   page?: CostPage;
   say?(message: string): void;
@@ -155,6 +156,7 @@ export class X10Tour {
           }},
       ] : []),
       ...this.spots.map((s,i) => ({ id: "fg-x10-" + s.id, section, kind: "line" as const, hidden: () => !this.list[i], label: () => this.list[i]?.line ?? "", act() {} })),
+      ...(x10Try?[{id:"fg-x10-target",section,kind:"line" as const,hidden:()=>this.running||!this.list.length||this.paused||!!this.bare,label:()=>paceSummary(this.list),act(){}}]:[]),
       { id: "fg-x10-slowest", section, kind: "line", hidden: () => this.running || !this.list.length || this.paused, label: () => this.slowest, act() {} },
     ];
   }

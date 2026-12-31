@@ -2,6 +2,8 @@ declare const __x10Try: boolean;
 // "What this room costs" in Travel: one press, and each part of the room goes away in turn and comes back. The list stands in a
 // tab of its own afterwards, and in a headset the figures go to BitPulse in pieces while it runs. Any tour stop can offer it
 // with a room of its own (CostRoom); the guard quarters do (quest-stops.ts).
+import { openForgePage } from "./opening.js";
+import { profileLine, profiles, questPace, type QuestPace } from "./quest-budget.js";
 import { pageAddress } from "./address.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
@@ -323,6 +325,24 @@ export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, cl
     bench = new X10Bench(kit,forge,room,page,()=>mood.timing || close.timing || !!looks?.running || costs.running || tour.running || softer.running ||
       !forge.ready || forge.transitioning || !forge.group.visible || !!forge.sceneFrame || !!forge.benchmarkFrame || !!forge.standingTest || !!kit.crossingActive?.(),()=>hurry()?short:pace);
     forge.group.userData.x10Bench=bench;
+    const hidden=()=>timing()||!!looks?.running||costs.running||tour.running||softer.running||
+      !!forge.standingTest||!!forge.sceneFrame||!!forge.benchmarkFrame||forge.transitioning||!!kit.crossingActive?.();
+    // A fresh session is necessary for a different layer size. Always
+    // disclose the reset, particularly when a visitor just timed a stop.
+    let choice:QuestPace=questPace==="full"?"72":"full";
+    const order:QuestPace[]=["72","fast","native","full"];
+    const title=()=>profiles[choice].name+" · "+Math.round(100*profiles[choice].scale)+"%";
+    rows.unshift(
+      {id:"fg-x10-profile",section:"travel",kind:"line",hidden,label:()=>{
+        const d=drawnNow(kit.editorXR?.());return profileLine(questPace,d.width,d.height);
+      },act(){}},
+      {id:"fg-x10-choice",section:"travel",hidden,label:()=>"Next profile · "+title(),act:()=>{
+        do{choice=order[(order.indexOf(choice)+1)%order.length];}while(choice===questPace);
+        kit.controls.add();
+      }},
+      {id:"fg-x10-restart",section:"travel",hidden,label:()=>"Restart X10 with "+title()+" · clears local readings",
+        act:()=>{if(!hidden())openForgePage(`/x10/?pace=${choice}`,forge.inXR);}},
+    );
     looks = new X10Looks(kit.controls, close, mood, room, page, () => timing() || costs.running || tour.running || softer.running ||
       !forge.ready || forge.transitioning || !forge.group.visible || !!forge.sceneFrame || !!forge.benchmarkFrame || !!forge.standingTest || !!kit.crossingActive?.());
   }

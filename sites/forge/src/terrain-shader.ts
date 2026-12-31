@@ -2,6 +2,7 @@ import type * as T from "three";
 import type { Paint } from "./catalog.js";
 import { slots } from "./environment.js";
 import { hasLayers, LAND_FLOATS, LAYER_FLOATS, maxGroundLayers, packLand } from "./terrain-rules.js";
+import { distantStack, type TerrainDistance } from "./terrain-distance.js";
 
 // Ground materials by slope and height, as the terrain shader reads them (weathering.ts). The numbers live in a uniform
 // block, not in uniforms: the ground already uses about 190 of the 224 a phone or a headset has to offer. The block holds
@@ -14,6 +15,7 @@ const buffers = new WeakMap<WebGL2RenderingContext, { buffer: WebGLBuffer; holds
 const BINDING = 0;
 
 export class LandLayers {
+  constructor(private readonly distant?:TerrainDistance){}
   readonly on = { value: false };
   private data = new Float32Array(LAND_FLOATS);
   get worldLayers(){return this.on.value?this.data[0]:0;}
@@ -27,8 +29,9 @@ export class LandLayers {
   }
   set(p: Paint) {
     this.on.value = hasLayers(p);
-    if (!this.on.value) return;
+    if (!this.on.value) {this.distant?.set();return;}
     packLand(p, (slot) => slots.indexOf(slot), this.data);
+    this.distant?.set(this.data);
     this.send();
   }
   private send() {
@@ -135,7 +138,7 @@ function layerStack(n:number){
  * One area's layers, from the top down until the pixel is covered. Two or three of eight are usually worked out, and
  * none of it reads a texture. Uses the noise and pattern names weathering.ts has at that place.
  */
-export function landSource(worldLayers:number){
+export function landSource(worldLayers:number,distant=false){
   const stack=layerStack(worldLayers);
   return `
       float grain=bed.g+seam.g-1.;
@@ -176,7 +179,7 @@ export function landSource(worldLayers:number){
       }
       oGround=vec3(0.);
       float bump=0.,rippled=0.,most=0.,mostSlot=-1.;
-      ${stack}
+      ${distant?distantStack(stack):stack}
       oGround*=1.-.19*exposure;
       oHeight=closeUp*(grainHeight*.005+(seam.r-.5)*.009+(bed.b-.5)*.018*bump+wave*rippled*.022)*terrainCoverage;
       oSlope=1.-smoothstep(forgeSlopes.x,forgeSlopes.y,vUp+fleck*forgeEdges);

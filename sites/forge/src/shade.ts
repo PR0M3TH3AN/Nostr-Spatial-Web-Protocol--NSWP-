@@ -11,6 +11,7 @@ import { LightPrograms, carries, type LightPart } from "./light-programs.js";
 import * as T from "three";
 import {contains,type Point} from "./voxel/sketch.js";
 import { pixelWork } from "./pixel-work.js";
+import { questBudget } from "./quest-budget.js";
 
 // R and G encode floor and ceiling in recipe metres. B is roof coverage and
 // A is soft canopy density. Cap spacing at 1.25 m on larger maps, up
@@ -220,6 +221,10 @@ export class Shade {
   bind(shader: T.WebGLProgramParametersWithUniforms, fixture?: T.Matrix4, receiver: "building" | "ground" | "traced" | "laid" | "loose" = "building") {
     this.programs.compiled();
     const rooms = receiver !== "ground" && carries(shader,"rooms"), probes = carries(shader,"probes"), way = roomWay(shader), shares = roomShares(way);
+    // The completed interior picture supplies the sky and the sun. Never change
+    // the filter on an exterior, an arriving bake or a restored shaft of sunlight.
+    const residual = questBudget && rooms && way === "finished" && receiver !== "loose"
+      && shader.fragmentShader.includes("#include <lights_lambert_pars_fragment>");
     if (rooms) this.captureDepth(shader);
     // Furniture has as many corners as pixels: there it is read as before.
     const lamps = receiver !== "loose" && pixelWork.lampRows ? "\n#define FG_LAMPS\n" : "";
@@ -286,7 +291,9 @@ export class Shade {
     if (rooms) lighting = lighting
       .replace("directLight.color *= sunHere;", "directLight.color *= mix(sunHere,1.,fgRoomBeam);")
       .replace("directLight.color *= daylight;", "directLight.color *= daylight*fgRoomDye;");
-    shader.fragmentShader = (receiver === "loose" ? "#define FG_LOOSE\n" : solid) + airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars(way) : "") +
+    shader.fragmentShader = (receiver === "loose" ? "#define FG_LOOSE\n" : solid) +
+      (residual ? "#define FG_ROOM_RESIDUAL\nbool fgRoomResidual=false;\n" : "") +
+      airPars + (probes ? probePars : "") + woodPars + (rooms ? lamps + roomLightPars(way) : "") +
       "varying vec3 roomP,contactP;uniform vec3 contactOrigin,contactSize;uniform float contactAmount;uniform float roomWidth;uniform sampler2D roomField;uniform vec3 roomShade;uniform bool roomOn,roomTall;\n" +
       (rooms ? roomRadiancePars(way,probes) : "") + (rooms ? roomLightFirst(way,shader.fragmentShader,"contactP-normalize(contactP-roomP)*.32,normalize(contactP-roomP)") : shader.fragmentShader)
         .replace(
@@ -351,7 +358,7 @@ export class Shade {
          if(fgPaneCount>0 && fgRoomBeam>0.)
            fgRoomDye=mix(vec3(1.),fgTransmitted(fgRoomP,fgRoomAxis,128.),fgRoomBeam);
        }
-       ` : ""}
+       ` : ""}${residual ? "fgRoomResidual=fgRoomOn && fgRoomFade>=1. && fgPlaceK>=0 && fgPlaceK<8 && fgRoomBeam==0. && daylight<=.008;" : ""}
      ` + lighting,
         )
         .replace(

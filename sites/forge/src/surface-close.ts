@@ -2,6 +2,7 @@ import * as T from "three";
 import { without } from "./light-programs.js";
 import { boardSpan, closeSlice, closeSpan, plasterSpan } from "./close-tiles.js";
 import { pixelWork } from "./pixel-work.js";
+import { questBudget } from "./quest-budget.js";
 
 // A wall from within arm's reach, on top of the fine sheets (surface-detail.ts):
 //
@@ -146,10 +147,12 @@ void closeTrowel(vec2 p,float point,float near,inout vec4 grain,inout vec2 slope
     float a=(r.w-.5)*2.2;
     vec2 along=vec2(cos(a),sin(a)),across=vec2(-along.y,along.x),q=p-(cell+mix(vec2(.4),vec2(.6),r.yz))*.625;
     float u=dot(q,along),v=dot(q,across)-(r.z>.5?.55:-.55)*u*u,t=v*360.;
-    float ends=near*(1.-smoothstep(.10,.21,abs(u)))*(1.-smoothstep(.0025,.0055,point));
+    ${questBudget ? `// Beyond the lip, |t| exceeds 21: even the widest Gaussian is zero in float.
+    if(abs(u)<.21 && abs(v)<.06){
+    ` : ""}float ends=near*(1.-smoothstep(.10,.21,abs(u)))*(1.-smoothstep(.0025,.0055,point));
     slope-=across*ends*(2.3*t*exp(-t*t)+.2*smoothstep(0.,.003,v)*(1.-smoothstep(.012,.06,v)));
     // The hollow lies a little darker, and its burr is rubbed pale.
-    grain.b+=ends*(.16*exp(-(t-1.4)*(t-1.4)*3.)-.2*exp(-t*t*1.6));
+    grain.b+=ends*(.16*exp(-(t-1.4)*(t-1.4)*3.)-.2*exp(-t*t*1.6));${questBudget ? "\n    }" : ""}
   }
   // Hair cracks from drying: thin lines that wander, more than a meter apart, and most of their way closed.
   const vec2 b0=vec2(1.3,1.9),b1=vec2(2.9,-2.1),b2=vec2(23.,-17.),b3=vec2(-70.,88.);
@@ -200,8 +203,8 @@ ${CloseUp.solids}${CloseUp.trowel}`;
   {
     vec3 n=normalize(vNormal),sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),rx=cross(sy,n),ry=cross(n,sx);
     float det=dot(sx,rx),over=sign(det)/max(abs(det),1.e-10);
-    closeA=(rx*sheetX.x+ry*sheetY.x)*(scaleToMetres*over);
-    closeB=(rx*sheetX.y+ry*sheetY.y)*(scaleToMetres*over);
+    ${questBudget ? "if(fineWeight>0.){" : ""}closeA=(rx*sheetX.x+ry*sheetY.x)*(scaleToMetres*over);
+    closeB=(rx*sheetX.y+ry*sheetY.y)*(scaleToMetres*over);${questBudget ? "}" : ""}
     closeBent=(dFdx(forgeHeight)*rx+dFdy(forgeHeight)*ry)*over;
   }` : `vec3 closeSx=dFdx(-vViewPosition),closeSy=dFdy(-vViewPosition);
   vec2 closePx=dFdx(plane),closePy=dFdy(plane);`}
@@ -235,10 +238,16 @@ ${CloseUp.solids}${CloseUp.trowel}`;
           if(tie.z<.0238*deep${CloseUp.depthScale})closeSlope=normalize(tie.xy)*3.${CloseUp.depthScale};
           diffuseColor.rgb*=mix(1.,.42,smoothstep(0.,.02,tie.z));
         }else{
-          float ring=length(q);
+          ${questBudget ? "if(dot(q,q)<.0064){" : ""}float ring=length(q);
           // Damp and dirt that ran out of the hole: a soft shade round about, some 8 cm wide.
           diffuseColor.rgb*=1.-.4*dirt*pow(1.-smoothstep(.004,.079,ring),1.6);
-          closeSlope=q/max(ring,.001)*deep*.55${CloseUp.depthScale}*(1.-smoothstep(.0165,.0225,ring));
+          closeSlope=q/max(ring,.001)*deep*.55${CloseUp.depthScale}*(1.-smoothstep(.0165,.0225,ring));${questBudget ? `
+          }
+          // The first pit is centred between .24 and .76 of an 83 mm cell
+          // and has radius at most 8.5 mm. Leave .63 mm of margin
+          // for rounding. Beyond 512 m, or with a second grid, keep every cell.
+          vec2 rim=abs(fract(plane/.083)-.5);
+          if((!closeCheap && closeDot<.0014) || max(rim.x,rim.y)<.37 || max(abs(plane.x),abs(plane.y))>512.){` : ""}
           // Stretch depth only. The ray moves farther per unit of sphere depth.
           // Mouth size, threshold for disappearing, and pigment stay the same.
           float crowd=closeHash(floor(plane*1.7)).x;
@@ -249,7 +258,7 @@ ${CloseUp.solids}${CloseUp.trowel}`;
             closeHole=vec4(pit.xy,pit.z*seen${CloseUp.depthScale},pit.w);
             closeSlope=seen*pit.xy/max(pit.z,.25*pit.w)${CloseUp.depthScale};
             diffuseColor.rgb*=mix(1.,.62,seen*pit.z/pit.w);
-          }
+          }${questBudget ? "\n          }" : ""}
         }
         if(closeHole.z>0.)sheetUV+=s*closeHole.z*closeScale*2.;
         ${once ? "" : "closeA*=closeScale;closeB*=closeScale;"}

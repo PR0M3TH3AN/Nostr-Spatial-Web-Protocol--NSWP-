@@ -2,6 +2,7 @@
 // eyes, edits, context recovery and sustained timings beyond the X10 tour.
 // No URL, saved preference or dependency on the benchmark in this module.
 export const renderDefaults: Readonly<{
+  questPace: "full" | "native" | "72" | "fast";
   instanceRanges: boolean;
   terrainSuffix: boolean;
   baseTopology: boolean;
@@ -13,6 +14,7 @@ export const renderDefaults: Readonly<{
   skyReuse: boolean;
   discardMirrorDepth: boolean;
 }> = Object.freeze({
+  questPace: "full",
   instanceRanges: false,
   terrainSuffix: false,
   baseTopology: false,

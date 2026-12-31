@@ -1,4 +1,6 @@
 import { renderDefaults } from "./render-defaults.js";
+import { questBudget } from "./quest-budget.js";
+import { TerrainDistance } from "./terrain-distance.js";
 import { waterTurns } from "./landscape.js";
 import {slots} from "./environment.js";
 import {pavements,streets} from "./road-data.js";
@@ -90,8 +92,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     rock = new T.Color(),
     soil = new T.Color();
   const terrainPressure={value:0};
-  const land=new LandLayers();
-  let direct=renderDefaults.landFast;
+  const distance=questBudget&&!grid?new TerrainDistance():undefined;
+  if(distance)mat.addEventListener("dispose",()=>distance.dispose());
+  const land=new LandLayers(distance);
+  let direct=renderDefaults.landFast || !!distance;
   const layout=()=>direct?land.worldLayers:0;
   const setLand=(p:Paint)=>{
     const before=layout();
@@ -222,7 +226,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
-    (layout()?"-layers-"+layout():"");
+    (layout()?"-layers-"+layout():"")+(distance?"-distance":"");
   mat.onBeforeCompile = (shader, renderer) => {
     const count=layout();
     prepare(shader, renderer);
@@ -252,6 +256,13 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       forgeSetCarpet:{value:sets.map(v=>v.carpet)},forgeSetGrass:{value:sets.map(v=>v.grass)},
       forgeSetRock:{value:sets.map(v=>v.rock)},forgeSetSoil:{value:sets.map(v=>v.soil)},
     });
+    // Only natural ground owns the bake samplers. Lend the page index
+    // slot to the slope lookup while no bake is read or written.
+    if(distance){
+      const mask=()=>bake.on.value||bake.out.value?undefined:distance.active;
+      shader.uniforms.forgeDistant={get value(){return !!mask();}};
+      shader.uniforms.forgeBakeIndex={get value(){return mask()??bake.index.value;}};
+    }
     const varyings = `varying vec4 vLand;
       varying float vUp;
       varying vec4 vPaint, vLayers;
@@ -287,7 +298,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform sampler2D forgeRegions;
       uniform bool forgeBakeOn,forgeBakeOut;
       uniform float forgeBakeSlope,forgeBakeHalf,forgeBakePages;
-      uniform sampler2D forgeBakeIndex;
+      uniform sampler2D forgeBakeIndex;${distance?"\n      uniform bool forgeDistant;":""}
       uniform highp sampler2DArray forgeBakeCoarse,forgeBakeFine;
       uniform bool forgeRegionOn;
       uniform float forgeRegionWidth;
@@ -342,7 +353,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       // Retain the uniform branch. Removing it changes rounding on
       // the mountain even with identical layer operations.
       if(forgeLandOn){
-        ${count?landSource(count):landGLSL}
+        ${distance?landSource(count,true):count?landSource(count):landGLSL}
       }else{
         ${groundGLSL}
         ${regionGLSL}
