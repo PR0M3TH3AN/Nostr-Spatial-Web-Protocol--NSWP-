@@ -8,6 +8,7 @@ import { original } from "./catalog.js";
 import { carries } from "./light-programs.js";
 import { spacing, type RGB } from "./probe-grid.js";
 import { airPars, type AirVolume } from "./air-volume.js";
+import { questBudget } from "./quest-budget.js";
 import { envelope } from "./voxel/storeys.js";
 import { knots } from "./voxel/sketch.js";
 import { across, high, sites, bytes, byteOf, carryOver, coarse, columnOf, fieldAt, neutral, probeChunk, probePars, siteAt, stepOf, wallSize, type Field, type Light, type ProbeAnswer, type ProbeJob, type Source } from "./probe-field.js";
@@ -29,6 +30,12 @@ function sameLight(a: Light, b: Light) {
 }
 /** How long a change takes to be there for the most part, in ms. */
 const easing = 260;
+// Each grid has six RGBA lobes (49,152 bytes). Keep local offsets in
+// 16 bits, never include the seventh slab that holds visibility.
+const colors = 6 * 4 * sites;
+// An almost entirely different field is cheaper to scan in order. Only
+// keep a list when at least three quarters of the grid is already settled.
+const capacity = Math.floor(colors / 4);
 /** How far the point around which the field thins out may be from either grid's middle, in its steps. */
 const slack = [1.3, .8] as const;
 
@@ -82,6 +89,7 @@ export class LightingProbes {
   private data?: Uint8Array;
   /** What the goal's lobes are now, in finer steps than the picture can tell. */
   private shown = new Float32Array(0);
+  private fading?: { active: Uint16Array; count: number[]; rows: Uint8Array };
   private easing = false;
   private fresh = false;
   private last = 0;
@@ -128,6 +136,7 @@ export class LightingProbes {
     }
     this.ready = this.collect = this.pending = this.goal = this.data = this.light = undefined;
     this.shown = new Float32Array(0);
+    this.fading = undefined;
     this.sent = this.easing = this.pause = false;
     this.shutters = []; this.seenAt = []; this.toldAt = -Infinity;
     this.next = this.step = 0;
@@ -173,7 +182,14 @@ export class LightingProbes {
     const start = goal.slice();
     if (this.data && was) carryOver(was, this.data, f, start);
     else neutral(start);
-    this.shown = Float32Array.from(start);
+    if (questBudget && colors <= 65536) {
+      this.fading ??= { active: new Uint16Array(2 * capacity), count: [0, 0], rows: new Uint8Array(bytes / (4 * across)) };
+      // A move can replace every cell, including the immediate visibility
+      // field. The first pass always starts dense, even halfway through a fade.
+      this.fading.rows.fill(1);
+      if (this.shown.length !== bytes) this.shown = new Float32Array(bytes);
+      this.shown.set(start);
+    } else this.shown = Float32Array.from(start);
     this.data = start;
     this.goal = goal;
     this.easing = this.fresh = true;
@@ -183,21 +199,43 @@ export class LightingProbes {
     this.guide = "";
   }
   private ease(ms: number, renderer?: T.WebGLRenderer) {
-    const { goal, shown, data } = this;
+    const { goal, shown, data, fading } = this;
     if (!this.easing || !goal || !data) return;
     const part = 1 - Math.exp(-ms / easing);
     let left = false, changed = this.fresh;
-    for (let level = 0; level < 2; level++) for (let k = byteOf(level, 0, 0), end = byteOf(level, 6, 0); k < end; k++) {
-      const to = goal[k]!, now = shown[k]!;
-      if (now === to) continue;
-      const v = Math.abs(to - now) < .6 ? to : now + (to - now) * part, b = Math.round(v);
-      shown[k] = v;
-      if (v !== to) left = true;
-      if (b !== data[k]) { data[k] = b; changed = true; }
+    for (let level = 0; level < 2; level++) {
+      const first = byteOf(level, 0, 0), base = level * capacity;
+      const pending = fading && !this.fresh && fading.count[level]! <= capacity ? fading : undefined;
+      const end = pending ? pending.count[level]! : colors;
+      if (fading && !pending && !this.fresh) fading.rows.fill(1, first / (4 * across), (first + colors) / (4 * across));
+      let keep = 0;
+      for (let i = 0; i < end; i++) {
+        const k = first + (pending ? pending.active[base + i]! : i);
+        const to = goal[k]!, now = shown[k]!;
+        if (now === to) continue;
+        const v = Math.abs(to - now) < .6 ? to : now + (to - now) * part, b = Math.round(v);
+        shown[k] = v;
+        // A byte can already look right while its fractional value still
+        // changes. Compact only settled channels out of the next pass.
+        if (v !== to) {
+          left = true;
+          if (fading) {
+            if (keep < capacity) fading.active[base + keep] = k - first;
+            keep++;
+          }
+        }
+        if (b !== data[k]) {
+          data[k] = b;
+          changed = true;
+          if (pending) pending.rows[Math.floor(k / (4 * across))] = 1;
+        }
+      }
+      if (fading) fading.count[level] = keep;
     }
     this.easing = left;
     this.fresh = false;
-    if (changed) this.air.probes(data, renderer);
+    if (changed) this.air.probes(data, renderer, fading?.rows);
+    fading?.rows.fill(0);
   }
 
   private markers(group: T.Group, mode: string) {

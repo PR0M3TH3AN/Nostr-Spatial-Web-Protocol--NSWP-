@@ -26,6 +26,8 @@ export class AirVolume {
   readonly map = new T.Data3DTexture(this.data, wide, tall, layers);
   private readonly part = new T.Data3DTexture(new Uint8Array(4 * wide * rows * across), wide, rows, across);
   private readonly at = new T.Vector3(0, 0, front);
+  private readonly region = new T.Box3();
+  private readonly destination = new T.Vector3();
   constructor() { this.map.minFilter = this.map.magFilter = T.LinearFilter; this.map.needsUpdate = true; }
 
   /** The contact field, a byte a cell. */
@@ -38,7 +40,8 @@ export class AirVolume {
     this.map.needsUpdate = true;
   }
   /** The probes' slabs, one behind the other. Only their own corner goes to the chip. */
-  probes(slab: Uint8Array, renderer?: Copier) {
+  probes(slab: Uint8Array, renderer?: Copier, changed?: Uint8Array) {
+    if (changed && slab.byteOffset % 4 === 0) return this.patch(slab, changed, renderer);
     const part = this.part.image.data as Uint8Array, row = 4 * across;
     for (let s = 0; s < 2 * slabs; s++) for (let z = 0; z < across; z++) for (let y = 0; y < high; y++) {
       const from = row * (y + high * (z + across * s)), line = slab.subarray(from, from + row), x = across * (s % tiles), v = y + high * Math.floor(s / tiles);
@@ -46,6 +49,26 @@ export class AirVolume {
       this.data.set(line, 4 * (x + wide * (v + tall * (front + z))));
     }
     if (renderer) renderer.copyTextureToTexture(this.part, this.map, null, this.at);
+    else this.map.needsUpdate = true;
+  }
+  // The source is the same staging picture as a complete update. Keep the
+  // CPU copy in sync for context restoration and later contact updates. One
+  // transfer even if the changed rows are at opposite ends of the picture.
+  private patch(slab: Uint8Array, changed: Uint8Array, renderer?: Copier) {
+    const pixels = new Uint32Array(slab.buffer, slab.byteOffset, slab.length / 4);
+    const part = new Uint32Array(this.part.image.data!.buffer), map = new Uint32Array(this.data.buffer);
+    const { min, max } = this.region.makeEmpty();
+    for (let i = 0; i < changed.length; i++) {
+      if (!changed[i]) continue;
+      const s = Math.floor(i / (high * across)), z = Math.floor(i / high) % across;
+      const x = across * (s % tiles), y = i % high + high * Math.floor(s / tiles);
+      min.x = Math.min(min.x, x); min.y = Math.min(min.y, y); min.z = Math.min(min.z, z);
+      max.x = Math.max(max.x, x + across); max.y = Math.max(max.y, y + 1); max.z = Math.max(max.z, z + 1);
+      const to = x + wide * (y + rows * z), saved = x + wide * (y + tall * (front + z));
+      for (let j = 0; j < across; j++) part[to + j] = map[saved + j] = pixels[i * across + j]!;
+    }
+    if (this.region.isEmpty()) return;
+    if (renderer) renderer.copyTextureToTexture(this.part, this.map, this.region, this.destination.copy(min).add(this.at));
     else this.map.needsUpdate = true;
   }
 }
