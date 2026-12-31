@@ -1,10 +1,11 @@
 import * as T from "three";
+import type {MirrorLimit} from "./mirror-exits.js";
 import {woodAt,type WoodMap} from "./wood-shade.js";
 
 type Cut={start:number;count:number};
 /** `wear`: how bare and how hollow the ground is at each corner, as the ground itself has it. */
 type Pack={pos:ArrayLike<number>;normal:ArrayLike<number>;wear:Uint8Array;index:ArrayLike<number>};
-type Tile={g:T.BufferGeometry;cut:Cut;wanted?:boolean;included?:boolean};
+type Tile={g:T.BufferGeometry;cut:Cut;wanted?:boolean;included?:boolean;hits?:{areas:T.Box3[];boxes?:T.Box3[]}};
 /** What shades the ground: the wood around a place, and the crowns right above it (shade.ts). */
 export type GroundShade={wood:{map?:WoodMap};crowns:number;crownAt(x:number,z:number):number};
 type Group={tiles:Tile[];mesh?:T.Mesh;wood?:WoodMap;crowns?:number;
@@ -117,7 +118,33 @@ export class MirrorGround {
   // order depends on streaming, so two visible tiles can bracket a mountain.
   interior=true;
   private readonly margin=new T.Box3();
-  trim(keep?:(box:T.Box3)=>boolean,visible?:(box:T.Box3)=>boolean){
+  // Tiles overlap room air even when every triangle is outside. Cache
+  // only the few possible hits for this immutable tile and cut. Moving
+  // either eye always rechecks the route to each of these triangles.
+  private budget=0;
+  private reaches(tile:Tile,limit:MirrorLimit){
+    const {g,cut}=tile,{areas}=limit;
+    if(!areas.some(a=>a.intersectsBox(g.boundingBox!)))return false;
+    let hits=tile.hits;
+    if(!hits||hits.areas.length!==areas.length||!areas.every((a,i)=>hits!.areas[i]!.equals(a))){
+      if(cut.count>this.budget)return true;
+      this.budget-=cut.count;
+      const boxes:T.Box3[]=[],box=new T.Box3(),p=new T.Vector3();
+      const index=g.index!.array,position=g.attributes.position!;
+      for(let i=cut.start;i<cut.start+cut.count;i+=3){
+        box.makeEmpty();
+        for(let k=i;k<i+3;k++)box.expandByPoint(p.fromBufferAttribute(position,index[k]!));
+        for(const area of areas)if(box.intersectsBox(area)){
+          boxes.push(box.clone().intersect(area));
+        }
+        if(boxes.length>128)break;
+      }
+      hits=tile.hits={areas,boxes:boxes.length>128?undefined:boxes};
+    }
+    return !hits.boxes||hits.boxes.some(limit.allows);
+  }
+  trim(keep?:(box:T.Box3)=>boolean,visible?:(box:T.Box3)=>boolean,limit?:MirrorLimit){
+    this.budget=65536;
     let next:Group|undefined,wanted=0,gain=0;
     for(const group of this.groups.values()){
       const {mesh,tiles,subset}=group;
@@ -168,7 +195,7 @@ export class MirrorGround {
       for(const tile of tiles){
         if(cut&&!tile.included)continue;
         const n=tile.cut.count;
-        if(tile.wanted&&(!tile.g.boundingBox||visible(tile.g.boundingBox))){
+        if(tile.wanted&&(!tile.g.boundingBox||visible(tile.g.boundingBox)&&(!limit||this.reaches(tile,limit)))){
           if(!end)start=at;
           end=at+n;
         }

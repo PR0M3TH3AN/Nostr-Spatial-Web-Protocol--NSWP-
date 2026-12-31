@@ -11,7 +11,7 @@ import {leafFragment,leafVertex} from "./leaf-size.js";
 
 export type Disc={x:number;z:number;radius:number};
 export type Bank=Disc&{y:number;surface?:Disc&{id:number;river:boolean;reach?:Disc[]}};
-type FloodedKeep=(box:T.Box3,allDirections?:boolean)=>boolean;
+type FloodedKeep=((box:T.Box3,allDirections?:boolean)=>boolean)&{limit?:import("./mirror-exits.js").MirrorLimit};
 // Project the batch sphere from the mirrored eye through the water disc.
 // Multiply by height instead of dividing at the horizon. The last term
 // bounds the change in that distance anywhere inside the sphere.
@@ -550,8 +550,12 @@ export class BankCamera {
         this.frusta[i].setFromProjectionMatrix(vp);
       }
       if(this.indoor&&keepLand){
-        const keep=this.floodedKeep=keepLand(this.frusta);
-        if(keep)this.ground.trim(box=>keep(box,true),keep);
+        const keep=keepLand(this.frusta);
+        if(keep){
+          const limit=this.ground.interior?keep.limit:undefined;
+          this.floodedKeep=limit?box=>limit.allows(box)&&keep(box):keep;
+          this.ground.trim(box=>keep(box,true),keep,limit);
+        }
       }
       this.draw(r,b,model,tiles,()=>{
         r.setRenderTarget(target);

@@ -1,6 +1,8 @@
 import "../place-switches.js";
 import * as T from "three";
 import { expect, it } from "vitest";
+import { BankCamera } from "../src/mirror-capture.js";
+import { ViewInstances } from "../src/visibility.js";
 import { MirrorGround } from "../src/mirror-ground.js";
 import { mirrorEye } from "../src/mirror-plane.js";
 import { RoomView } from "../src/room-view.js";
@@ -196,3 +198,78 @@ it("preloads a fringe tile but keeps the full source when no interior gap pays",
   expect(source.drawRange.count).toBe(19500);
   mirror.dispose();
 });
+
+it("filters hidden reflected terrain through the next room",async()=>{
+  const r=await (await import("../place-levels.js")).levelRecipe("guard");
+  const {scene,model,b,studio}=await (await import("../bake-place-scene.js")).placeScene(r);
+  const ground=await bank(r);
+  const spot=x10.find(s=>s.id==="flooded")!,level=studio.sea!/1000;
+  const head=new T.Vector3(spot.x,spot.y+1.6,spot.z);
+  const eyes=[0,1].map(()=>new T.PerspectiveCamera(90,1680/1760,.05,500));
+  const reflected=eyes.map(()=>new T.PerspectiveCamera()),pair=new T.ArrayCamera(eyes);
+  const room=new RoomView(),inverse=new T.Matrix4();
+  scene.updateMatrixWorld();
+  Object.defineProperty(b.water,"visible",{value:true});
+  b.water.lamps.frame(b,head,.3);
+  const renderer={shadowMap:{render(){}}} as T.WebGLRenderer;
+  for(const angle of [0,-28]){
+    eyes.forEach((eye,i)=>{
+      eye.rotation.set(angle*Math.PI/180,spot.yaw*Math.PI/180,0,'YXZ');
+      eye.position.set((i-.5)*.063,0,0).applyQuaternion(eye.quaternion).add(head);
+      eye.updateMatrixWorld();
+      mirrorEye(eye,reflected[i],inverse,level,1.12);
+    });
+    // Room discovery is bounded to one new room per frame.
+    for(let i=0;i<5;i++){room.begin(renderer,scene,model,pair,b);room.end();}
+    const views=reflected.map(c=>new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)));
+    const keep=room.floodedLand(reflected,b,level,views)!;
+
+    expect(keep.limit).toBeDefined();
+    expect(keep.limit!.allows(new T.Box3().setFromCenterAndSize(
+      new T.Vector3(7.2,-1.65,-24.1),new T.Vector3(.4,.4,.4)))).toBe(true);
+    const mirror=new MirrorGround();
+    const meshes=mirror.collect(ground,new T.Vector3(head.x,level+.09,head.z),level-.001);
+    const count=()=>meshes.reduce((n,m)=>n+m.geometry.drawRange.count*2/3,0);
+    const stable=(box:T.Box3)=>keep(box,true);
+    for(let i=0;i<4;i++) {mirror.trim();mirror.trim(stable,keep);}
+    const before=count();
+    mirror.trim();
+    mirror.trim(stable,keep,keep.limit);
+    console.log("reflected terrain",{angle,before,after:count(),enclosed:!!keep.limit});
+    expect.soft(before).toBeGreaterThan(0);
+    expect.soft(count()).toBe(0);
+    mirror.trim();
+    mirror.trim(stable,keep);
+    expect.soft(count()).toBe(before);
+    mirror.dispose();
+  }
+  // A small stand above the hall lies in both broad doorway cones.
+  // Keep the same batch when a crown moves into the reflected hallway.
+  const trees=new ViewInstances(new T.BoxGeometry(.1,.1,.1),new T.MeshBasicMaterial(),2);
+  trees.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(6),3));
+  for(let i=0;i<2;i++)trees.setMatrixAt(i,new T.Matrix4().makeTranslation(-1+i*.2,9,-21.8));
+  b.planting.batches.set("reflected trees",trees);
+  const device=new BankCamera(),target=new T.WebGLRenderTarget(8,8);
+  const surface={id:-2,x:8,z:-24,radius:22,river:false};
+  const bankSpot={...surface,y:level+.09,surface};
+  eyes.forEach((eye,i)=>{
+    eye.lookAt(-1,2*level-9,-21.8);
+    eye.updateMatrixWorld();
+    mirrorEye(eye,reflected[i],inverse,level,1.12);
+  });
+  let drawn=false;
+  const fake={autoClear:true,autoClearColor:true,autoClearDepth:true,xr:{},shadowMap:{},
+    getRenderTarget(){},getActiveCubeFace(){},getActiveMipmapLevel(){},setRenderTarget(){},
+    getClearColor(){},getClearAlpha(){},setClearColor(){},info:{render:{},autoReset:true},
+    render(s:T.Scene){drawn=s.children.some(m=>(m as T.Mesh).geometry.userData.of===trees.geometry);}};
+  const visible=(narrow:boolean)=>{
+    device.plane(fake as unknown as T.WebGLRenderer,target,reflected,bankSpot,b,model,[],true,undefined,undefined,
+      views=>room.floodedLand(reflected,b,level,narrow?views:undefined));
+    return drawn;
+  };
+  expect.soft(visible(false)).toBe(true);
+  expect.soft(visible(true)).toBe(false);
+  trees.setMatrixAt(1,new T.Matrix4().makeTranslation(6.5,-1.3,-24.1));
+  expect.soft(visible(true)).toBe(true);
+  device.dispose();target.dispose();
+},30000);

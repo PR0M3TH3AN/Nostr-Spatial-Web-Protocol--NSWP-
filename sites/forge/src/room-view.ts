@@ -6,6 +6,7 @@ import { OutsideWater } from "./outside-water.js";
 import { WaterCells } from "./water-cells.js";
 import type { Recipe } from "./voxel/recipe.js";
 import { RoomWalls } from "./room-walls.js";
+import { mirrorLimit } from "./mirror-exits.js";
 import { waterWindows } from "./water-windows.js";
 import type { Bank } from "./mirror-capture.js";
 import { pageAddress } from "./address.js";
@@ -441,8 +442,9 @@ export class RoomView {
         visible:!views?.[i]||views[i].intersectsBox(opening.set(h.min,h.max).expandByScalar(spare))}));
       gates.push({water:through(eye,{axis:"y",far:true,min,max},.02),exits});
     }
-    return (box:T.Box3,allDirections=false)=>bounds.intersectsBox(box) ||
+    const keep=(box:T.Box3,allDirections=false)=>bounds.intersectsBox(box) ||
       gates.some(g=>!beyond(box,g.water)&&g.exits.some(exit=>(allDirections||exit.visible)&&!beyond(box,exit.planes)));
+    return Object.assign(keep,{limit:views?mirrorLimit(rooms,cell,holes,eyes,level):undefined});
   }
   /** The mirror runs before begin(). Reuse only the shape, never last
    * frame's pose, door positions or visibility. Unknown means draw in full. */
