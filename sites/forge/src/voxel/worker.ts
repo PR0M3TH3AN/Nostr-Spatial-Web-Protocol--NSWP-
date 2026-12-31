@@ -49,6 +49,7 @@ export interface MeshJob {
   digest?: boolean;
   preview?: boolean;
   patches?: Record<string,Tile>;
+  reducedTerrain?: boolean;
 }
 
 export interface MeshAnswer {
@@ -226,7 +227,7 @@ scope.onmessage = async (e) => {
         scope.postMessage({job,key,flow,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,[]);
         continue;
       }
-      const [answer, transfer] = await make(job, recipe, key, field!, digest, e.data.preview, e.data.patches?.[key]);
+      const [answer, transfer] = await make(job, recipe, key, field!, digest, e.data.preview, e.data.patches?.[key], e.data.reducedTerrain);
       if (slow) { answer.slow = slow; slow = undefined; }
       scope.postMessage(answer, transfer);
     } catch (err) {
@@ -237,7 +238,7 @@ scope.onmessage = async (e) => {
 };
 
 /** One chunk: its field, its surface, timed, and what to hand over without copying. */
-async function make(job: number, recipe: Recipe, key: string, field: Field, digest?: boolean, preview?:boolean, tile?: Tile): Promise<[MeshAnswer, Transferable[]]> {
+async function make(job: number, recipe: Recipe, key: string, field: Field, digest?: boolean, preview?:boolean, tile?: Tile, reducedTerrain=false): Promise<[MeshAnswer, Transferable[]]> {
   {
     const t0 = performance.now();
     // Prime both the exact and height-only field paths once per recipe.
@@ -262,7 +263,7 @@ async function make(job: number, recipe: Recipe, key: string, field: Field, dige
         paint[i*4+7]=m.relief[i+1]!;
       }
       transfer.push(paint.buffer);
-      const levels:Levels = preview ? {indices:m.indices} : await terrainLevels(m,paint,tile?.span,!!tile);
+      const levels:Levels = preview ? {indices:m.indices} : await terrainLevels(m,paint,tile?.span,!!tile,reducedTerrain && !!tile && !f && !tile.volume);
       const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let i=0; i<m.positions.length; i+=3) for (let k=0; k<3; k++) {
         const v = m.positions[i+k]!;

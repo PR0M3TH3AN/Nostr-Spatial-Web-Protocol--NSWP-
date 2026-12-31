@@ -602,7 +602,7 @@ export class Forge {
       for(const m of this.meshes.values()){
         const g=m.geometry;
         const previous=g.drawRange.start;
-        terrainDetail(g,eye,this.terrainLoad);
+        terrainDetail(g,eye,this.terrainLoad,this.inXR && this.playing);
         if(previous!==g.drawRange.start)this.terrainBatches.dirty=true;
         if(g.drawRange.start)stats.reduced++;
         stats.triangles+=g.drawRange.count/3;

@@ -18,6 +18,7 @@ export function paceFor(trial:boolean, search:string, fallback:QuestPace):QuestP
 }
 export const questPace=paceFor(x10Try,typeof location==="undefined"?"":location.search,renderDefaults.questPace);
 export const questBudget=questPace!=="full";
+export const reducedTerrain=profiles[questPace].scale<1;
 export function configureEyes(xr:{isPresenting:boolean;setFramebufferScaleFactor(n:number):void}, pace=questPace){
   const {scale}=profiles[pace];
   if(scale<1&&!xr.isPresenting)xr.setFramebufferScaleFactor(scale);

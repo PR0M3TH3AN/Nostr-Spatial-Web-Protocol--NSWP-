@@ -266,3 +266,45 @@ it("keeps small patches together when large neighbors arrive between them",()=>{
   expect(batch.stats.savedCalls).toBe(5);
   expect(batch.stats.bytes).toBeLessThanOrEqual(512*1024);
 });
+
+it("uses a smaller distant mesh in the reduced-eye trial while keeping the full surface, seams and marks",async()=>{
+  const r=normalize({seed:7,terrain:{heightMm:0}});
+  const source=hillGrid(r,{x:0,z:0,span:16,edges:[.5,.5,.5,.5]});
+  for(let i=0;i<source.wear.length;i++){
+    const x=source.positions[3*i],z=source.positions[3*i+2];
+    source.positions[3*i+1]=3+.28*Math.sin(x)*Math.cos(z);
+  }
+  const paint=new Uint8Array(source.wear.length*8);
+  paint[451*8+5]=255;paint[452*8+6]=96;source.wear[432]=255;
+  const full=source.indices.length;
+  const base=await terrainLevels(source,paint,16);
+  const trial=await terrainLevels(source,paint,16,true,true);
+  expect(base.reducedTerrain).toBeUndefined();
+  expect(trial.reducedTerrain).toBe(true);
+  expect(trial.errors![0]).toBeLessThanOrEqual(.055);
+  expect(trial.errors![1]).toBeLessThanOrEqual(.16);
+  expect(await terrainLevels(source,paint,16,false,true)).toEqual(await terrainLevels(source,paint,16,false));
+  expect(trial.indices.length).toBeLessThan(base.indices.length);
+  expect(trial.indices.slice(0,full)).toEqual(source.indices);
+  for(const cut of [trial.indices.slice(full,trial.horizon),trial.indices.slice(trial.horizon)]){
+    const points=new Set(cut);
+    for(const v of [432,451,452])expect(points.has(v)).toBe(true);
+    for(let i=0;i<33;i++)for(const v of [i,i+33*32,i*33,i*33+32])expect(points.has(v)).toBe(true);
+  }
+  const g=terrainMesh("0,0,0/16",{...source,...trial,fullCount:full,paint,worn:false,
+    bounds:[0,2,0,16,4,16]},r.grid,new T.MeshLambertMaterial()).geometry;
+  expect(trial.horizon).toBeGreaterThan(full);
+  const at=(distance:number)=>{
+    terrainDetail(g,new T.Vector3(-distance,3,5),2,true);
+    return g.drawRange.start;
+  };
+  expect(at(10)).toBe(0);
+  expect(at(14)).toBe(0);
+  expect(at(24)).toBe(full);
+  expect(at(14)).toBe(full);
+  expect(at(12)).toBe(0);
+  expect(at(47)).toBe(trial.horizon);
+  expect(at(9)).toBe(0);
+  g.userData.exactPaint=true;
+  expect(at(100)).toBe(0);
+});

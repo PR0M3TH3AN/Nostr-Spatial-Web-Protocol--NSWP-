@@ -6,13 +6,13 @@ import type { ChunkMesh } from "./mc.js";
 
 const ready = reducer.supported ? reducer.ready.then(() => true, () => false) : Promise.resolve(false);
 
-export type Levels = { bands?: Float32Array; indices: ChunkMesh["indices"]; horizon?: number; errors?: [number,number]; cutVertices?: [number,number] };
-export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wide=true): Promise<Levels> {
-  const levels = await reduceLevels(m,paint,span,wide);
+export type Levels = { reducedTerrain?: true; bands?: Float32Array; indices: ChunkMesh["indices"]; horizon?: number; errors?: [number,number]; cutVertices?: [number,number] };
+export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wide=true, reduced=false): Promise<Levels> {
+  const levels = await reduceLevels(m,paint,span,wide,wide && reduced);
   if (m.indices.length >= 1152) levels.bands = triangleBands(m.positions,m.indices);
   return levels;
 }
-async function reduceLevels(m: ChunkMesh, paint: Uint8Array, span: number, wide: boolean): Promise<Levels> {
+async function reduceLevels(m: ChunkMesh, paint: Uint8Array, span: number, wide: boolean, reduced=false): Promise<Levels> {
   const { indices, positions, normals, wear } = m;
   if (indices.length < 600 || indices.length > 60000 || !(await ready)) return { indices };
   try {
@@ -33,17 +33,21 @@ async function reduceLevels(m: ChunkMesh, paint: Uint8Array, span: number, wide:
     // Reduce directly from the source each time so errors do not accumulate.
     // Keep each cut's actual error in model metres. Flat adaptive patches
     // can shed more triangles and switch sooner than a crag at the same range.
+    // The reduced-eye trial keeps the same two slots and full prefix.
+    // Prefer shape over normal variation on distant heightfields. Never
+    // release border, paint, wear or relief locks to reach the target.
+    const normal = reduced ? .035 : .08;
     const reduce = (fraction:number, limit:number) => {
       const [next, error] = reducer.simplifyWithAttributes(
-        indices, positions, 3, normals, 3, [0.08, 0.08, 0.08], locks,
+        indices, positions, 3, normals, 3, [normal,normal,normal], locks,
         Math.floor(indices.length * fraction / 3) * 3, limit,
         ["LockBorder", "ErrorAbsolute"],
       );
       return error <= limit && next.length ? { next, error } : undefined;
     };
-    const middle = reduce(wide ? .14 : .25,.015);
+    const middle = reduced ? reduce(.03,.055) : reduce(wide ? .14 : .25,.015);
     const mid = middle && middle.next.length <= indices.length * .85 ? middle.next : undefined;
-    const outer = wide ? reduce(.065,.09) : undefined;
+    const outer = reduced ? reduce(.03,.16) : wide ? reduce(.065,.09) : undefined;
     const far = outer && outer.next.length <= (mid ?? indices).length * .8 ? outer.next : undefined;
     if (!mid && !far) return { indices };
     const end = indices.length + (mid?.length ?? 0);
@@ -59,7 +63,7 @@ async function reduceLevels(m: ChunkMesh, paint: Uint8Array, span: number, wide:
       if(cut)for(const v of cut)if(locks[v]!==tag){locks[v]=tag;count++;}
       return count;
     };
-    return { indices:packed, horizon:far ? end : undefined,
+    return { indices:packed, ...(reduced ? {reducedTerrain:true as const} : {}), horizon:far ? end : undefined,
       cutVertices:wide ? [distinct(mid,2),distinct(far,3)] : undefined,
       errors:wide ? [middle?.error ?? 0,outer?.error ?? 0] : undefined };
   } catch {

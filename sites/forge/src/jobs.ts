@@ -5,6 +5,7 @@ import {channel} from "./voxel/basins.js";
 import type { Recipe,Stroke } from "./voxel/recipe.js";
 import type { ShoreGround } from "./voxel/shore-ground.js";
 import type { MeshAnswer, MeshJob,PaintInput } from "./voxel/worker.js";
+import { reducedTerrain } from "./quest-budget.js";
 import { groundAhead } from "./voxel/ahead.js";
 
 declare const __terrainVersion: string;
@@ -250,7 +251,7 @@ export class MeshJobs {
           const about=tiles || tip || exact ? this.told(worker,recipe,job,repaint?[]:recipe.edits,studio) :
             {revision:undefined,recipe:{...recipe,edits:repaint?[]:recipe.edits,studio}};
           worker.postMessage({job,...(this.visit()?{visit:true as const}:{}),patches,shores:shores && Object.fromEntries(p.map(key=>[key,shores[key]!])),places:places && Object.fromEntries(p.map(key=>[key,places[key]!])),prepare,tip,checkpoint:options.checkpoint,...about,
-            keys:p,digest,transport,repaint:inputs,preview,volumeCommit:options.volumeCommit} satisfies MeshJob);
+            keys:p,reducedTerrain,digest,transport,repaint:inputs,preview,volumeCommit:options.volumeCommit} satisfies MeshJob);
           if(!prepare && about.revision===undefined)this.residents.delete(worker);
         });
       } catch (e) {
