@@ -74,7 +74,7 @@ import { cornersCarry } from "./pixel-work.js";
 import { cantDraw } from "./cant-draw.js";
 import { openThings } from "./things-choice.js";
 import {FrameBudget} from "./frame-budget.js";
-import {terrainPressure as terrainLoadFor} from "./quest-budget.js";
+import {questBudget, terrainPressure as terrainLoadFor} from "./quest-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
@@ -416,7 +416,7 @@ export class Forge {
   readonly visibility = new Visibility();
   readonly roomView = new RoomView();
   readonly terrainStats={reduced:0,triangles:0,full:0};
-  readonly frameBudget=new FrameBudget();
+  readonly frameBudget=new FrameBudget(questBudget);
   private readonly budgetEye=new THREE.Vector3();
   private terrainLoad=0;
   private readonly terrainSample=new ViewSample();
@@ -6362,8 +6362,18 @@ export class Forge {
       this.roomView.end();
       const xr=args[0].xr;
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.after(this);
-      if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible)
-        this.frameBudget.frame(performance.now(),xr.getSession()?.frameRate,this.ready && !this.settling);
+      if(xr.isPresenting && xr.enabled && args[2]===xr.getCamera() && this.playing && this.group.visible) {
+        const now=performance.now(), session=xr.getSession();
+        const standing=this.ready && !this.settling;
+        if(!questBudget)this.frameBudget.frame(now,session?.frameRate,standing);
+        else {
+          const playing=standing && !this.transitioning && !this.view.active && !this.busyDrawing &&
+            !this.frameProbe && !this.benchmarkFrame && !this.sceneFrame && !this.standingTest &&
+            !document.hidden && session?.visibilityState==="visible" &&
+            !this.kit.crossingActive?.() && !this.kit.editingBlocked?.(true);
+          this.frameBudget.frame(now,session?.frameRate,playing,now-this.testClock.started(now),session);
+        }
+      }
       if(this.sceneFrame && (xr.isPresenting ? xr.enabled && args[2]===xr.getCamera() : !args[0].getRenderTarget())) {
         const {calls,triangles}=this.drawnIn(args[0]), now=performance.now();
         this.testClock.gpu.end();

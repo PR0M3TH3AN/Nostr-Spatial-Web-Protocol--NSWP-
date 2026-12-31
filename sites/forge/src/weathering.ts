@@ -110,6 +110,17 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   };
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const regions={value:null as T.DataTexture|null},regionOn={value:false},regionWidth={value:64};
+  // Fold only absent texture sources on specialized ground. The compiler
+  // can discard their samplers and the entire dynamic regional layer loop.
+  // A stroke or palette edit within an existing map keeps the same program.
+  const specialize=()=>!!distance && !!layout();
+  const maps=()=>specialize()?"-maps-"+(+roadOn.value+2*(+enabled.value)+4*(+regionOn.value)):"";
+  const mapFlag=(name:string,on:boolean)=>specialize()&&!on?"const bool "+name+"=false;":"uniform bool "+name+";";
+  function setMap(map:{value:T.DataTexture|null},flag:{value:boolean},texture:T.DataTexture|null){
+    if(specialize()&&flag.value!==!!texture)mat.needsUpdate=true;
+    map.value=texture;
+    flag.value=!!texture;
+  }
   // Shared with GroundBaker, which fills the textures and flips the switches.
   const bake={on:{value:false},out:{value:false},slope:{value:Math.cos(55*Math.PI/180)},half:{value:32},pages:{value:2},
     index:{value:null as T.Texture|null},coarse:{value:null as T.Texture|null},fine:{value:null as T.Texture|null}};
@@ -232,7 +243,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
-    (layout()?"-layers-"+layout():"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"");
+    (layout()?"-layers-"+layout():"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+maps();
   mat.onBeforeCompile = (shader, renderer) => {
     const count=layout();
     // A nonzero count in the Quest program key guarantees a live layer
@@ -302,12 +313,12 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     shader.fragmentShader =
       varyings +
       `
-      uniform bool forgePainted;
+      ${mapFlag("forgePainted",enabled.value)}
       uniform vec4 forgeKinds,forgeClimate;
       uniform vec3 forgeBedrock,forgeSediment,forgeCarpet,forgeAccent;
       uniform sampler2D forgeLayers,forgeRoads;
       uniform float forgeTurns;
-      uniform bool forgeRoadOn;
+      ${mapFlag("forgeRoadOn",roadOn.value)}
       uniform vec3 forgeStreet[5];
       uniform vec3 forgeSand,forgeDeep,forgeShore,forgeBottom;
       uniform vec2 forgeStyle;
@@ -320,7 +331,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform float forgeBakeSlope,forgeBakeHalf,forgeBakePages;
       uniform sampler2D forgeBakeIndex;${distance?"\n      uniform bool forgeDistant;":""}
       uniform highp sampler2DArray forgeBakeCoarse,forgeBakeFine;
-      uniform bool forgeRegionOn;
+      ${mapFlag("forgeRegionOn",regionOn.value)}
       uniform float forgeRegionWidth;
       uniform vec4 forgeSetSlopes[3],forgeSetKinds[3];
       uniform vec2 forgeSetClimate[3],forgeSetMisc[3];
@@ -575,13 +586,13 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     },
     roads(texture:T.DataTexture|null){
       if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;
-      roads.value=texture;roadOn.value=!!texture;
+      setMap(roads,roadOn,texture);
     },
-    layers(texture:T.DataTexture|null){map.value=texture;enabled.value=!!texture;},
+    layers(texture:T.DataTexture|null){setMap(map,enabled,texture);},
     /** Where the painted ground layer sets hold (`GroundRegions`), across a map `width` metres wide. */
     regions(texture:T.DataTexture|null,width=64){
       if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;
-      regions.value=texture;regionOn.value=!!texture;regionWidth.value=width;
+      setMap(regions,regionOn,texture);regionWidth.value=width;
     },
     paint(p: Paint,heading=90,horizon?:T.Color,prepared=false) {
       if(!prepared)coating.apply(p,horizon);

@@ -97,3 +97,36 @@ it("reuses the slope cache without baking grain and restores live finishes on ed
   expect(source()).not.toContain("w*=masks[1];");
   m.dispose();
 });
+
+it("lets the compiler discard absent map inputs and restores them independently on first paint",()=>{
+  const m=weathered(new T.MeshLambertMaterial());
+  m.paint({...original,layers:groundLayers([{material:"slate"}])});
+  const source=()=>{
+    const shader={...T.ShaderLib.lambert,uniforms:{}};
+    m.onBeforeCompile(shader as never,{getContext:()=>({})} as never);
+    return shader.fragmentShader;
+  };
+  const names=["forgeRoadOn","forgePainted","forgeRegionOn"];
+  const apply=[m.roads,m.layers,m.regions];
+  const a=new T.DataTexture(),b=new T.DataTexture();
+  const keys=new Set<string>(), empty=m.customProgramCacheKey();
+  for(let mask=0;mask<8;mask++){
+    apply.forEach((set,i)=>set(mask&(1<<i)?a:null));
+    const key=m.customProgramCacheKey(),v=m.version,src=source();
+    keys.add(key);
+    names.forEach((name,i)=>expect(src).toContain(mask&(1<<i)?"uniform bool "+name+";":"const bool "+name+"=false;"));
+    apply.forEach((set,i)=>set(mask&(1<<i)?b:null));
+    expect(m.version).toBe(v);
+    expect(m.customProgramCacheKey()).toBe(key);
+  }
+  expect(keys.size).toBe(8);
+  for(const set of apply){
+    const v=m.version;
+    set(null);
+    expect(m.version).toBeGreaterThan(v);
+  }
+  expect(m.customProgramCacheKey()).toBe(empty);
+  m.landFast(false);
+  for(const name of names)expect(source()).toContain("uniform bool "+name+";");
+  m.dispose();a.dispose();b.dispose();
+});

@@ -23,7 +23,9 @@ function crosses(eye:T.Vector3,b:T.Box3,h:Hole){
   return true;
 }
 
-type Batch={at:T.Matrix4;geometry:T.BufferGeometry;version:number;copies:T.Box3[];small:boolean;stamp:number;hidden:boolean};
+type Copy={bounds:T.Box3;next:number;inside?:{cell:Cell;local:T.Box3}};
+type Batch={at:T.Matrix4;geometry:T.BufferGeometry;source:T.Box3;version:number;copies:Copy[];
+  small:boolean;sizeStamp:number;projection:number;stamp:number;hidden:boolean};
 export class OutsideView{
   private ground?:LandPanels;
   private groundFrame=false;
@@ -88,12 +90,25 @@ export class OutsideView{
     }
     return false;
   }
-  private hidden(bounds:T.Box3){
-    for(const cell of this.cells){
+  private hidden(copy:Copy){
+    // Rooms only append. Compile the static misses and the first enclosing
+    // room once per pose. Recheck its openings from the current eye, and
+    // still try overlapping rooms in order without growing a list per copy.
+    const {bounds,inside}=copy;
+    if(inside){
+      const {cell,local}=inside;
+      this.box.copy(local);
+      this.local.copy(this.eye).applyMatrix4(this.rooms.walls.plans[cell.block]!.inverse);
+      if(!this.route(cell.block,cell,0))return true;
+    }
+    for(let i=copy.next;i<this.cells.length;i++){
+      const cell=this.cells[i]!;
       const plan=this.rooms.walls.plans[cell.block]!;
+      if(!copy.inside)copy.next=i+1;
       if(!plan.bounds.intersectsBox(bounds))continue;
       worldBounds(this.box,bounds,plan.inverse);
       if(!cell.box.containsBox(this.box))continue;
+      if(!copy.inside)copy.inside={cell,local:this.box.clone()};
       this.local.copy(this.eye).applyMatrix4(plan.inverse);
       if(!this.route(cell.block,cell,0))return true;
     }
@@ -114,28 +129,34 @@ export class OutsideView{
     if(!m.count||m.count>64||m.geometry.morphAttributes.position?.length||m.geometry.hasAttribute("forgeFlex")||m.children.length||!m.frustumCulled)return false;
     let a=this.known.get(m);
     const g=m.geometry,version=m.instanceMatrix.version;
-    if(!a||a.geometry!==g||a.version!==version||a.copies.length!==m.count||!a.at.equals(m.matrix)){
+    if(!a||a.geometry!==g||a.version!==version||a.copies.length!==m.count||!a.at.equals(m.matrix)||
+       !g.boundingBox||!a.source.equals(g.boundingBox)){
       if(performance.now()>this.until)return false;
       if(!g.boundingBox)g.computeBoundingBox();
-      const copies:T.Box3[]=[];
+      const copies:Copy[]=[];
       for(let i=0;i<m.count;i++){
         m.getMatrixAt(i,this.instance);
-        copies.push(worldBounds(new T.Box3(),g.boundingBox!,this.matrix.multiplyMatrices(m.matrix,this.instance)).expandByScalar(.002));
+        const bounds=worldBounds(new T.Box3(),g.boundingBox!,this.matrix.multiplyMatrices(m.matrix,this.instance)).expandByScalar(.002);
+        copies.push({bounds,next:0});
       }
-      a={at:m.matrix.clone(),geometry:g,version,copies,small:false,stamp:-1,hidden:false};
+      a={at:m.matrix.clone(),geometry:g,source:g.boundingBox!.clone(),version,copies,
+        small:false,sizeStamp:-1,projection:0,stamp:-1,hidden:false};
       this.known.set(m,a);
     }
     if(a.stamp!==this.stamp){
       this.remaining=64;
       if(performance.now()>this.until)return false;
-      a.hidden=a.copies.every(box=>this.hidden(box));
+      a.hidden=a.copies.every(copy=>this.hidden(copy));
       // A connection left unresolved by the room budget is tried again.
       if(this.rooms.may>0||a.hidden)a.stamp=this.stamp;
     }
     if(a.hidden)return true;
     if(!this.projection)return false;
+    if(a.sizeStamp===this.stamp&&a.projection===this.projection)return a.small;
     const threshold=a.small?2:1.5;
-    a.small=a.copies.every(box=>box.min.distanceTo(box.max)*this.projection*.5<threshold*(box.distanceToPoint(this.eye)-margin));
+    a.small=a.copies.every(({bounds:box})=>box.min.distanceTo(box.max)*this.projection*.5<threshold*(box.distanceToPoint(this.eye)-margin));
+    a.sizeStamp=this.stamp;
+    a.projection=this.projection;
     return a.small;
   }
 }

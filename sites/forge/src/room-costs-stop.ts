@@ -331,11 +331,14 @@ export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, cl
     // disclose the reset, particularly when a visitor just timed a stop.
     let choice:QuestPace=questPace==="full"?"72":"full";
     const order:QuestPace[]=["72","fast","native","full"];
+    const scales=order.map(key=>profiles[key].scale);
+    const advice=()=>forge.frameBudget.eyeAdvice(profiles[questPace].scale,scales);
     const title=()=>profiles[choice].name+" · "+Math.round(100*profiles[choice].scale)+"%";
     rows.unshift(
       {id:"fg-x10-profile",section:"travel",kind:"line",hidden,label:()=>{
         const d=drawnNow(kit.editorXR?.());return profileLine(questPace,d.width,d.height);
       },act(){}},
+      {id:"fg-x10-profile-tip",section:"travel",kind:"line",hidden:()=>hidden()||!forge.inXR||!advice(),label:advice,act(){}},
       {id:"fg-x10-choice",section:"travel",hidden,label:()=>"Next profile · "+title(),act:()=>{
         do{choice=order[(order.indexOf(choice)+1)%order.length];}while(choice===questPace);
         kit.controls.add();
