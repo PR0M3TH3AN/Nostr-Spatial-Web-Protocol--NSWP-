@@ -42,6 +42,14 @@
       "due": 76
     },
     {
+      "name": "Save a level to My Worlds",
+      "gives": "Save X10 once as a world of your own, and its door opens yours from then on",
+      "where": ["switch:--save-levels"],
+      "missing": "Try it in a browser at a desk, on a phone and in a headset, then open it with X10",
+      "who": "Orchestrator",
+      "due": 75
+    },
+    {
       "name": "Room for saved worlds",
       "gives": "Make space before storage fills",
       "where": ["branch:76b56dcc7433"],
