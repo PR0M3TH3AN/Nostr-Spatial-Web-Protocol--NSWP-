@@ -19,7 +19,7 @@ export function steps(size) {
 }
 
 /** Before the page starts. Its shaders can then answer, on asking, with places (1), light (2) and directions (3) in place of colours. Not for timing. */
-export function tellPlaces(context) {
+export function tellPlaces(context, front = false) {
   const kind = context ?? WebGL2RenderingContext.prototype, put = kind.shaderSource, use = kind.useProgram, found = new WeakMap();
   kind.shaderSource = function (shader, source) {
     if (source.includes("gl_FragColor") && /void fgRoomFill\(/.test(source) && /vec3 fgRoomP\s*=|vec3 fgRoomP,/.test(source)) {
@@ -27,7 +27,7 @@ export function tellPlaces(context) {
       const light = made ? "fgPlaceLight*(1.+(fgPlaceLamp(max(fgPlaceRoom,0)).w-1.)*fgPlacePart)" : "(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.02))", what = made ? "(fgPlaceK<0?-1.:float(fgPlaceK))" : "1.";
       // Only in this diagnostic pass. Keep the nearest pixel in red for comparison. Ask the same
       // shader and the same sheet again at the original world position, with no slope estimate.
-      const exact = made ? `
+      const exact = made && !front ? `
         if(uWalk.x>0){
           int i=int(gl_FragCoord.x)+uWalk.x*int(gl_FragCoord.y);
           int w=textureSize(fgPlaceBook,0).x;
@@ -39,11 +39,14 @@ export function tellPlaces(context) {
             gl_FragColor.a=fgPlaceHit?1.:0.;
           }
         }` : "";
-      source = source.slice(0, end) + `if(uTell==1)gl_FragColor=vec4(fgRoomP,${what});else if(uTell==2){
+      // The open air has no baked hit. Measure its full incident light too.
+      const outside = front ? `else if(uTell==4)gl_FragColor=vec4((reflectedLight.directDiffuse+reflectedLight.indirectDiffuse)/max(diffuseColor.rgb,vec3(.02)),${made ? "fgPlaceHit?1.:0." : "0."});
+        else if(uTell==5)gl_FragColor=vec4(diffuseColor.rgb,${source.includes("roomInside=0.") ? "roomInside" : "-1."});` : "";
+      source = source.slice(0, end) + `if(uTell==1)gl_FragColor=vec4(fgRoomP,${front && made ? "float(fgPlaceK)" : what});else if(uTell==2){
         float pixel=(${light}).g;gl_FragColor=vec4(pixel,pixel,0.,1.);${exact}
-      }else if(uTell==3)gl_FragColor=vec4(fgRoomN,1.);\n}`;
+      }else if(uTell==3)gl_FragColor=vec4(fgRoomN,1.);${outside}\n}`;
       source = source.replace(/(^|[\n;}])(\s*void main\s*\()/, "$1\nuniform int uTell; uniform ivec2 uWalk;$2");
-    } else if (source.includes("gl_FragColor")) {
+    } else if (source.includes("gl_FragColor") && !(front && source.includes("DEPTH_PACKING"))) {
       // Glass, dust and signs are left out: one looks at what is behind them.
       const end = source.lastIndexOf("}");
       source = source.slice(0, end) + "if(uTell>0)discard;\n}";
@@ -128,7 +131,7 @@ export async function walkAndLook({ path, near = .0012, tries = 2500, strip = 0 
 }
 
 /** For the page itself: stands the visitor there and reads the world's own frame again. */
-export function forgeWorld() {
+export function forgeWorld({ appendTargets = true } = {}) {
   const f = window.__forge.theForge(), kit = window.__nswpTest, r = f.renderer, gl = r.getContext(), own = r.render, V = f.group.position.constructor;
   gl.getExtension("EXT_color_buffer_float");
   let root = f.blockout.boxes;
@@ -148,7 +151,7 @@ export function forgeWorld() {
   // Append the measurement coordinates to the trial's own copy of the float table.
   // No extra picture slot, no change to the light file or the timed renderer.
   const book = f.blockout.coatings.shade.rooms.place.uniforms.fgPlaceBook.value;
-  if (book) {
+  if (appendTargets && book) {
     const {width,height,data} = book.image, rows = height + Math.ceil(w*h/width);
     if (rows > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw Error("The walk needs a smaller test viewport");
     const copy = new Float32Array(4*width*rows);
@@ -163,8 +166,8 @@ export function forgeWorld() {
   let scene, camera;
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   globalThis.__placeWorld = {
-    async stand(x, z, u, v) {
-      kit.teleport(x, z); kit.face((Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360, -6);
+    async stand(x, z, u, v, pitch = -6) {
+      kit.teleport(x, z); kit.face((Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360, pitch);
       await frame();
       await new Promise((done) => {
         r.render = function (s, c) { own.call(r, s, c); if (s === root && !r.getRenderTarget()) { scene = s; camera = c; r.render = own; done(); } };
