@@ -109,15 +109,27 @@ export const landGLSL = `
         float left=1.;
         for(int i=0;i<${maxGroundLayers};i++){
           if(i>=layers||left<.004)break;
-          vec4 a=forgeLand[at],b=forgeLand[at+1],c=forgeLand[at+2];
-          float ragged=edgeNoise*c.w;
-          float deg=forgeDegrees(clamp(vUp+ragged,-1.,1.));
-          vec2 k=clamp(vec2(min(deg-a.x,a.y-deg)*a.z,min(p.y+ragged*(8.+2./b.z)-b.x,b.y-p.y-ragged*(8.+2./b.z))*b.z)+.5,0.,1.);
-          k*=k*(3.-2.*k);
-          float w=k.x*k.y;
-          if(a.w<1.)w*=clamp((a.w-patches)*5.+a.w,0.,1.);
-          if(b.w>0.)w=max(w,smoothstep(b.w-.23,b.w+.24,exposure));
-          w*=left;
+          // packLand gives the base all remaining coverage. Open bounds
+          // (+/-1e4) saturate even at maximum breakup and fade.
+          vec4 c=forgeLand[at+2];
+          float w=left;
+          if(i+1<layers){
+            vec4 a=forgeLand[at],b=forgeLand[at+1];
+            float ragged=edgeNoise*c.w;
+            vec2 k=vec2(1.);
+            if(b.x>-1e4||b.y<1e4)
+              k.y=clamp(min(p.y+ragged*(8.+2./b.z)-b.x,b.y-p.y-ragged*(8.+2./b.z))*b.z+.5,0.,1.);
+            if(k.y>0.&&(a.x>-1e4||a.y<1e4)){
+              float deg=forgeDegrees(clamp(vUp+ragged,-1.,1.));
+              k.x=clamp(min(deg-a.x,a.y-deg)*a.z+.5,0.,1.);
+            }
+            k*=k*(3.-2.*k);
+            w=k.x*k.y;
+            if(a.w<1.)w*=clamp((a.w-patches)*5.+a.w,0.,1.);
+            // Wear can still expose rock outside either band.
+            if(b.w>0.)w=max(w,smoothstep(b.w-.23,b.w+.24,exposure));
+            w*=left;
+          }
           if(w>.002){
             left-=w;
             w*=share;

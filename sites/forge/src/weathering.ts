@@ -1,7 +1,7 @@
 import { waterTurns } from "./landscape.js";
 import {slots} from "./environment.js";
 import {pavements,streets} from "./road-data.js";
-import {CoatingShader,layerGLSL,normalGLSL} from "./coating-shader.js";
+import {CoatingShader,layerGLSL} from "./coating-shader.js";
 import {banks} from "./environment.js";
 import {highland,stones,soils,covers,mineralColors} from "./geology.js";
 import {LandLayers,landGLSL,landHeadGLSL} from "./terrain-shader.js";
@@ -56,6 +56,20 @@ export function weatherTile() {
   tile.needsUpdate = true;
   return tile;
 }
+
+// The camera may be beyond the bump fade but still looking at a road
+// or a painted finish. Test the final gradient, with all derivatives
+// taken before branching so a slope across a pixel quad stays intact.
+const terrainNormalGLSL = `
+  vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition);
+  float dx=dFdx(forgeHeight),dy=dFdy(forgeHeight);
+  if(dx!=0.||dy!=0.){
+    vec3 rx=cross(sy,normal),ry=cross(normal,sx);
+    float det=dot(sx,rx);
+    vec3 grad=sign(det)*(dx*rx+dy*ry);
+    normal-=grad/max(abs(det),1.e-10);
+  }
+  normal=normalize(normal);`;
 
 // Use the same layer math in Natural and on exposed patches of a blockout.
 // All coordinates are in recipe metres, even while the tabletop moves.
@@ -508,7 +522,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       #include <normal_fragment_maps>
       if(forgeKinds.x>=0.||coatOn){
         float forgeHeight=forgeBump;
-        ${normalGLSL}
+        ${terrainNormalGLSL}
       }`).replace("#include <dithering_fragment>",`
       #include <dithering_fragment>
       // The bake reads the ground's own colour, before light and fog.
