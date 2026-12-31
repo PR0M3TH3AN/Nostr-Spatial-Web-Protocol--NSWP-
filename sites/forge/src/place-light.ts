@@ -13,6 +13,7 @@ import { boxTracer } from "./room-share-bake.js";
 import { eveningMood } from "./place-moods.js";
 import { daylight } from "./solar.js";
 import { without } from "./light-programs.js";
+import { pixelWork } from "./pixel-work.js";
 
 /** A colour of the picture as light: as `fgPlaceOpen` in the program. */
 const placeOpen = (kept: number) => (2 ** (placeSpan * kept / 255) - 1) * placeLow;
@@ -149,6 +150,13 @@ void fgPiecePlaced(vec3 origin,vec3 p,vec3 n){
   if(home<0||distance(of.xyz,origin)>.004||fgPlaceBound(1,home).w<=0.)return;
   fgPlaceK=6;fgPlaceA=fgPlacePage(fgPlaceAt.z+2*slot+1);
   fgPlaceRoom=home;fgPlaceB.x=float(int(of.w)>>7);
+  // A negative depth tags a piece with a shorter list. Restore its true
+  // depth even in the comparison shader. Spanning pieces keep their range.
+  if(fgPlaceA.w<0.){
+    int bits=int(-fgPlaceA.w);
+    fgPlaceA.w=float(bits&255);
+    fgPlaceB=vec4(-float((bits&~255)|(int(of.w)>>7)),of.xyz);
+  }
 }
 // Few corners and many pixels: a wall's corners bring the numbers of their room's lamp along.
 #ifdef FG_LAMPS
@@ -228,11 +236,11 @@ flat varying vec4 fgLampNow,fgLampBeside;
 flat varying vec2 fgLampMoves;
 vec4 fgPlaceLamp(int room){return room==(fgPlaceRooms&63)?fgLampNow:fgPlaceRow(4,room);}
 vec4 fgPlaceBeside(int room){return room==(fgPlaceRooms&63)?fgLampBeside:fgPlaceRow(8,room);}
-vec2 fgPlaceMoves(int room){return room==(fgPlaceRooms&63)?fgLampMoves:fgPlaceRow(5,room).xy;}
+vec3 fgPlaceMoves(int room){return room==(fgPlaceRooms&63)?vec3(fgLampMoves,${gleams}.):fgPlaceRow(5,room).xyz;}
 #else
 vec4 fgPlaceLamp(int room){return fgPlaceRow(4,room);}
 vec4 fgPlaceBeside(int room){return fgPlaceRow(8,room);}
-vec2 fgPlaceMoves(int room){return fgPlaceRow(5,room).xy;}
+vec3 fgPlaceMoves(int room){return fgPlaceRow(5,room).xyz;}
 #endif
 const float fgRoomSlab=0.;
 const int fgPaneCount=0;
@@ -309,7 +317,7 @@ float fgPlaceMoving(vec3 bulb,vec3 p,ivec2 list){
 `;
 
 /** After three's own lights, of which none is left indoors but the sky's: the picture, along the surface's own relief. */
-const placeWalls = `
+const placeWalls = (save: boolean) => `
 if(fgPlaceK>7&&fgPlaceHit)reflectedLight.directDiffuse+=fgPlaceLight*material.diffuseColor;
 else if(fgPlaceHit){
   vec4 lamp=fgPlaceLamp(fgPlaceRoom);
@@ -321,7 +329,8 @@ else if(fgPlaceHit){
   // Grooves and planks turn the light a little. Of the main lamp's part all of it, of the rest half.
   float relief=clamp(1.+(bent-facing)/max(facing,.35),.35,1.7),part=fgPlacePart;
   float now=lamp.w;
-  ivec2 list=ivec2(fgPlaceMoves(fgPlaceRoom));
+  ivec3 info=ivec3(fgPlaceMoves(fgPlaceRoom));
+  ivec2 list=info.xy;
   if(list.y>0&&part>.004)now*=fgPlaceMoving(lamp.xyz,fgRoomP,list);
   vec3 light=fgPlaceLight*(part*now*relief+(1.-part)*(.5+.5*relief));
   #ifdef STANDARD
@@ -340,8 +349,16 @@ else if(fgPlaceHit){
       if(hi.w>0.&&all(lessThanEqual(fgRoomP,hi.xyz))&&all(greaterThanEqual(fgRoomP,fgPlaceRow(0,i).xyz))){here=i;break;}
     }
   }
-  if(here!=fgPlaceRoom)list=ivec2(fgPlaceMoves(here));
-  for(int k=0;k<${gleams};k++){
+  if(here!=fgPlaceRoom){info=ivec3(fgPlaceMoves(here));list=info.xy;}
+  ${save ? `int fgGleams=255;
+  if(fgPlaceK==6 && fgPlaceB.x<0.){
+    int bits=int(-fgPlaceB.x);
+    vec3 extent=vec3((ivec3(bits)>>ivec3(8,13,18))&ivec3(31))*.125;
+    // The same origin can turn under us or belong to a different mesh.
+    if(all(lessThanEqual(abs(fgRoomP-fgPlaceB.yzw),extent)))fgGleams=bits&255;
+  }
+  for(int k=0;k<info.z;k++){
+    if((fgGleams&(1<<k))==0)continue;` : `for(int k=0;k<${gleams};k++){`}
     int row=1+2*(here>>4),column=(here&15)*${2 * gleams}+2*k;
     vec4 bulb=texelFetch(fgPlaceBook,ivec2(column,row),0);
     if(bulb.w<=0.)break;
@@ -372,6 +389,7 @@ else if(fgPlaceHit){
       if(source.w>0.)visible*=fgPlaceLamp(here).w;
       if(list.y>0)visible*=fgPlaceMoving(bulb.xyz,fgRoomP,list);
     }
+    ${save ? "if(visible==0.)continue;" : ""}
     reflectedLight.directSpecular+=incoming*visible*BRDF_GGX(dir,geometryViewDir,geometryNormal,material);
   }
   #endif
@@ -383,7 +401,7 @@ export const pictured = 2.001;
 export const placeChunk = (lights: string) => {
   const lamp = "if (any(notEqual(pointLight.color,vec3(0.))) &&";
   if (!lights.includes(lamp)) throw Error("The lamp shader has changed.");
-  return "fgPlaceRead(fgRoomP,fgRoomN);\n" + lights.replace(lamp, "if (!(fgPlaceHit && pointLight.decay>2.0005) && any(notEqual(pointLight.color,vec3(0.))) &&") + placeWalls;
+  return "fgPlaceRead(fgRoomP,fgRoomN);\n" + lights.replace(lamp, "if (!(fgPlaceHit && pointLight.decay>2.0005) && any(notEqual(pointLight.color,vec3(0.))) &&") + placeWalls(pixelWork.lightSavings);
 };
 
 /** Before anything else in a pixel, for whichever chunk asks first. `at`: the place on the surface, and which way it faces. */
@@ -430,7 +448,7 @@ type Mood = { book: PlaceBook; walls: T.DataArrayTexture; pieces: T.Data3DTextur
 /** Once per picture, independent of the visitor and the live slots. Prefer lamps
  * inside, then those visible through an opening from low in the room. A single
  * Studio mesh (e.g. the flood) may extend through that opening. */
-function setGleams({ book, index }: Mood, b?: Blockout, fixed?: Blockout["roomFixtures"]) {
+function setGleams({ book, index, at: table, hash }: Mood, b?: Blockout, fixed?: Blockout["roomFixtures"]) {
   const data = index.image.data as unknown as Float32Array;
   const boxes = (b?.coatings.shade.contacts.sources ?? []).map(({ p, half, cos, sin }) =>
     ({ x: p.x, y: p.y, z: p.z, w: half.x, h: half.y, d: half.z, c: cos, s: sin }));
@@ -469,12 +487,57 @@ function setGleams({ book, index }: Mood, b?: Blockout, fixed?: Blockout["roomFi
       data.set([...at, range, rgb.r, rgb.g, rgb.b, path], 4 * (wide * (1 + 2 * (room >> 4)) + 2 * gleams * (room & 15) + 2 * k));
       if (++k === gleams) break;
     }
+    // Spare lane next to the moving casters. Loose things already fetch it.
+    data[4 * roomCell(5, room) + 2] = k;
   });
+  for (const piece of book.pieces) {
+    const entry = 4 * (table[2] + 2 * slotOf(piece.origin, ...hash));
+    const home = data[entry + 3]!;
+    if (!home || home > placeCapacity) continue; // no hash or spans rooms
+    const count = data[4 * roomCell(5, home - 1) + 2]!;
+    if (!count) continue;
+    const first = 4 * (wide * (1 + 2 * ((home - 1) >> 4)) + 2 * gleams * ((home - 1) & 15));
+    trimGleams(data, entry, piece, first, count);
+  }
   index.needsUpdate = true;
 }
 
 /** The middle of a piece's block of samples. */
 const middle = (p: PlaceBook["pieces"][number], k: number) => p.min[k]! + (k === 2 && p.deep || p.size[k]!) * (p.deep ? cubePitch : bodyPitch) / 2;
+
+/** Prove zero over the entire box, independent of the eye, normals and
+ * finish. Use the very same rounded bulbs and opening planes as the GPU.
+ * A positive contribution below one display step can still round a pixel up. */
+function trimGleams(data: Float32Array, entry: number, p: PlaceBook["pieces"][number], first: number, count: number) {
+  const extent = p.min.map((lo, i) => {
+    const center = data[entry + i]!;
+    return Math.ceil(8 * Math.max(center - lo, 2 * middle(p, i) - lo - center));
+  });
+  if (!extent.every(n => n > 0 && n <= 31) || (p.deep ?? 0) > 255) return;
+  let mask = 0;
+  for (let i = 0; i < count; i++) {
+    const at = first + 8 * i, distance = extent.map((_, j) => data[entry + j]! - data[at + j]!);
+    const nearest = distance.map((d,j) => Math.max(0, Math.abs(d) - extent[j]! / 8));
+    // A millimeter of slack keeps the cutoff and grazing edges in the full loop.
+    if (Math.hypot(...nearest) > data[at + 3]! + .001) continue;
+    const path = -data[at + 7]!;
+    let blocked = false;
+    for (let j = 0; j < (path & 15) && path > 0; j++) {
+      const q = 4 * ((path >> 4) + j);
+      const least = distance.reduce((v, d, axis) => {
+        const n = data[q + axis]!;
+        return v + n * d - Math.abs(n) * extent[axis]! / 8;
+      }, 0);
+      if (least > data[q + 3]! + .001) { blocked = true; break; }
+    }
+    if (!blocked) mask |= 1 << i;
+  }
+  if (mask === (1 << count) - 1) return;
+  // Reuse the absent neighbor range for the mask. Three five-bit half
+  // extents in eighths of a meter plus eight bits of depth fit in a float.
+  data[entry + 3] += 128 * mask;
+  data[entry + 7] = -((p.deep ?? 0) | extent[0]! << 8 | extent[1]! << 13 | extent[2]! << 18);
+}
 
 /** The tables in which the shader finds its way: which walls lie in each centimetre of a room, where each is in the picture, and the furniture. */
 export function placeTables(book: PlaceBook) {
