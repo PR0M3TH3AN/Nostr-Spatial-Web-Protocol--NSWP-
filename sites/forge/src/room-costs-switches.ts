@@ -65,7 +65,7 @@ export class GuardCosts implements CostRoom {
   private furniture = new Set<string>();
   /** The run on its way began without the wall damage, or without the walls' own detail. */
   private without = false;
-  constructor(private readonly forge: Pick<Forge, "group" | "blockout"> & Partial<Pick<Forge, "surroundings" | "settling">>, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop, private readonly opening: Pick<RoomOpening, "lend" | "stands" | "word">) {}
+  constructor(private readonly forge: Pick<Forge, "group" | "blockout"> & Partial<Pick<Forge, "surroundings" | "settling" | "roomView">>, private readonly scene: Scene, private readonly mood: AtmosphereStop, private readonly close: CloseStop, private readonly opening: Pick<RoomOpening, "lend" | "stands" | "word">) {}
   /** The wall damage belongs here and couldn't be made: without it the walls are another picture. */
   private get lost() { const { room, comes } = this.close; return comes.damage !== "off" && !!room?.why && !room.damage; }
   /** The same for the fine grain, the holes and their shade. */
@@ -181,6 +181,10 @@ export class GuardCosts implements CostRoom {
       const { blockout: b, settling, surroundings } = this.forge, { shade, fine } = b.coatings;
       if (!close.room || !shade.rooms.place.ready || shade.rooms.place.risen() < 1) return "the room light wasn't ready";
       if (settling || b.settling) return "land or walls were changing";
+      // The first compact water mesh draws once to warm its buffers, even in
+      // a dry room. Finish preparing it before the bare comparison counts.
+      if (typeof __x10Try !== "undefined" && __x10Try && this.now === "walls-once" &&
+          this.forge.roomView?.preparing) return "water geometry was still loading";
       if (fine?.preparing || shade.programs.preparing) return "surface detail was loading";
       if (b.planting.changing) return "plants were changing";
       if (surroundings?.showing && surroundings.busy) return "an outdoor reflection was loading";

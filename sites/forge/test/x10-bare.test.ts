@@ -99,3 +99,20 @@ it("promises to go on from Travel only after the nine places, for the bare room 
   }
   expect(ends).toEqual(["Stopped.","Stopped. Continue from Travel."]);
 });
+
+it("waits for the water cut before counting the visible walls in a bare comparison",()=>{
+  const roomView={wallsOnce:true,preparing:true};
+  const shade={contacts:{},programs:{preparing:false},rooms:{place:{ready:true,risen:()=>1}}};
+  const blockout={planting:{changing:false},water:{},coatings:{shade}};
+  const close={comes:{damage:"off"},room:{ready:()=>true}};
+  const room=new GuardCosts({group:new T.Group(),blockout,roomView} as never,new T.Scene(),{inPlace:true} as never,close as never,{} as never);
+  room.spot={...x10[2],parts:["plain","side-pictures","walls-once"]};
+  room.away("full");
+  expect(room.ready()).toBe(true);
+  room.away("walls-once");
+  expect(room.ready()).toBe(false);
+  roomView.preparing=false;
+  expect(room.ready()).toBe(true);
+  room.away("full");
+  expect(room.ready()).toBe(true);
+});
