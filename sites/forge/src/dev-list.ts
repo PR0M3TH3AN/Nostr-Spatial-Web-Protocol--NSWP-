@@ -2,6 +2,7 @@
  * Every door of the dev world, as the build wrote them down (dev-doors.mjs), and as one menu: by hall, and by name for
  * whoever would rather not walk. The dev world's Travel tab and the "Dev Worlds" page of My Worlds both draw these rows.
  */
+import { destination, observeDoor, sources } from "./level-link.js";
 import type { HallDoor } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Test } from "./carried-test.js";
@@ -11,6 +12,7 @@ export interface DevDoor {
   to: { path?: string; url?: string; naddr?: string; entryPoint?: string };
   /** The test that begins by itself behind this door (carried-test.ts). */
   test?: Test;
+  resolved?: boolean;
   picture?: string; soft?: string;
 }
 export interface DevHall { id: string; name: string; color: string }
@@ -48,6 +50,7 @@ export function found(halls: readonly DevHall[], doors: readonly DevDoor[], type
  */
 export function doorRows(halls: readonly DevHall[], doors: readonly DevDoor[], go: (door: DevDoor) => void, redraw: () => void,
   { section = "travel", head = {}, foot = {}, here }: { section?: string; head?: Record<string, UiAction[]>; foot?: Record<string, UiAction[]>; here?: string } = {}): UiAction[] {
+  for(const d of doors)if(d.to.path&&sources.has(d.to.path))observeDoor(d.to.path,redraw);
   let typed = "", shown = new Set(doors);
   const look = (text: string) => {
     typed = text.trim().slice(0, 60);
@@ -63,7 +66,26 @@ export function doorRows(halls: readonly DevHall[], doors: readonly DevDoor[], g
       return [
         { id: "dev-hall-" + hall.id, section, kind: "line", label: () => hall.name + " · " + own.filter((d) => shown.has(d)).length, hidden: () => !own.some((d) => shown.has(d)), act() {} },
         ...(head[hall.id] ?? []).map((row): UiAction => ({ ...row, hidden: () => !own.some((d) => shown.has(d) && (!typed || d.test)) || !!row.hidden?.() })),
-        ...own.map((door): UiAction => ({ id: "dev-door-" + door.id, section, icon: "door", label: door.name, short: door.name, detail: door.line, careful: false, ...(door.id === here ? { on: () => true } : {}), hidden: () => !shown.has(door), act: () => go(door) })),
+        ...own.flatMap((door): UiAction[] => {
+          const path=door.to.path, linked=!!path&&sources.has(path);
+          const row:UiAction={id:"dev-door-"+door.id,section,icon:"door",label:door.name,short:door.name,
+            detail:linked?()=>destination(path)?.line??door.line:door.line, careful:false,
+            ...(door.id===here?{on:()=>true}:{}),hidden:()=>!shown.has(door),act:()=>go(door)};
+          if(!linked)return [row];
+          let offset=0;
+          const copies=()=>destination(path)?.copies??[];
+          const at=(i:number)=>{const list=copies();return list[(offset<list.length?offset:0)+i];};
+          return [row,...[0,1,2].map((i):UiAction=>({
+            id:"dev-copy-"+door.id+"-"+i,section,icon:"door",label:()=>at(i)?.label??"",
+            hidden:()=>!shown.has(door)||!at(i),act(){
+              const copy=at(i);
+              if(copy)go({...door,to:{path:copy.open()},resolved:true});
+            },
+          })),{id:"dev-more-"+door.id,section,label:"More copies",hidden:()=>!shown.has(door)||copies().length<=3,
+            act(){offset=offset+3<copies().length?offset+3:0;redraw();}},
+            {id:"dev-original-"+door.id,section,icon:"door",label:"Open the original",
+            hidden:()=>!shown.has(door)||!destination(path),act:()=>go({...door,resolved:true})}];
+        }),
         ...(foot[hall.id] ?? []).map((row): UiAction => ({ ...row, hidden: () => !!typed || !!row.hidden?.() })),
       ];
     }),

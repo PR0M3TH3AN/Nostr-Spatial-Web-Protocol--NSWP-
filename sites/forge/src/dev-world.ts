@@ -12,12 +12,14 @@ import { carry } from "./carried-test.js";
 import { createDevHalls } from "./dev-halls.js";
 import { atDoor, ENTRY, FLOOR, RADIUS, turnOf, viewFor } from "./dev-plan.js";
 import { devDoorLeft, noteDevDoor, openOwnPage } from "./dev-way.js";
+import { throughLevel } from "./level-link.js";
 import { devWorld, doorRows } from "./dev-list.js";
 import { testNotes } from "./share-tests.js";
 
 const { halls, doors } = devWorld();
 const NIGHT = 0x03100a, TEXT = "#d8ffe6";
 const back = devDoorLeft(doors);
+let tell = (_line:string) => {};
 
 /** A dark floor with a fine green grid, which fades before it can shimmer. */
 function floor() {
@@ -150,11 +152,13 @@ void startWorld({
     noteDevDoor(dev.id);
     if (!dev.to.path) return door.destination;
     if (dev.test) carry(dev.test);
-    openOwnPage(dev.to.path, immersive);
+    const path=throughLevel(dev.to.path,tell);
+    if(path)openOwnPage(path, immersive);
     return null;
   },
   build(kit) {
     const { scene, controls } = kit;
+    tell=line=>{controls.signal("show:travel");controls.say(line);};
     const sky = scene.getObjectByName("environment");
     if (sky) sky.visible = false;
     scene.background = new THREE.Color(NIGHT);
@@ -167,7 +171,7 @@ void startWorld({
     kit.useHall(hall, { section: false });
     const leave = (path: string) => { noteDevDoor(null); openOwnPage(path, !!renderer?.xr.isPresenting); };
     const toForge: UiAction = { id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge", hotbar: true, short: "Forge", act: () => leave("/?tour=return") };
-    controls.add(toForge, ...doorRows(halls, doors, (door) => kit.takeDoor?.(hall.asHallDoor(door)), () => controls.add(toForge), { head: { tests: testNotes(kit, "travel") } }));
+    controls.add(toForge, ...doorRows(halls, doors, (door) => door.resolved ? openOwnPage(door.to.path!, !!renderer?.xr.isPresenting) : kit.takeDoor?.(hall.asHallDoor(door)), () => controls.add(toForge), { head: { tests: testNotes(kit, "travel") } }));
     kit.note("dev-doors", doors);
     let welcome: THREE.Sprite | undefined;
     if (back) controls.say("Back from " + back.name + ".");

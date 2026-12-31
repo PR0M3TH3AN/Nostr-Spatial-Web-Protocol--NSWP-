@@ -4,6 +4,7 @@
  */
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
+import { throughLevel } from "./level-link.js";
 import { carry } from "./carried-test.js";
 import { devWorld, doorRows, hasDevWorld, kitDoor, type DevDoor } from "./dev-list.js";
 import { backToForge, DEV_WORLD, noteDevDoor } from "./dev-way.js";
@@ -18,7 +19,8 @@ export function goThrough(kit: WorldKit, door: DevDoor, immersive: boolean) {
   noteDevDoor(door.id);
   if (!door.to.path) return kit.takeDoor?.(kitDoor(door));
   if (door.test) carry(door.test);
-  openForgePage(door.to.path as TourPath, immersive);
+  const path=door.resolved?door.to.path:throughLevel(door.to.path,line=>kit.controls.say(line));
+  if(path)openForgePage(path as TourPath,immersive);
 }
 
 /** Out of a page of the Forge that is only visited: beside the door it was reached by, and to what was open. */
