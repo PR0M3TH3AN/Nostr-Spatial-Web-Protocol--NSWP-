@@ -406,6 +406,34 @@ export class RoomView {
   }
   private last = -1;
   private enclosing?: Cell;
+  // The flooded fragment shader only keeps rays crossing the still water
+  // inside bankRoom. From there a ray reaching outside must exit through
+  // one of this room's actual openings above the clip, in that same eye.
+  floodedLand(eyes:T.Camera[],b:Blockout,level:number){
+    const cell=this.enclosing, rooms=this.rooms;
+    if(!this.enabled||!cell||!rooms||!b.solidRoomWalls||b.groundCutaway||!eyes.length)return;
+    const walls=b.roomGeometry;
+    if(rooms.walls.parts!==walls.parts||rooms.walls.plans!==walls.plans||
+       !walls.plans[cell.block]!.matrix.equals(identity))return;
+    const {waterRoom,waterRoof}=b.water.lamps.uniforms;
+    const {x,y,z,w}=waterRoom.value,t=waterRoof.value.z;
+    const min=new T.Vector3(x+t,level,y+t),max=new T.Vector3(z-t,level,w-t);
+    const bank=new T.Box3(min,max),bounds=cell.box.clone().expandByScalar(.02);
+    if(bank.isEmpty()||!cell.box.clone().expandByScalar(-.005).containsBox(bank))return;
+    const holes=cell.holes.filter(h=>h.max.y>=level-.02);
+    const gates:{water:T.Vector4[];exits:T.Vector4[][]}[]=[];
+    for(const camera of eyes){
+      const eye=new T.Vector3().setFromMatrixPosition(camera.matrixWorld);
+      const p=camera.projectionMatrix.elements;
+      // Even the nearest wall must be beyond the mirror's near clip.
+      const diagonal=Math.hypot(1,(1+Math.abs(p[8]))/p[0],(1+Math.abs(p[9]))/p[5]);
+      if(p[11]!==-1||level-eye.y<.05+diagonal*Math.abs(p[14]/(p[10]-1))||
+         eye.x<min.x+.02||eye.x>max.x-.02||eye.z<min.z+.02||eye.z>max.z-.02)return;
+      gates.push({water:through(eye,{axis:"y",far:true,min,max},.02),exits:holes.map(h=>through(eye,h))});
+    }
+    return (box:T.Box3)=>bounds.intersectsBox(box) ||
+      gates.some(g=>!beyond(box,g.water)&&g.exits.some(exit=>!beyond(box,exit)));
+  }
   /** The mirror runs before begin(). Reuse only the shape, never last
    * frame's pose, door positions or visibility. Unknown means draw in full. */
   mirrorWindows(model: T.Group, eyes: T.Camera[], b: Blockout, bank: Bank, drawing?:Recipe) {

@@ -503,7 +503,7 @@ export class BankCamera {
   }
   // Render both eyes into one atlas with paired instances. Every
   // object gets both asymmetric projections on this very frame.
-  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean){
+  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean,keepLand?:(box:T.Box3)=>boolean){
     this.windows=windows;
     this.aperture=cull?bank:undefined;
     this.camera.position.set(bank.x,bank.y,bank.z);
@@ -520,6 +520,7 @@ export class BankCamera {
         const {x,y,z,w}=b.water.lamps.uniforms.waterRoom.value,t=roof.z;
         this.light.bankRoom.value.set(x+t,y+t,z-t,w-t);
         this.indoor=this.room.prepare(b,model);
+        if(this.indoor&&keepLand)this.ground.trim(keepLand);
       }
       if(this.stereo){
         this.light.otherProjection.value.copy(eyes[1].projectionMatrix);
@@ -547,6 +548,7 @@ export class BankCamera {
         calls=now.calls-before[0];triangles=now.triangles-before[1];
       });
     }finally{
+      if(this.indoor&&keepLand)this.ground.trim();
       this.omit=undefined;this.stereo=this.aired=false;this.aperture=undefined;this.windows=undefined;this.indoor=undefined;
       for(const [source,pair] of this.pairs)if(!this.used.has(source)){
         this.drop(pair);this.pairs.delete(source);

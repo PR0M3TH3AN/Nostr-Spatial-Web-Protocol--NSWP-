@@ -112,6 +112,19 @@ export class MirrorGround {
     g.boundingSphere=box.getBoundingSphere(new T.Sphere());
     return new T.Mesh(g);
   }
+  // These are private merged meshes. Trim whole tiles at either end of
+  // the original index order without uploading anything or changing LOD.
+  trim(keep?:(box:T.Box3)=>boolean){
+    for(const {mesh,tiles} of this.groups.values()){
+      if(!mesh)continue;
+      const g=mesh.geometry;
+      if(!keep){g.setDrawRange(0,Infinity);continue;}
+      let first=0,last=tiles.length,start=0,end=g.index!.count;
+      while(first<last&&!keep(tiles[first].g.boundingBox!))start+=tiles[first++].cut.count;
+      while(first<last&&!keep(tiles[last-1].g.boundingBox!))end-=tiles[--last].cut.count;
+      g.setDrawRange(start,end-start);
+    }
+  }
   collect(ground:Iterable<T.Mesh>,center:T.Vector3,level:number,shade?:GroundShade){
     const active:T.BufferGeometry[]=[],out:T.Mesh[]=[];
     for(const m of ground){
