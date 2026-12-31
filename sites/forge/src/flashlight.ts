@@ -129,7 +129,7 @@ export class Flashlight {
   /** Whether the light on this visitor's own thing shines in this picture. */
   get shines() { return this.tileToo; }
   /** Whether a press would show at once. */
-  get prepared() { return this.programs.has("own"); }
+  get prepared() { return this.programs.has("own") || this.programs.has("all"); }
 
   /** Once a picture is drawn, and first of all in the next: the sun, and what throws a shadow, are as the last one found them. */
   undo(renderer?: T.WebGLRenderer) {
@@ -155,19 +155,23 @@ export class Flashlight {
     const { stood } = this, seen = main || photo;
     const mine = carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || (photo && stood.known ? stood : { at: carried.at, way: carried.way })) };
     if (main && (stood.known = !!mine?.on)) { stood.at.copy(mine!.at); stood.way.copy(mine!.way); }
+    const shining = theirs.filter(l => l.on);
     // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
     if (!lamps.length && allowed && main && !this.prepared && held?.nearby(across.setFromMatrixPosition(camera.matrixWorld))) this.programs.step(renderer, camera, "own");
     else if (lamps.length && main) {
-      // This visitor's first: another's may come and go.
-      const kinds: Kind[] = mine ? ["own"] : [];
-      if (theirs.length && !(mine && !this.programs.has("own"))) kinds.push("all");
+      // When several lamps arrive lit together, one set of programs covers them all.
+      const kinds: Kind[] = shining.length ? ["all"] : [];
+      if (mine) kinds.push("own");
+      if (theirs.length && !shining.length) kinds.push("all");
       // From the last picture: while one shines, what comes into the world is made ready for when none does.
       if (this.own.visible) kinds.push("off");
       this.programs.step(renderer, camera, kinds);
     }
     else if (!lamps.length) { this.programs.rest(); if (!this.widened) this.free(); }
     if (held) held.ready = this.prepared;
-    const shining = theirs.filter(l => l.on), kind: Kind | undefined = shining.length && this.programs.has("all") ? "all" : mine?.on && this.programs.has("own") ? "own" : undefined;
+    // If the others leave first, keep our beam in the group program until the solo one is ready.
+    const group = this.programs.has("all");
+    const kind: Kind | undefined = shining.length && group ? "all" : mine?.on && this.programs.has("own") ? "own" : mine?.on && group ? "all" : undefined;
     // A picture for a mirror or a thumbnail keeps the programs, but it isn't lit: what it shows would outlast the light.
     const own = seen && !!kind && !!mine?.on;
     this.own.visible = !!kind;
@@ -176,7 +180,8 @@ export class Flashlight {
     if (kind === "all") {
       const from = across.setFromMatrixPosition(camera.matrixWorld).clone();
       shining.sort((a, b) => a.at.distanceToSquared(from) - b.at.distanceToSquared(from));
-      this.others.forEach((l, i) => { const lamp = seen ? shining[i] : undefined; this.place(l, lamp ?? shining[0]!, lamp ? this.power : 0, lamp ? Math.min(torch.far, reach?.(lamp) ?? torch.far) : torch.far, lamp ? air : 0); });
+      const spare = shining[0] ?? mine!;
+      this.others.forEach((l, i) => { const lamp = seen ? shining[i] : undefined; this.place(l, lamp ?? spare, lamp ? this.power : 0, lamp ? Math.min(torch.far, reach?.(lamp) ?? torch.far) : torch.far, lamp ? air : 0); });
     }
     this.widen(!!kind);
     this.tileToo = own;

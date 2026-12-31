@@ -75,6 +75,34 @@ it("makes its programs once the thing is in hand, one in a picture, and shines o
   expect(r.spots()).toBe(1);
 });
 
+it("lights a group together and keeps the visitor's beam on when the others leave before solo lighting is ready", () => {
+  const r = room();
+  r.lamps.hold("", r.model); r.lamps.set("", { lamp: true });
+  for (const name of ["left", "right"]) {
+    const model = new T.Group(), lamp = new T.Group();
+    lamp.name = "flashlight"; model.add(lamp); r.scene.add(model);
+    r.lamps.hold(name, model); r.lamps.set(name, { lamp: true });
+  }
+  const frame = () => {
+    const before = r.compiled.length;
+    r.frame();
+    expect(r.compiled.length - before).toBeLessThanOrEqual(1);
+  };
+  for (let i = 0; i < 60 && !r.spots(); i++) frame();
+  expect(r.compiled).toEqual([3, 3, 3]);
+  expect(r.spots()).toBe(3);
+  expect(r.light.shines && r.light.prepared).toBe(true);
+  for (const name of ["left", "right"]) r.lamps.hold(name, null);
+  for (let i = 0; i < 60 && r.spots() !== 1; i++) {
+    frame();
+    expect(r.light.shines).toBe(true);
+    let lit = 0;
+    r.scene.traverseVisible(o => { if (o instanceof T.SpotLight && o.intensity > 0) lit++; });
+    expect(lit).toBe(1);
+  }
+  expect(r.spots()).toBe(1);
+});
+
 it("draws its tile beside the sun's part, which is left as it is", () => {
   const r = room();
   r.pass();
