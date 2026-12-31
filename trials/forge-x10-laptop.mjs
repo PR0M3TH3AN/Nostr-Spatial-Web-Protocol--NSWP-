@@ -8,11 +8,16 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 
 const [dist, out] = process.argv.slice(2);
+// The local IWER device follows canvas size. Give it the requested size
+// and independently verify what was passed to the XRWebGLLayer constructor.
+const profile=process.argv[4]==="--pace"?process.argv[5]:null;
+const scale=profile===null?1:new Map([["full",1],["native",1],["72",.75],["fast",.6]]).get(profile);
+assert.ok(scale,"--pace requires full, native, 72 or fast");
 const { build } = JSON.parse(readFileSync(resolve(dist, "x10/nswp-build.json")));
 mkdirSync(out, { recursive:true });
 const browser = await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});
 try {
-  const ctx = await browser.newContext({serviceWorkers:"block",viewport:{width:3360,height:1760},deviceScaleFactor:1,
+  const ctx = await browser.newContext({serviceWorkers:"block",viewport:{width:3360*scale,height:1760*scale},deviceScaleFactor:1,
     userAgent:"Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36"});
   await ctx.routeWebSocket(/^wss?:/, w=>w.close());
   await headset(ctx);
@@ -23,8 +28,13 @@ try {
   page.setDefaultTimeout(110000);
   page.on("pageerror", e=>errors.push(e.message));
   page.on("console", m=>{if(m.type()==="error" || /GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push(m.text().slice(0,300));});
-  await page.goto(origin+"/x10/"+(process.argv[4]==="--bench"?"?costs=short":""));
+  await page.goto(origin+"/x10/"+(process.argv[4]==="--bench"?"?costs=short":profile?"?pace="+profile:""));
   await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"] && window.__forge.theForge().group.userData.costs);
+  if(profile)await page.evaluate(()=>{
+    window.XRWebGLLayer=class extends XRWebGLLayer{
+      constructor(session,gl,settings){super(session,gl,settings);window.layerScale=settings?.framebufferScaleFactor;}
+    };
+  });
   await page.evaluate(()=>{ window.__xr.position.set(0,1.6,0); window.__nswpTest.controls.run("vr"); });
   await page.waitForFunction(()=>{
     const f=window.__forge.theForge();
@@ -37,7 +47,12 @@ try {
   });
   console.log(build,hardware);
   assert.equal(hardware.views.length,2);
-  if(process.argv[4]==="--looks"){
+  if(profile){
+    assert.equal(await page.evaluate(()=>window.layerScale),scale);
+    assert.deepEqual(hardware.views,[[0,0,1680*scale,1760*scale],[1680*scale,0,1680*scale,1760*scale]]);
+    await (await import("./forge-x10-pace.mjs")).measure(page,out,profile,hardware,build);
+    assert.deepEqual(errors,[]);
+  } else if(process.argv[4]==="--looks"){
     await (await import("./forge-x10-looks.mjs")).compareLooks(page,out);
     assert.deepEqual(errors,[]);
   } else if(process.argv[4]==="--pixels"){
