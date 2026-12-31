@@ -2,6 +2,14 @@
 
 The shared entry point for rendering choices is [render-defaults.ts](src/render-defaults.ts). It has no world IDs or browser storage. Defaults take effect when the page and its workers start. The X10 Travel controls borrow settings during a run and restore them afterwards. They do not update a world's recipe. The default nine-stop speed tour always measures the opening settings.
 
+## Engine-wide scope
+
+Every optimization must work for arbitrary Forge worlds with the same inputs. Decide from renderer capabilities, visible geometry, material features and the current frame budget. Keep world names, tour stops, fixed viewpoints, authored coordinates and asset IDs in the test harness. A trial page can select a shared profile. The renderer must also work when that profile is selected through engine defaults on an unrelated world.
+
+Apply material optimizations in the shared shader generator. Test editor-created combinations, including the simplest recipe, the supported maximum, changing features, undo and the fallback. Key variants by the features that change generated code. Keep slider values in data where possible. Skip an effect only when the generator can establish it is unused or a measured quality profile permits the approximation. Check every affected surface type, including custom materials, before enabling a default.
+
+## Available experiments
+
 | Choice | Scope and fallback | First check |
 | --- | --- | --- |
 | `landFast` | Specialize the number of world layers on the active ground material. Painted regional layers retain their general path. A layer-count change requests a matching shader. | Compare terrain and tree shaders. Verify an active layer variant and both eyes at seams and painted boundaries. |
