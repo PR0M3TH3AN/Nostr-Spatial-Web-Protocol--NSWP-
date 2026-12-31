@@ -127,3 +127,23 @@ it("specializes only a counted natural stack, and restores the legacy shader on 
   expect(m.customProgramCacheKey()).toBe(legacy);
   expect(compile(m).fragmentShader).toBe(base);
 });
+
+it("keeps undersampled slope bands live, including strong breakup and overlapping fades",()=>{
+  const cache=new TerrainDistance();
+  const select=(slope:[number,number],slopeFade:number,breakup:number)=>{
+    cache.set(packLand({...original,layers:[
+      {material:"humus"},{material:"slate",slope,slopeFade,breakup},{material:"snow",slope:[0,55]},
+    ]},()=>0));
+    return !!cache.active;
+  };
+  // At up=1 and edge=-1/512 the first rule would interpolate about
+  // 22% rock in place of the live 5%. A wide fade can still be sparse
+  // near a horizontal surface, particularly when the noise moves it.
+  expect(select([8,90],4,100)).toBe(false);
+  expect(select([14,90],6,20)).toBe(false);
+  expect(select([35,39],8,20)).toBe(false);
+  expect(select([28,90],6,20)).toBe(true);
+  expect(select([28,90],6,100)).toBe(false);
+  expect(select([28,90],6,20)).toBe(true);
+  cache.dispose();
+});

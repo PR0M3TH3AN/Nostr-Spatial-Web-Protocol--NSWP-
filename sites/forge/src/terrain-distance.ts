@@ -18,9 +18,16 @@ function signature(d:Float32Array){
     const j=4+i*LAYER_FLOATS;
     if(d[j+7]>0||i>0&&(d[j+4]>-1e4||d[j+5]<1e4))return;
     const lo=d[j],hi=d[j+1],fade=.5/d[j+2];
-    // Extremely sharp rules and rules close to the singularity of
-    // acos(up) benefit more from evaluating the continuous expression.
-    if(fade<4||lo>-1e4&&lo<fade+4||hi<fade+4)return;
+    // A fade spans twice its angle. Its narrowest projection onto the
+    // table is at the end nearest horizontal, where dUp/dAngle is
+    // smallest. Noise tilts the edge along the second lookup axis.
+    // Require six samples across the fade and avoid overlapping ramps.
+    const angle=lo>-1e4?lo:hi, rad=Math.PI/180;
+    if(fade<4 || hi-lo<2*fade)return;
+    if(angle<1e4){
+      const across=intervals*fade*rad*Math.sin((angle-fade)*rad)/Math.hypot(1,d[j+11]);
+      if(angle<fade+4 || across<6)return;
+    }
     key+=":"+[lo,hi,d[j+2],d[j+11]].join(",");
   }
   return key;
