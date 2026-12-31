@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { Vector3 } from "three";
+import { ArrayCamera, PerspectiveCamera, Vector3 } from "three";
 import { difference, applyEdit } from "../src/collaboration.js";
 import { newRecipe } from "../src/voxel/recipe.js";
 import { wrist } from "./library-wrist.js";
@@ -44,8 +44,16 @@ it.each(["World","Build"] as const)("pressing Logic on the %s wrist opens its sh
   f.begin(at!,0);
   expect(f.logic?.message).toBe("Press Hall to open or close it.");
   expect(targets().some(a=>a.label==="Logic")).toBe(true);
+  // The head looks right of the hand. The rig transform lives on the two eye matrices.
+  const eyes=[-.032,.032].map(z=>{
+    const eye=new PerspectiveCamera();
+    eye.matrixWorld.makeRotationY(-Math.PI/2).setPosition(0,1.3,z);
+    return eye;
+  });
+  Object.defineProperty(f,"editorCamera",{value:new ArrayCamera(eyes)});
   await run("fg-logic-ends");
-  expect(f.logic!.ends).toContain("east");
+  expect(f.logic!.ends).toContain("1.2 m to your left");
+  expect(f.logic!.ends).toContain("2.0 m ahead on your left");
   await run("fg-logic-next");
   await run("fg-logic-back");
   expect(f.logic!.path).toHaveLength(0);
@@ -70,7 +78,7 @@ it.each(["mouse","touch"])("opens the existing inspector for %s and never offers
   expect(changes).not.toHaveBeenCalled();
 });
 
-it("drops a stale selection on co-op and after undo, then opens the right card, volume and door",async()=>{
+it("keeps the selection and refreshes its words on co-op and after undo, then opens the right card, volume and door",async()=>{
   const {f,changes,run}=wrist(),b=f.blockout;
   const a={...b.state,zones:[{id:"000000000002",x:-2000,y:0,z:-2000,w:1000,d:1000,h:2400,yaw:0,kind:"trigger" as const,channel:4}],
     effects:[{...site("Gate"),x:1400,y:1200,z:-2000,channel:8}],
@@ -85,13 +93,14 @@ it("drops a stale selection on co-op and after undo, then opens the right card, 
   pick(1.4,1.2);
   const r={...newRecipe(7),studio:a},edit=applyEdit(r,difference(a,changed));
   b.state=edit.studio!;f.note();
-  expect(f.logic!.current).toBeUndefined();
+  expect(f.logic!.message).toContain("opens this door");
+  expect(f.logic!.edit?.kind).toBe("effect");
   expect(f.logic!.graph.links.some(l=>l.text.includes("opens this door"))).toBe(true);
   pick(-2,1.2);
   b.state=applyEdit(edit,difference(changed,a)).studio!;f.note();
-  expect(f.logic!.current).toBeUndefined();
+  expect(f.logic!.edit?.kind).toBe("zone");
   expect(f.logic!.graph.links.some(l=>l.text.includes("closes this door"))).toBe(true);
-  pick(-2,1.2);await run("fg-logic-edit");
+  await run("fg-logic-edit");
   expect([b.tool,b.zoneSelection]).toEqual(["zone",a.zones[0].id]);
   await run("arm-logic");pick(1.4,1.2);await run("fg-logic-edit");
   expect([b.tool,f.fx.selected]).toEqual(["effect",0]);

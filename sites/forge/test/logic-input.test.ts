@@ -23,6 +23,10 @@ it.each(["mouse","touch"])("a %s press explains movement before the other button
   send("pointerdown",at,device);send("pointerup",at,device);
   expect(labels()).toEqual(expect.arrayContaining(["Press Hall to open or close it.","Next link","Show both ends","Edit","Back"]));
   expect(f.openInspector).toHaveBeenCalledTimes(2);
+  expect(controls.run("fg-logic-ends")).toBe(true);
+  await vi.waitFor(()=>expect(f.logic?.ends).toBeTruthy());
+  expect(labels().join(" ")).toContain("1.5 m straight ahead");
+  expect(labels().join(" ")).toContain("2.6 m ahead on your right");
   expect(f.displays.signals.trace).toEqual([]);
   expect(recipeText(f.recipe())).toBe(before);
   f.setMode("off");

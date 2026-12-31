@@ -1,6 +1,6 @@
 import "../place-switches.js";
 import { expect, it } from "vitest";
-import { Group, Ray, Vector3 } from "three";
+import { Group, PerspectiveCamera, Ray, Vector3 } from "three";
 import { guardQuarters } from "../guard-quarters.js";
 import { faceCuts, roomFittings } from "../src/new-kinds.js";
 import { Circuits } from "../src/circuits.js";
@@ -110,10 +110,11 @@ it("disposes both batches and replaces selected paths after another builder chan
   const at=new Vector3(p.x,p.y,p.z).multiplyScalar(.001);
   view.pick(new Ray(at.clone().add(new Vector3(-2,0,0)),new Vector3(1,0,0)));
   expect(view.path.length).toBeGreaterThan(1);
-  const first=view.graph;
+  const first=view.graph,link=view.current;
   t.adam(a=>{a.rules!.splice(3,1);});
   view.sync(t.state());
-  expect(view.path).toHaveLength(0);
+  expect(view.current).toEqual(link);
+  expect(view.current).not.toBe(link);
   expect(view.graph.links).not.toEqual(first.links);
   expect(view.graph.links.map(({text,...l})=>({...l,textFromWorld:text}))).toEqual((await t.run("logic")).links);
   t.undo();view.sync(t.state());
@@ -139,7 +140,11 @@ it("picks the actual lower door and vault from the trial poses, with the last re
     expect(last.hidden!()).toBe(true);
     c.refused(channel,"Gate","LOCKED");
     expect(last.hidden!()).toBe(false);
-    view.showEnds();
+    const camera=new PerspectiveCamera();
+    camera.position.copy(eye);
+    camera.lookAt(eye.clone().add(direction));
+    camera.updateMatrixWorld();
+    view.showEnds(camera);
     expect(view.ends).toContain(" m ");
     expect(view.batches).toHaveLength(2);
     for(const o of view.batches){

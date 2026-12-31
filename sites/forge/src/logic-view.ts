@@ -1,7 +1,9 @@
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Vector3, type Group, type Ray } from "three";
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Vector3, type Camera, type Group, type Ray } from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
 import type { Studio } from "./voxel/studio.js";
+import { viewCentre } from "./editor-eye.js";
+import { button } from "./signs.js";
 import { chain, wiring, type Link, type Mark } from "./wiring.js";
 
 export const maySeeLogic=(f:Forge)=>!f.playing&&!f.team?.outside;
@@ -47,11 +49,70 @@ function arrow(batch:Batch,a:Vector3,b:Vector3,c:Color){
   const x=v.clone().cross(Math.abs(v.y)>.9?side:up).normalize().multiplyScalar(.065),z=x.clone().cross(v);
   for(const axis of [x,z])batch.add(c,tip,base.clone().add(axis),base.clone().sub(axis));
 }
-function bearing(a:Vector3,b:Vector3){
-  const d=b.clone().sub(a),flat=Math.hypot(d.x,d.z);
-  const compass=["north","northeast","east","southeast","south","southwest","west","northwest"];
-  const dir=flat<.15?"":compass[(Math.round(Math.atan2(d.x,-d.z)*4/Math.PI)+8)%8];
-  return d.length()<.1?"here":d.length().toFixed(1)+" m "+dir+(Math.abs(d.y)>.4?(d.y>0?" up":" down"):"");
+// Freeze the view at the press. The drawing can be a turned, scaled table,
+// and the headset's render matrices include the rig and the two eye offsets.
+function viewpoint(camera:Camera,group:Group){
+  const eye=new Vector3(),ahead=new Vector3();
+  viewCentre(camera,eye,ahead);
+  group.worldToLocal(eye);
+  const inverse=group.matrixWorld.clone().invert();
+  ahead.transformDirection(inverse).y=0;
+  // Looking straight down on the table, screen up is forward.
+  if(ahead.lengthSq()<1e-6){
+    ahead.setFromMatrixColumn(camera.matrixWorld,0).transformDirection(inverse);
+    ahead.crossVectors(up,ahead);
+  }
+  return {eye,ahead:ahead.normalize()};
+}
+const directions=["straight ahead","ahead on your right","to your right","behind you on your right",
+  "right behind you","behind you on your left","to your left","ahead on your left"];
+function bearing({eye,ahead}:ReturnType<typeof viewpoint>,p:Vector3){
+  const d=p.clone().sub(eye),distance=d.length();
+  if(distance<.1)return "here";
+  const angle=Math.atan2(d.z*ahead.x-d.x*ahead.z,d.dot(ahead));
+  const dir=Math.hypot(d.x,d.z)<.1?(d.y>0?"directly above you":"directly below you"):
+    directions[(Math.round(angle*4/Math.PI)+8)%8];
+  const floor=Math.abs(d.y)+1e-9>=2.2?(d.y>0?", one floor up":", one floor down"):"";
+  return distance.toFixed(distance+1e-9>=3?0:1)+" m "+dir+floor;
+}
+
+// Keys are list positions within one drawing. Resolve just the marks being
+// read, never carry an index or a sentence over to the new drawing.
+function successor(m:Mark,old:Studio,next:Studio,marks:Mark[]){
+  const peers=marks.filter(n=>n.kind===m.kind);
+  if(m.kind==="sign")return peers.find(n=>next.signs![n.index].id===old.signs![m.index].id);
+  if(m.kind==="zone")return peers.find(n=>next.zones![n.index].id===old.zones![m.index].id);
+  if(m.kind==="rule"){
+    const r=old.rules![m.index];
+    const matches=peers.filter(n=>n.name===m.name&&next.rules![n.index].when===r.when);
+    return matches.find(n=>{
+      const t=next.rules![n.index];
+      return t.channel===r.channel&&t.area===r.area&&t.cue===r.cue&&t.input===r.input&&t.require===r.require;
+    })??(matches.length===1?matches[0]:undefined);
+  }
+  if(m.kind==="effect"){
+    const e=old.effects![m.index];
+    const same=(v:typeof e)=>v.kind===e.kind&&v.channel===e.channel;
+    const place=(v:typeof e)=>[v.x,v.y,v.z].join(",");
+    // An unchanged twin must not inherit the selection when this one goes.
+    const fixed=new Set(old.effects!.filter(v=>v!==e&&same(v)).map(place));
+    let nearest:Mark|undefined,best=Infinity;
+    for(const n of peers){
+      const v=next.effects![n.index];
+      if(!same(v))continue;
+      const d=(e.x-v.x)**2+(e.y-v.y)**2+(e.z-v.z)**2;
+      if(!d)return n;
+      if(d<best&&!fixed.has(place(v))){nearest=n;best=d;}
+    }
+    return nearest;
+  }
+  const matches=peers.filter(n=>n.name===m.name);
+  return matches.find(n=>n.at?.every((v,i)=>v===m.at?.[i]))??(matches.length===1?matches[0]:undefined);
+}
+function removed(m:Mark,s:Studio){
+  const noun=m.kind==="sign"?(button(s.signs![m.index])?"button":"sign"):
+    m.kind==="zone"?"area":m.kind==="rule"?"rule":m.kind==="effect"?m.name.toLowerCase():"mark";
+  return "That "+noun+" was just removed.";
 }
 
 export class LogicView {
@@ -62,7 +123,8 @@ export class LogicView {
   private marks=new Map<string,Mark>();
   private selected="";
   private index=0;
-  private both=false;
+  private both?:ReturnType<typeof viewpoint>;
+  private notice="";
   graph:ReturnType<typeof wiring>={marks:[],links:[],message:""};
   path:Link[]=[];
   constructor(private group:Group){}
@@ -74,14 +136,27 @@ export class LogicView {
   dispose(){
     this.clear();
     this.state=undefined;
+    this.selected=this.notice="";
+    this.index=0;this.both=undefined;
     this.positions.clear();this.marks.clear();this.path=[];
     this.graph={marks:[],links:[],message:""};
   }
   sync(s:Studio,soil?:(x:number,z:number)=>number){
     if(s===this.state)return;
+    const graph=wiring(s,soil),current=this.current,both=this.both;
+    const picked=this.marks.get(this.selected);
+    const follow=(key:string)=>successor(this.marks.get(key)!,this.state!,s,graph.marks)?.key;
+    const selected=picked&&follow(picked.key);
+    const notice=picked&&!selected?removed(picked,this.state!):"";
+    const find=(link:Link)=>{
+      const from=follow(link.from),to=follow(link.to);
+      return graph.links.find(l=>l.from===from&&l.to===to&&l.kind===link.kind&&l.channel===link.channel);
+    };
+    const link=current&&!notice?find(current):undefined;
+    const first=selected&&current?this.index===0?link:find(this.path[0]):undefined;
     this.dispose();
     this.state=s;
-    this.graph=wiring(s,soil);
+    this.graph=graph;
     for(const m of this.graph.marks){
       this.marks.set(m.key,m);
       if(m.at)this.positions.set(m.key,new Vector3(...m.at));
@@ -104,10 +179,17 @@ export class LogicView {
       }
       if(!moved)break;
     }
-    this.back();
+    this.notice=notice;
+    if(selected)this.focus(selected,first);
+    else if(link)this.path=graph.links; // Next link without a pick browses the whole drawing.
+    if(link&&this.path.includes(link)){
+      this.index=this.path.indexOf(link);
+      this.both=both;
+    }
+    this.draw();
   }
   get current(){return this.path[this.index];}
-  get message(){return this.current?.text??this.graph.message;}
+  get message(){return this.current?.text??(this.notice||this.graph.message);}
   get label(){
     const l=this.current;
     if(!l)return "";
@@ -115,22 +197,30 @@ export class LogicView {
     return (this.index+1)+" of "+this.path.length+" · "+a.name+(a===b?"":" → "+b.name);
   }
   get ends(){
-    const l=this.current;
-    if(!l||!this.both)return "";
-    const a=this.positions.get(l.from),b=this.positions.get(l.to);
-    return a&&b?(l.from===l.to?"Both ends are here.":"From "+this.marks.get(l.from)!.name+" to "+this.marks.get(l.to)!.name+" · "+bearing(a,b)):"Not shown here yet";
+    const l=this.current,pose=this.both;
+    if(!l||!pose)return "";
+    const describe=(key:string)=>{
+      const m=this.marks.get(key)!,p=this.positions.get(key);
+      if(!p)return "Not shown here yet";
+      const name=m.kind==="sign"||m.kind==="rule"?"“"+m.name+"”":"The "+m.name.toLowerCase();
+      return name+" is "+bearing(pose,p)+".";
+    };
+    return l.from===l.to?describe(l.from):describe(l.from)+" "+describe(l.to);
   }
   get edit(){
     const l=this.current;
     return l&&this.marks.get(this.index===0&&this.selected?this.selected:l.from);
   }
-  back(){this.selected="";this.index=0;this.both=false;this.path=[];this.draw();}
+  back(){this.selected=this.notice="";this.index=0;this.both=undefined;this.path=[];this.draw();}
   next(){
     if(!this.path.length)this.path=this.graph.links;
     else this.index=(this.index+1)%this.path.length;
-    this.both=false;this.draw();
+    this.both=undefined;this.draw();
   }
-  showEnds(){this.both=!this.both;this.draw();}
+  showEnds(camera:Camera|null){
+    this.both=this.both||!camera?undefined:viewpoint(camera,this.group);
+    this.draw();
+  }
   pick(ray:Ray){
     const closest=new Vector3(),onRay=new Vector3();
     let best=Infinity,key="",hit:Link|undefined;
@@ -146,7 +236,12 @@ export class LogicView {
       if(off<Math.max(.06,Math.min(.4,d*.008))**2&&off<best){best=off;hit=l;}
     }
     if(!key&&!hit)return false;
-    this.selected=key||hit!.from;
+    this.focus(key||hit!.from,hit);
+    this.draw();return true;
+  }
+  private focus(key:string,hit?:Link){
+    this.notice="";
+    this.selected=key;
     this.path=chain(this.graph.links,this.selected);
     // Explain the lock or the machine before echoes such as the label on a second switch.
     const first=hit??this.path.find(l=>l.to===key&&l.kind==="unlock")??
@@ -154,8 +249,7 @@ export class LogicView {
       this.path.find(l=>l.from===key&&this.marks.get(l.to)?.kind==="rule")??
       this.path.find(l=>l.to===key&&l.from!==key)??this.path.find(l=>l.from!==l.to);
     if(first)this.path.unshift(...this.path.splice(this.path.indexOf(first),1));
-    this.index=0;this.both=false;
-    this.draw();return true;
+    this.index=0;this.both=undefined;
   }
   private draw(){
     this.clear();
@@ -236,7 +330,7 @@ export function logicRows(f:Forge):UiAction[]{
     row("last",lastPlay,()=>{},()=>!lastPlay(),true),
     row("direction",()=>v().ends,()=>{},()=>!v().ends,true),
     row("next","Next link",()=>v().next(),()=>!v().graph.links.length),
-    row("ends","Show both ends",()=>v().showEnds(),()=>!v().current),
+    row("ends","Show both ends",()=>v().showEnds(f.editorCamera),()=>!v().current),
     row("edit","Edit",()=>{
       const m=v().edit!,b=f.blockout;
       if(m.kind==="sign"){f.displays.selected=b.state.signs![m.index].id;f.setMode("off","sign");}
