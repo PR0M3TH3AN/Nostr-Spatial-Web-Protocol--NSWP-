@@ -33,10 +33,15 @@ it("has the finished light of every room of ours, made of what stands there now"
 
 it("goes red when a lamp is moved, for its own room and those its light gets into", async () => {
   const { lightOf } = await import("../place-levels.js");
-  // The lamp in the lower floor: one stairway leads up from there.
+  // Guard's extra floors follow its rooms. The gallery now comes before the plant cellar.
+  const { guardPlace } = await import("../bake-place-scene.js");
+  const { rooms } = await guardPlace();
+  expect(rooms[4].min).toEqual([-9.5, 0, -5]);
+  expect(rooms[13].min).toEqual([5, -7.5, -30]);
+  expect(rooms[14].min).toEqual([-9.5, -3, -5]);
   const moved = await lightOf("guard", (r) => { r.studio!.lights[0]!.x += 300; });
   expect(moved.wrong).toContain("made for other walls, lamps or furniture");
-  expect(moved.stale).toEqual([4, 13]);
+  expect(moved.stale).toEqual([4, 14]);
   // A hand's breadth of wall, at the far end.
   const room = await lightOf("guard", (r) => { r.studio!.blocks.filter((b) => b.type === "room")[12]!.h += 100; });
   expect(room.stale).toContain(12);

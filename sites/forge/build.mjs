@@ -1,5 +1,5 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
-import { x10Flag, banner } from "./x10-door.mjs";
+import { x10Flag, banner, tourReaders } from "./x10-door.mjs";
 import { prepareX10 } from "./x10-beside.mjs";
 import { beside, folderAt } from "./beside.mjs";
 import { pageRules } from "./page-rules.mjs";
@@ -41,7 +41,11 @@ const trialStore = trialFittings && process.argv.includes("--store");
 const trialCuts = trialFittings || process.argv.includes("--face-cuts");
 const paintedTrial = process.argv.includes("--painted-models");
 const x10 = x10Flag(process.argv);
-const tour = !preview && (process.argv.includes("--with-runner") || process.argv.includes("--quest-tour") || process.argv.includes("--speed-tests"));
+const surveyVan = process.argv.includes("--survey-van");
+const { tour, readSurveyVan } = tourReaders({
+  preview, runner: process.argv.includes("--with-runner"), quest: process.argv.includes("--quest-tour"),
+  speed: process.argv.includes("--speed-tests"), van: surveyVan || process.argv.includes("--read-survey-van"),
+});
 // A build to try the rifle in before its item is signed for good: `--rifle-to-try=https://<a preview>/<folder>/`. It stands beside what that
 // address has already, in a folder of its own (rifle-to-try.mjs). Never for the live Forge.
 const rifleAt = process.argv.find((a) => a.startsWith("--rifle-to-try="))?.slice("--rifle-to-try=".length);
@@ -126,7 +130,6 @@ if (!preview && process.argv.includes("--with-runner")) {
   writeFileSync(join(out, "forge-runner.json"), sealed);
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
-const surveyVan = process.argv.includes("--survey-van"), readSurveyVan = x10 || surveyVan || process.argv.includes("--read-survey-van");
 if (readSurveyVan) cpSync(join(dir,"survey-van"),join(out,"survey-van"),{recursive:true});
 if (surveyVan) (await import("./store-pictures.mjs")).vanPicture(out);
 const common = {
@@ -134,7 +137,7 @@ const common = {
   // Reflections of trees and shore on water. --water-mirror=off builds without them, for a comparison. Those in
   // walls, glass, metal and puddles are only in a build with --thing-mirrors.
   // Ripples round whoever wades, and sunlight on the bed: --water-ripples=off and --bed-light=off build without them.
-  define: { __x10Try: JSON.stringify(x10), __forgeFar: JSON.stringify(process.argv.includes("--far")), __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")), __forgeStory: JSON.stringify(process.argv.includes("--story")), __actingTry: JSON.stringify(process.argv.includes("--acting") || !!actingAt), __actingAt: JSON.stringify(actingAt ?? ""),
+  define: { __questTour: JSON.stringify(tour), __x10Try: JSON.stringify(x10), __forgeFar: JSON.stringify(process.argv.includes("--far")), __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")), __forgeStory: JSON.stringify(process.argv.includes("--story")), __actingTry: JSON.stringify(process.argv.includes("--acting") || !!actingAt), __actingAt: JSON.stringify(actingAt ?? ""),
     __myModels: JSON.stringify(process.argv.includes("--my-models")), __forgeLibrary: JSON.stringify(x10 || process.argv.includes("--library")), __shapes: JSON.stringify(process.argv.includes("--shapes")), __freeShapes: JSON.stringify(process.argv.includes("--free-shapes")), __libraryShelf: JSON.stringify(libraryShelf),
     __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")),
     __waterMirror: JSON.stringify(!process.argv.includes("--water-mirror=off")), __anyHeight: JSON.stringify(process.argv.includes("--any-height")),
@@ -220,7 +223,7 @@ await build({
     __openSkyTrial: JSON.stringify(process.argv.includes("--open-sky")),
     __speedTests: JSON.stringify(process.argv.includes("--speed-tests")),
     __finishedStreams: JSON.stringify(finishedStreams),
-    __finishedPlaces: JSON.stringify(tour ? readdirSync(join(dir,"places")).flatMap(f => f.endsWith("-built.light") && !f.startsWith("guard-") ? [f.slice(0,-12)] : []) : []), __studioSelect: JSON.stringify(process.argv.includes("--studio-select") && !preview), __buildMode: JSON.stringify(process.argv.includes("--build-mode")), __softerSent: JSON.stringify(process.argv.includes("--softer-sent")), __x10SpeedTour: JSON.stringify(process.argv.includes("--x10-speed-tour")), __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+    __finishedPlaces: JSON.stringify(tour ? readdirSync(join(dir,"places")).flatMap(f => f.endsWith("-built.light") && !f.startsWith("guard-") ? [f.slice(0,-12)] : []) : []), __studioSelect: JSON.stringify(process.argv.includes("--studio-select") && !preview), __buildMode: JSON.stringify(process.argv.includes("--build-mode")), __softerSent: JSON.stringify(process.argv.includes("--softer-sent")), __x10SpeedTour: JSON.stringify(process.argv.includes("--x10-speed-tour")), __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",

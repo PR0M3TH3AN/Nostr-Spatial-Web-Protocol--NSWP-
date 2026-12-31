@@ -5,6 +5,11 @@ import { placeScene, levelPlace } from "../bake-place-scene.js";
 import { levelRecipe, moodsOf } from "../place-levels.js";
 import { gather, readPlace } from "../src/place-file.js";
 
+// Match place-switches before any static import freezes the Studio limits.
+vi.hoisted(() => {
+  for (const key of ["__forgeLibrary", "__readSurveyVan", "__surveyVan"]) vi.stubGlobal(key, true);
+});
+
 afterEach(() => vi.unstubAllGlobals());
 const file = (name: string) => readPlace(readFileSync(new URL(`../places/${name}.light`, import.meta.url))).then(p => gather(p));
 

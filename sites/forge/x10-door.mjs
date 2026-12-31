@@ -67,6 +67,12 @@ export function isolate(page) {
   define(page, marker, true);
 }
 
+// Every build which writes tour-guard.json must also ship its readers and van files.
+export function tourReaders({ preview, runner, quest, speed, van }) {
+  const tour = !preview && (runner || quest || speed);
+  return { tour, readSurveyVan: tour || van };
+}
+
 export const address = "https://forge.bitblocks.network/x10/";
 export function x10Flag(args) {
   const found = args.filter(a => a.split("=")[0] === "--x10-to-try");

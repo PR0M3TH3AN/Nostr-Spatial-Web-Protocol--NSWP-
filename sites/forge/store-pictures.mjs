@@ -8,12 +8,14 @@ import * as T from "three";
 
 const { furnitureModels } = await tsImport("./src/furniture-models.ts",import.meta.url);
 const { Parts } = await tsImport("./src/studio-mesh.ts",import.meta.url);
-const { describe, shelf } = await tsImport("./src/store-shelf.ts",import.meta.url);
+const { libraryStock } = await tsImport("./library-stock.ts",import.meta.url);
+const { describe } = await tsImport("./src/store-shelf.ts",import.meta.url);
 const { pieces } = await tsImport("./src/library-models.ts",import.meta.url);
 const { Baked } = await tsImport("./src/vehicle-tour.ts",import.meta.url);
 const { vanAssets } = await tsImport("./src/van-assets.ts",import.meta.url);
 const { feet } = await tsImport("./src/studio-contact.ts",import.meta.url);
 const angles = {
+  "yard-leaves":[-16,63], "yard-pallets":[-25,28], "works-lamp":[-19,34], "works-pipe":[-17,26],
   signpost:[-17,11], streetlamp:[23,12], stall:[-29,14], ladder:[-35,17], woodpile:[20,12],
   armchair:[-29,24], loaf:[-26,34], sack:[19,16],
   rug:[-12,64], clock:[-10,9], picture:[12,9], coat:[-13,9], sign:[14,9],
@@ -196,7 +198,7 @@ export function vanPicture(out) {
   writeFileSync(join(out,"shelf","van.png"),render({meshes},"van",wheels));
 }
 
-/** The Library's own pictures, and with `furniture` the forty pieces beside theirs. Returns those forty, for the page to know. */
+/** The Library's pictures and the index of drawings available to the page. */
 export function libraryShelf(out,furniture) {
   const folder=join(out,"shelf");
   mkdirSync(folder,{recursive:true});
@@ -205,7 +207,7 @@ export function libraryShelf(out,furniture) {
     try { parts.draw(model); writeFileSync(join(folder,name+".png"),render(parts,name)); } finally { parts.dispose(); }
   };
   for(const p of pieces())shot("own-"+p.id,p.load());
-  return furniture ? shelf().map(({id,hash,title,tags,load})=>{
+  return furniture ? libraryStock().map(({id,hash,title,tags,load})=>{
     const model=load();
     shot(id,model);
     writeFileSync(join(folder,id+".json"),JSON.stringify(model));
