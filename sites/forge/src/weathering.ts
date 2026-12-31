@@ -339,16 +339,16 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       float oSlope,oHeight,oShade,oStack,oRipples;
       int oSlot;
       // The maker's own list of materials by slope and height, or the four rules of every world without one.
-      ${count?`{
-        ${landSource(count)}
-      }`:`if(forgeLandOn){
-        ${landGLSL}
+      // Retain the uniform branch. Removing it changes rounding on
+      // the mountain even with identical layer operations.
+      if(forgeLandOn){
+        ${count?landSource(count):landGLSL}
       }else{
         ${groundGLSL}
         ${regionGLSL}
         oGround=groundColor;oCover=cover;oEarth=earth;oStrata=strata;oSand=sand;
         oSlope=slope;oHeight=forgeHeight;oShade=forgeShade;oStack=stackWeight;oRipples=ripples;oSlot=coatSlot;
-      }`}
+      }
       vec3 groundColor=oGround,cover=oCover,earth=oEarth,strata=oStrata,sand=oSand;
       float slope=oSlope,forgeHeight=oHeight,forgeShade=oShade,stackWeight=oStack,ripples=oRipples;
       int coatSlot=oSlot;

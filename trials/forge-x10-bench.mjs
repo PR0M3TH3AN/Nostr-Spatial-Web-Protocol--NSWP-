@@ -8,7 +8,10 @@ export async function bench(page,out){
   const state=()=>page.evaluate(()=>{
     const f=window.__forge.theForge(), m=f.blockout.terrainMaterial(false);
     return [!!f.standingTest,!!f.sceneFrame,f.terrainBatches.suffix,m.landFastEnabled,f.blockout.planting.opaqueCrowns,f.blockout.planting.instanceRanges,
-      f.groundOffset, f.group.position.y, f.kit.scene.children.length];
+      f.groundOffset, f.group.position.y, // The controller pair arrives asynchronously and the map streaming
+      // group exists only while streaming. Every other child must be identical.
+      f.kit.scene.children.filter(o=>o.name!=="nswp-held-pair"&&o.name!=="forge-staging").map(o=>o.uuid),
+      m.customProgramCacheKey(), f.kit.scene.children.filter(o=>o.name.startsWith("forge-cost-")).length];
   });
   const ready=()=>page.waitForFunction(()=>!window.__forge.theForge().group.userData.x10Bench.running);
   const before=await state();
@@ -45,7 +48,7 @@ export async function bench(page,out){
   }
 }
 
-// Draw the same view three times on a single XR frame. First and last
+// Draw the same view four times on a single XR frame. First and last
 // are references, so animation or a late upload cannot hide a mismatch.
 export async function compareShaders(page,out){
   await page.evaluate(()=>window.__forge.theForge().group.userData.x10Tour.host.begin());
@@ -102,6 +105,7 @@ export async function compareShaders(page,out){
         });
       });
       console.log(spot,result);
+    assert.equal(result.direct,true,"Terrain specialization must actually run");
       writeFileSync(resolve(out,spot+".json"),JSON.stringify(result));
       for(const pixels of [result.layers,result.opaque,result.repeated])assert.deepEqual(pixels.map(e=>e.changes),[0,0]);
     }

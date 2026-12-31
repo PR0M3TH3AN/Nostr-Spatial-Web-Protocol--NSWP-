@@ -40,7 +40,8 @@ it("keys a live material by its actual active count, with no stale variant after
     const direct=m.customProgramCacheKey(),v=m.version;
     expect(direct).not.toBe(base);
     expect(compile()).toContain("const int layers=2;");
-    expect(compile()).not.toContain("if(forgeLandOn)");
+    expect(compile()).toContain("if(forgeLandOn)");
+    expect(compile()).not.toContain("for(int pass=0;pass<2;pass++)");
     m.land({...original,layers:[layers[0],{...layers[1],coverage:68}]});
     expect(m.version).toBe(v);
     m.land({...original,layers:[...layers,{material:"snow"}]});
@@ -54,4 +55,17 @@ it("keys a live material by its actual active count, with no stale variant after
     m.paint({...original,layers});m.landFast(false);
     expect(compile()).toBe(ref);
   }
+});
+
+it("keeps the terrain key live through the engine grass wrapper", async()=>{
+  const {Grass}=await import("../src/grass.js");
+  const m=weathered(new T.MeshLambertMaterial(),false);
+  m.paint({...original,layers:[{material:"humus"},{material:"slate"}]});
+  new Grass(()=>{}).ground(m);
+  m.landFast(false);
+  const key=m.customProgramCacheKey();
+  m.landFast(true);
+  expect(m.customProgramCacheKey()).toBe(key+"-layers-2");
+  m.landFast(false);
+  expect(m.customProgramCacheKey()).toBe(key);
 });

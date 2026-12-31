@@ -276,8 +276,11 @@ export class Grass {
   ground(...materials: T.Material[]) {
     for (const m of materials) {
       this.grounds.push(m);
-      const prepare = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey();
-      m.customProgramCacheKey = () => key + (this.field || this.work ? "-grass" : "");
+      // The default Three key depends on onBeforeCompile itself. Capture
+      // only that one. A terrain material may change its layer layout later.
+      const prepare=m.onBeforeCompile.bind(m), key=m.customProgramCacheKey;
+      const plain=key===T.Material.prototype.customProgramCacheKey ? key.call(m) : undefined;
+      m.customProgramCacheKey = () => (plain ?? key.call(m)) + (this.field || this.work ? "-grass" : "");
       m.onBeforeCompile = (shader, renderer) => {
         prepare(shader, renderer);
         if (!this.field && !this.work) return;
