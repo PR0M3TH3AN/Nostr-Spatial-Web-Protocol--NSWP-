@@ -96,6 +96,9 @@ export function watch({ limits, refuse }) {
     if (entry.r?.over.length) { for (const [k, a] of parts.get(p)) if (k === "f") this.detachShader(p, a); was.call(this, p); }
   });
   window.__limits = () => all.flatMap(e => { const r = e.r ?? (e.gl.isProgram(e.p) ? measure(e.gl, e.p) : undefined); return r && !r.unlinked ? [{ ...r, used: used.has(e.p), shown: shown.has(e.p), ...(r.holes && { drawn: indexed.has(e.p) }) }] : []; });
+  // Only local tests can ask for source pairs of the linked programs.
+  window.__limits.pairs = () => all.filter(({gl,p})=>gl.isProgram(p)&&gl.getProgramParameter(p,gl.LINK_STATUS))
+    .map(({p})=>Object.fromEntries(parts.get(p).map(([k,shader])=>[k,sources.get(shader)])));
   window.__limits.fresh = () => { shown = new WeakSet(); indexed = new WeakSet(); };
   /** What the chip refused to put together, by name and with its reason: with one of these, what is counted above isn't all there is. */
   window.__limits.unlinked = () => [...lost, ...all.flatMap(e => { const r = !e.r && e.gl.isProgram(e.p) && !e.gl.isContextLost() ? measure(e.gl, e.p) : undefined; return r?.unlinked ? [r] : []; })];

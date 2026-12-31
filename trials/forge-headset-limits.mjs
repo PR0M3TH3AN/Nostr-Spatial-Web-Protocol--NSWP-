@@ -4,6 +4,7 @@
 // WATER=sky: with "Reflections in water" at "Sky only".
 // LAMP=1 holds a lit flashlight in every place, and lets two other people hold one: a lit program carries more than an unlit one.
 // A place where no lamp shines then fails: where no picture is drawn with a program that has the lamp's light in it. Only the empty room has none: it is a page of its own, without the kit.
+// STEREO=1 also compile the same materials with per-eye matrices in an isolated context.
 // REFUSE=1 makes programs over the limit fail as they do there, so the pictures show what a visitor would see.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
@@ -194,7 +195,13 @@ async function judge(page, place, name, own = false) {
   if (!process.env.REFUSE) for (const r of refused) { failed++; console.log("FAIL " + (place || "front page") + ": didn't link:", r.name, r.log.replace(/\s+/g, " ").slice(0, 300)); }
   if (!process.env.REFUSE && errors.length) { failed++; console.log("FAIL " + (place || "front page") + ": in the page:", [...new Set(errors)].slice(0, 3).join(" | ").replace(/\s+/g, " ").slice(0, 600)); }
   if (!list.length) throw Error("No program was made at all.");
-  seen.push({ place, list, refused });
+  const stereo=process.env.STEREO==="1" ? await (await import("./forge-stereo-shaders.mjs")).stereoPrograms(browser,page) : undefined;
+  if(stereo){
+    const fit=stereo.list.filter(r=>!r.over.length).length;
+    console.log("      stereo",fit,"of",stereo.tried,"linked within budget",stereo.logs[0]??"");
+    if(!fit||fit!==stereo.tried)failed++;
+  }
+  seen.push({ place, list, refused, stereo });
   // Under the finished light, a headset's walls have a short way for the one lamp that counts (surface-close.ts). Lost once without a word.
   const short = list.filter(r => r.short !== undefined), long = short.filter(r => !r.short).length;
   if (short.length) console.log("      the short way for one lamp:", short.length - long, "of", short.length, "programs");
