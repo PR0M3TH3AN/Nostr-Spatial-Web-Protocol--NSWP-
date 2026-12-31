@@ -1,3 +1,4 @@
+import { LogicView, maySeeLogic } from "./logic-view.js";
 import { wristNumber } from "./precision-wrist.js";
 import { GripGuard, precision, worldTransform, keepWorldTarget } from "./ux-precision.js";
 import { Shadows } from "./coop-shadow.js";
@@ -877,6 +878,8 @@ export class Forge {
     this.kit.controls.add();
   }
   readonly displays:Displays;
+  logic?:LogicView;
+  openRule?:(index:number)=>void;
   readonly volumes:Volumes;
   prefix = "forge:";
   get ready() { return !this.pending && this.still; }
@@ -2145,7 +2148,7 @@ export class Forge {
   }
 
   previewExclusions(): THREE.Object3D[] {
-    return [this.handles.root,...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.treePen?.mesh?[this.treePen.mesh]:[]), ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
+    return [...(this.logic?.batches??[]),this.handles.root,...(this.bench?.view ? [this.bench.view.root] : []), ...(this.guide ? [this.guide] : []), ...(this.rootSign ? [this.rootSign] : []), this.brush, ...(this.treePen?.mesh?[this.treePen.mesh]:[]), ...(this.pen.mesh ? [this.pen.mesh] : []), this.fx.helpers,this.volumes.overlays, ...(this.markers?[this.markers.mesh]:[]), ...this.blockout.overlays()];
   }
 
   recipe(): Recipe {
@@ -2454,6 +2457,17 @@ export class Forge {
     if(this.stream && (!this.stream.editing||this.hydrating||this.placing||this.blockout.tool||this.pen.enabled))return false;
     if(this.pen.enabled) return !!this.camera && this.pen.begin(at, hand, this.camera);
     if (this.team?.outside) return (this.refuse("The host hasn't let you in yet."), false);
+    if(this.blockout.tool==="logic"){
+      if(this.ready&&this.logic&&maySeeLogic(this)){
+        this.logic.sync(this.blockout.state,this.blockout.soil);
+        if(this.logic.pick(this.pointedHere())){
+          this.panel="entities";
+          if(this.inXR)this.wrist.open();else this.openInspector?.();
+          this.refreshActions();
+        }
+      }
+      return false;
+    }
     if(this.cast?.active){if(this.ready&&this.cast.begin(at))this.building=hand;return this.building===hand;}
     if(this.placing){
       if(!this.ready&&!this.goesIn)return false;
@@ -5095,6 +5109,10 @@ export class Forge {
   }
 
   note(): void {
+    if(this.logic){
+      if(!maySeeLogic(this)){this.logic.dispose();this.logic=undefined;this.blockout.tool=null;}
+      else this.logic.sync(this.blockout.state,this.blockout.soil);
+    }
     this.landforms?.sync();
     this.kit.note("forge", {
       root: this.root,
@@ -5681,6 +5699,7 @@ export class Forge {
     const r = this.recipe();
     const o = this.group.worldToLocal(origin.clone());
     const d = dir.clone().applyQuaternion(this.group.quaternion.clone().invert()).normalize();
+    if(this.logic&&!this.view.landing)return this.inputBox.containsPoint(o)?o:new THREE.Ray(o,d).intersectBox(this.inputBox,new THREE.Vector3());
     if(this.treePen?.enabled()&&!this.view.landing)return this.treePen.project(o,d);
     if (this.blockout.tool === "select" && this.camera && !this.blockout.drawing) {
       this.blockout.screenUp.set(0,1,0).applyQuaternion(this.camera.quaternion).applyQuaternion(this.group.quaternion.clone().invert());
@@ -6241,12 +6260,15 @@ export class Forge {
     if(tool!=="land" || this.blockout.layer!=="river")this.blockout.pickedRock=undefined;
     if(tool!=="select")this.blockout.copy=undefined;
     this.browsingEntities=false;
+    if(tool==="logic"&&!maySeeLogic(this))tool=null;
+    if(tool==="logic")this.logic??=new LogicView(this.group);
+    else if(this.logic){this.logic.dispose();this.logic=undefined;}
     this.blockout.tool = tool;
     this.volumes.showSounds(tool==="zone");
     this.volumes.select(tool==="zone"?this.blockout.zoneSelection:"");
     this.displays.play(this.playing);
     this.volumes.play(this.playing);
-    if (!tool || tool==="spawn") this.blockout.pick = null;
+    if (!tool || tool==="spawn" || tool==="logic") this.blockout.pick = null;
     this.showEntrance();
     this.blockout.highlight();
     this.view.landing = false;
@@ -6943,6 +6965,7 @@ export class Forge {
     return n.lengthSq()?n.normalize():n.copy(this.brushUp);
   }
   private showBrush(at: THREE.Vector3 | null): void {
+    if(this.logic){this.brush.visible=false;return;}
     if(this.cast?.active){this.brush.visible=false;this.cast.hover(at);return;}
     if(this.landforms?.rocks.active){this.brush.visible=false;this.landforms.rocks.hover(at);return;}
     this.brush.visible = !!at && (this.editing || this.view.landing) && (this.inXR||!this.blockout.drawing||this.blockout.tool==="land"||this.blockout.plantBrush);

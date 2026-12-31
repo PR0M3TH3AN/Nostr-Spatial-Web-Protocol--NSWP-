@@ -1,3 +1,4 @@
+import { logicRows } from "./logic-view.js";
 import { named } from "./voxel/skins.js";
 import { armFrame, fitThrough, shared } from "./build-openings.js";
 import { buildEnabled,buildMode } from "./build-mode.js";
@@ -119,6 +120,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
       f.panel==="studio" ? "Select a part to edit. Save on this device or to your private BitLogin draft." :
       f.panel==="visit" ? "Visiting a published level" :
       f.panel==="team" ? "Invite builders to edit the same revision." :
+      f.panel==="entities" && b.tool==="logic" ? "Solid arrows show what changes. Dashed lines show what is needed." :
       f.panel==="entities" && f.cast?.active ? f.cast.hint :
       uxFixes.open && f.panel==="entities" && !b.tool ? "Choose what to place. Place start moves the entrance." :
       f.panel==="entities" ? b.tool==="effect"?"Drag to paint or tap to place. Select a placed effect to move it.":b.tool==="decal"?"Tap a wall or ground to stamp. Erase near its centre.":b.tool==="zone"?"Drag to draw a box. Match its signal to a button. Test in Explore.":b.tool==="sign"?"Tap a surface to place. Match signals to link buttons and screens. Try them in Explore.":"Place the main entrance on a floor or open ground. The arrow faces forward. Crosses mark blocked places." :
@@ -1258,6 +1260,7 @@ export function authoring(kit: WorldKit, f: Forge, basics: UiAction[]) {
   transform(true);
   section = "entities";
   f.cast?.actions(add);
+  logicRows(f).forEach(add);
   zoneTools(f,c,add,change);
   effectTools(f,c,add,change);
   if (particleEditor.open) {

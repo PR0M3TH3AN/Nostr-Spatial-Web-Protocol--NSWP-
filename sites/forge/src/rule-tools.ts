@@ -175,5 +175,5 @@ export function ruleTools(
       if (selected !== at) refresh();
     };
   };
-  return { open: () => opened, reset, follow };
+  return { open: () => opened, reset, follow, select(i:number){reset();selected=i;opened=true;refresh();} };
 }

@@ -1,12 +1,10 @@
+import { maySeeLogic } from "./logic-view.js";
 import { precision, precisionWords } from "./ux-precision.js";
 import type { StudioSlider } from "./studio-controls.js";
-import { libraryEnabled } from "./library-switch.js";
-import { chrWrites } from "./character-level-data.js";
 import {buildEnabled,buildMode} from "./build-mode.js";
 import {armBar,armMenu,armRack,armRecent} from "./build-arm.js";
 import {projection} from "./build-tools.js";
 import { uxFixes } from "./ux-fixes.js";
-import { storeEnabled } from "./store-switch.js";
 import {shapeGuide} from "./shape-guide.js";
 import { roomPlan,drawPlan } from "./room-plan.js";
 import { sockets } from "./voxel/joints.js";
@@ -71,7 +69,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
     width,
     height,
     key: JSON.stringify([
-      title, mode?.name, mode?.revision, mode?.projection?b.pick?.index:undefined,
+      title, maySeeLogic(f), mode?.name, mode?.revision, mode?.projection?b.pick?.index:undefined,
       root,
       page,
       f.panel,
@@ -231,14 +229,15 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
       }
       const leftX = build?5:57;
       panel(leftX, 69, 214, 680);
-      const pitch=chrWrites||libraryEnabled||storeEnabled?39:42;
+      const pitch=railGroups[0][1].length>2?39:42;// Keep tool targets full size, with tighter group headings.
       let y = 73;
       if(build)armRack(f,button);else for (const [group, keys] of railGroups) {
         if (y > 73) rect(leftX + 10, y, 194, 1, 0, "#484848");
-        header(group, leftX + 17, y + 14);
-        y += 23;
+        header(group, leftX + 17, y + 9);
+        y += 18;
         let i = 0;
         for (const key of keys) {
+          if(key==="Logic"&&!maySeeLogic(f))continue;
           // The third of three stands alone in its row, two more share one.
           const label = key === "Clear" ? pan : toolLabels[key] ?? key, wide = key==="Heightmap" || (key==="Characters"||key==="Library"||key==="Store")&&keys.length===3 || !!toolLabels[key];
           button(
@@ -254,7 +253,7 @@ export function armWorkspace(f: Forge, root: boolean, page?: string, direct?: Ar
           );
           i += wide ? 2 : 1;
         }
-        y += Math.ceil(i / 2) * pitch + 2;
+        y += Math.ceil(i / 2) * pitch;
       }
       // The open middle stays transparent. Controls live on small islands.
       const buildBar=build&&!previewOpen, offsetY=buildBar?57:0;

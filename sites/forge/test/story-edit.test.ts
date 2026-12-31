@@ -113,5 +113,5 @@ it("a scene has a number from the whole range, and its lines short ones, so that
 });
 it("an agent finds the two commands at the end of the list, behind all that were there before", async () => {
   const { commands } = await import("../src/workshop.js"), names = commands.map((c) => c.name);
-  expect(names.slice(-2)).toEqual(["scenes", "scene"]); expect(new Set(names).size).toBe(names.length);
+  expect(names.slice(-3)).toEqual(["scenes", "scene", "logic"]); expect(new Set(names).size).toBe(names.length);
 });

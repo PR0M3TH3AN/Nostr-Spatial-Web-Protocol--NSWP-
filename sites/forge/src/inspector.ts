@@ -300,6 +300,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
     heading.textContent =
       f.panel === "comments" && f.pen.reviews.open ? "Private reviews" :
       f.panel === "hud" ? "Game HUD" : f.panel === "visit" ? "Visit" : f.panel === "entities" && f.blockout.tool === "zone" ? "Volumes & doors" : f.panel;
+    if(f.panel==="entities"&&f.blockout.tool==="logic")heading.textContent="Logic";
     if(f.panel==="entities"&&f.cast?.active)heading.textContent="Characters";
     const compact = plants || wide.matches && contextual;
     brand.textContent = compact ? "TOOL" : "FORGE";
@@ -350,6 +351,7 @@ export function inspector(kit: WorldKit, f: Forge, workspace: HTMLElement, wide:
       if (made && !(id.startsWith("fg-tab-") || made.piece === "shape" && id.startsWith("fg-shape-") || build.side && (build.page !== "Room" || /^fg-(room-|join-|turn$|cutaway$)/.test(id)))) continue;
       if(id==="fg-plant-open"||plants&&!/^fg-(plant-|range-plant|size-terrain)/.test(id))continue;
       if(f.panel==="entities"&&f.cast?.active&&!id.startsWith("fg-cast-"))continue;
+      if(current==="logic"&&f.panel==="entities"&&!id.startsWith("fg-logic-"))continue;
       if(current==="effect"&&f.panel==="entities"&&!id.startsWith("fg-fx"))continue;
       if(!build.show(id) || (!build.active && focus && !palettes[focus].test(id)))continue;
       if(compact&&f.panel==="terrain"&&(current==="plant"||current==="land")&&!/^fg-(plant-|size-terrain|range-plant)/.test(id))continue;

@@ -136,6 +136,7 @@ export function hudTools(
     add({ id: "fg-hud-" + id, label, act, hidden: () => cards.open() || radio.show() || !when(), ...options });
   }
   const cards = ruleTools(studio, f.displays.signals.trace, add, change, () => c.add(), () => !radio.show() && !selected() && !pending);
+  f.openRule=i=>{preview.reset();cards.select(i);};
   f.openCards.push(cards.follow, (own) => {
     const id = chosen, was = piece()?.rows, at = index;
     return () => {

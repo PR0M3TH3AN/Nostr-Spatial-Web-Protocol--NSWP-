@@ -36,6 +36,7 @@ export const toolPaths = {
   Path: "M3 21c-1-9 16-3 14-10C16 7 5 8 9 3M9 21c-1-5 14-3 12-11C20 5 10 6 14 3",
   Trace: "M3 18Q5 3 12 12T21 6M3 18h.1M21 6h.1",
   Hints: "M3 16L16 3M5 4h4v4H5zM16 15h4v4h-4z",
+  Logic: "M2 3h5v5H2zM2 16h5v5H2zM17 9h5v6h-5zM7 5.5h4v13H7m4-6.5h6",
   Signs: "M3 4h18v13H3zM12 17v5M7 8h10M12 8v5",
   Volumes: "M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10",
   Characters: "M10 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6M3 7l7 6 7-6M10 13v3l-5 5m5-5 5 5M20 12v6m-3-3h6",

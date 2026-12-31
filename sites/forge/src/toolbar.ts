@@ -1,3 +1,4 @@
+import { maySeeLogic, showLogic } from "./logic-view.js";
 import { buildEnabled } from "./build-mode.js";
 import { drawInBuild, gridName } from "./build-tools.js";
 import { buildDesk } from "./build-desk.js";
@@ -522,6 +523,8 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     if(f.blockout.tool!=="zone")c.run("fg-zones");
     sheet.open();
   },()=>f.blockout.tool==="zone");
+  const logic=button("Logic",()=>showLogic(f),()=>f.blockout.tool==="logic");
+  logic.title="See how things are connected";
   volume.title="Invisible boundaries, audio, triggers and level doors";
   if(f.cast?.writable)button("Characters",()=>{f.cast?.open();sheet.open(true);},()=>!!f.cast?.active);
   const entities = button("Entities",
@@ -887,6 +890,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
     host.toggleAttribute("data-drawing", drawing);
     const room = b.tool === "select" && b.selectedBlock?.type === "room";
     const drawingTool=b.tool==="wall" || b.tool==="room" || b.tool==="floor";
+    logic.hidden=!maySeeLogic(f);
     plants.hidden=!wide.matches && !!b.tool && b.tool!=="plant";
 
     // Build has Curve in its rack, beside Wall.
@@ -982,7 +986,7 @@ export function toolbar(kit: WorldKit, f: Forge, welcome?: ReturnType<typeof for
       f.cast?.active ? f.cast.hint :
       f.pen.enabled ? "Tap a spot or drag to draw · Say what should change in Comments" :
       f.view.landing ? "Choose open ground to walk there." :
-      tool==="effect"?f.fx.testing?"Tap a surface to test its reaction":f.fx.current.kind==="Paint"?"Drag to paint · [ ] diameter":"Tap to place · Timeline to animate":tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
+      tool==="logic"?"Press a mark or line to follow it":tool==="effect"?f.fx.testing?"Tap a surface to test its reaction":f.fx.current.kind==="Paint"?"Drag to paint · [ ] diameter":"Tap to place · Timeline to animate":tool==="zone" ? "Drag a box · Volumes to adjust type, sound or destination" : tool==="sign" ? "Tap a surface to place · Signs for properties" : tool==="spawn" ? (drawing?"Release to place · Esc cancels":"Tap or drag to move · Crosses need space") :
       tool==="smooth" ? "Brush the face you want to smooth · Repeat for a softer surface" :
       tool==="land" ? (b.roadActive?"Drag to lay or erase roads · Customize finishes in Materials":b.layer==="river"?(b.riverMode==="rock"?"Tap a rock to select · Drag to move":b.riverMode==="layer"?"Drag downhill over rock or water · [ ] for width":"Drag downhill · Trace over a ledge to make a waterfall"):b.layer==="pond"?(b.enclosePond?"Draw around it and let go · [ ] for bank width":"Drag to paint water · [ ] for width"):b.layer==="forest"?"Tap for a grove or drag for a forest · Plant for settings":"Drag to paint · Paint for settings") :
       tool==="erode" && f.transport ? "Drag across a slope · Release to move sediment" :

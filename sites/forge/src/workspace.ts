@@ -14,7 +14,7 @@ export const railGroups = [
   buildEnabled?["Places",["Room","Path"]] as const:["Build", ["Wall", "Room", "Floor", "Path"]] as const,
   ["Terrain", ["Raise", "Dig", "Smooth", "Erode", "Water", "Paint", "Plant", "Nature", "Heightmap"]],
   ["Finish", ["Surfaces", "Materials"]],
-  ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Kits", "Particles", "Settings"]],
+  ["Scene", ["Sky", "Light", "Entities", "Signs", "Volumes", "Logic", "Kits", "Particles", "Settings"]],
 ] as const;
 /** What the button that puts a tool away says. In the overview it leaves one moving the map, and Build's is always called so. */
 export const releaseWord = (f: { view: { active: boolean }; blockout?: { building?: boolean } }) => f.view.active || f.blockout?.building ? "Pan" : "Clear";

@@ -109,7 +109,7 @@ it("wrist buttons duplicate, rename, delete and undo a card without touching a p
 });
 
 it("puts the agent commands last and places an independent copy with one world edit",async()=>{
-  expect(commands.slice(-3).map(c=>c.name)).toEqual(["my_models","add_model","place_model"]);
+  expect(commands.slice(-4).map(c=>c.name)).toEqual(["my_models","add_model","place_model","logic"]);
   const recipe=newRecipe(3),take=vi.fn(async()=>undefined),steps:Function[]=[];
   const f:any={gameSession:1,refreshActions(){},localStep(v:Function){steps.push(v);},
     workshopPage:()=>({recipe:()=>recipe,busy:()=>undefined,ground:()=>0,take})};

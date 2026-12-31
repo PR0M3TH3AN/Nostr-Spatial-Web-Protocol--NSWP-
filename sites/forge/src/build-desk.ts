@@ -1,3 +1,4 @@
+import { maySeeLogic } from "./logic-view.js";
 import { buildView } from "./build-view.js";
 import {decalPicture} from "./build-choices.js";
 import {freeShapes} from "./new-kinds.js";
@@ -261,7 +262,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
       }else{
         const head=document.createElement("p");head.textContent=group;rail.append(head);
       }
-      if(!shut)for(const name of tools)rail.append(button(name,()=>{setDrawer(false);useTool(f,name,native);},toolOn(f,name),symbols[name]??name as ArmTool));
+      if(!shut)for(const name of tools)if(name!=="Logic"||maySeeLogic(f))rail.append(button(name,()=>{setDrawer(false);useTool(f,name,native);},toolOn(f,name),symbols[name]??name as ArmTool));
       if(group==="Tools"&&!wide.matches&&b.selectedBlock)
         rail.append(button("Properties",()=>{setDrawer(false);sheet.open();},undefined,"Settings"));
     }
@@ -310,7 +311,7 @@ export function buildDesk(f:Forge,kit:WorldKit,host:HTMLElement,root:ShadowRoot,
     const active=s.name==="Build"&&!f.exploring&&!f.playing&&!f.inXR;
     drawer.hidden=!active||wide.matches;
     if((!active||b.drawing)&&host.hasAttribute("data-tools-open"))setDrawer(false);
-    const stamp=[s.name,s.revision,!!f.library?.active,s.page,f.view.active,b.pick?.index,b.tool,b.tracing,f.digging,f.editing,partFits(f,"Edge"),partFits(f,"Point"),f.panel,f.gripTool,b.free,b.snap,active,wide.matches].join("/");
+    const stamp=[maySeeLogic(f),s.name,s.revision,!!f.library?.active,s.page,f.view.active,b.pick?.index,b.tool,b.tracing,f.digging,f.editing,partFits(f,"Edge"),partFits(f,"Point"),f.panel,f.gripTool,b.free,b.snap,active,wide.matches].join("/");
     if(stamp===last&&(!shownPlan()||state===b.state))return;
     last=stamp;state=b.state;
     const name=s.name;
