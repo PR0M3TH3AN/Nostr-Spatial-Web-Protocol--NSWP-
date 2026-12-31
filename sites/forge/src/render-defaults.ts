@@ -2,7 +2,7 @@
 // eyes, edits, context recovery and sustained timings beyond the X10 tour.
 // No URL, saved preference or dependency on the benchmark in this module.
 export const renderDefaults: Readonly<{
-  questPace: "full" | "native" | "72" | "fast";
+  questPace: "full" | "native" | "72" | "fast" | "half" | "stress";
   instanceRanges: boolean;
   terrainSuffix: boolean;
   baseTopology: boolean;

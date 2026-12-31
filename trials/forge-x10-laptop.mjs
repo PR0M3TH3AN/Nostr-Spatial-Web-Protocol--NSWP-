@@ -11,8 +11,8 @@ const [dist, out] = process.argv.slice(2);
 // The local IWER device follows canvas size. Give it the requested size
 // and independently verify what was passed to the XRWebGLLayer constructor.
 const profile=process.argv[4]==="--pace"?process.argv[5]:null;
-const scale=profile===null?1:new Map([["full",1],["native",1],["72",.75],["fast",.6]]).get(profile);
-assert.ok(scale,"--pace requires full, native, 72 or fast");
+const scale=profile===null?1:new Map([["full",1],["native",1],["72",.75],["fast",.6],["half",.5],["stress",.4]]).get(profile);
+assert.ok(scale,"--pace requires full, native, 72, fast, half or stress");
 const { build } = JSON.parse(readFileSync(resolve(dist, "x10/nswp-build.json")));
 mkdirSync(out, { recursive:true });
 const browser = await chromium.launch({channel:"chrome",headless:true,args:[...SEALED(),...GRAPHICS,"--mute-audio"]});

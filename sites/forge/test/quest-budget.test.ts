@@ -39,3 +39,18 @@ it("adapts measured far cuts to resolution only for VR play",()=>{
   expect(terrainPressure(1,false,"fast")).toBe(1);
   expect(terrainPressure(0,true,"native")).toBe(0);
 });
+it("keeps the extra resolution probes explicit and out of running sessions",()=>{
+  for(const [key,scale] of [["half",.5],["stress",.4]] as const){
+    const address="?pace="+key;
+    expect(paceFor(false,address,"full")).toBe("full");
+    expect(paceFor(true,address,"full")).toBe(key);
+    expect(paceFor(true,address+"&pace=fast","full")).toBe("full");
+    const xr={isPresenting:false,setFramebufferScaleFactor:vi.fn()};
+    configureEyes(xr,key);
+    xr.isPresenting=true;
+    configureEyes(xr,key);
+    expect(xr.setFramebufferScaleFactor.mock.calls).toEqual([[scale]]);
+    expect(profileLine(key,1680,1760)).toContain("1680 × 1760");
+    expect(terrainPressure(0,true,key)).toBe(2);
+  }
+});

@@ -53,6 +53,10 @@ The shared startup setting is `renderDefaults.questPace`. It defaults to `full`.
 | `?pace=native` | Trial | 100% |
 | `?pace=72` | Trial | 75% per axis, 56.25% of the pixel count |
 | `?pace=fast` | Trial | 60% per axis, 36% of the pixel count |
+| `?pace=half` | Speed priority | 50% per axis, 25% of the pixel count |
+| `?pace=stress` | Speed priority | 40% per axis, 16% of the pixel count |
+
+Half size and Clarity limit are opt-in probes. Use them to find the point where fine edges or text suffer, then step back up. The adaptive detail controller never suggests either. They share the same terrain policy as Speed priority.
 
 Look in Travel for the actual dimensions of the first eye. A request can be ignored. The profile name targets a cadence and leaves the refresh rate to the device. The tour counts how many stops achieved at least 71.5 callbacks per second with the 95th percentile callback interval within 0.25 ms of 1000/72. It measures the page only. Check the slower tail, stale frames and compositor presentations on the headset. The existing BitPulse schema includes actual size but no profile name. Keep a record of run order, particularly for the two 100% profiles.
 

@@ -8,6 +8,8 @@ export const profiles = {
   native: { name:"Optimized · full size", scale:1 },
   "72": { name:"72 Hz target", scale:.75 },
   fast: { name:"Speed priority", scale:.6 },
+  half: { name:"Half size test", scale:.5 },
+  stress: { name:"Clarity limit test", scale:.4 },
 } as const;
 export type QuestPace = keyof typeof profiles;
 
@@ -19,6 +21,9 @@ export function paceFor(trial:boolean, search:string, fallback:QuestPace):QuestP
 export const questPace=paceFor(x10Try,typeof location==="undefined"?"":location.search,renderDefaults.questPace);
 export const questBudget=questPace!=="full";
 export const reducedTerrain=profiles[questPace].scale<1;
+// Both lower-bound trials use the same terrain rules as speed priority.
+// They isolate pixel cost without lowering terrain detail another step.
+export const speedTerrain=profiles[questPace].scale<=profiles.fast.scale;
 export function configureEyes(xr:{isPresenting:boolean;setFramebufferScaleFactor(n:number):void}, pace=questPace){
   const {scale}=profiles[pace];
   if(scale<1&&!xr.isPresenting)xr.setFramebufferScaleFactor(scale);

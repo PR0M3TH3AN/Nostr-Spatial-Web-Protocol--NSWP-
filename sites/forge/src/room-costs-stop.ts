@@ -330,8 +330,9 @@ export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, cl
     // A fresh session is necessary for a different layer size. Always
     // disclose the reset, particularly when a visitor just timed a stop.
     let choice:QuestPace=questPace==="full"?"72":"full";
-    const order:QuestPace[]=["72","fast","native","full"];
-    const scales=order.map(key=>profiles[key].scale);
+    const order:QuestPace[]=["72","fast","half","stress","native","full"];
+    // Clarity probes can be selected explicitly, never recommended during play.
+    const scales=[profiles.native.scale,profiles["72"].scale,profiles.fast.scale];
     const advice=()=>forge.frameBudget.eyeAdvice(profiles[questPace].scale,scales);
     const title=()=>profiles[choice].name+" · "+Math.round(100*profiles[choice].scale)+"%";
     rows.unshift(
