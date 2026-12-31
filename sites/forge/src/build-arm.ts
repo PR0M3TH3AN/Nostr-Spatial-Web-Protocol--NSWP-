@@ -1,3 +1,4 @@
+import { maySeeLogic } from "./logic-view.js";
 import { freeShapes } from "./new-kinds.js";
 import { buildView } from "./build-view.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -12,7 +13,7 @@ export function buildArmActions(f:Forge,native:(key:ArmTool)=>void,invoke:(id:st
   const s=buildMode(f),b=f.blockout;
   const rows:UiAction[]=[];
   function add(id:string,label:string,fn:()=>void){
-    rows.push({section:"forge",id:"arm-b-"+id,label,hidden,act(){
+    rows.push({section:"forge",id:"arm-b-"+id,label,hidden:label==="Logic"?()=>hidden()||!maySeeLogic(f):hidden,act(){
       if(id!=="mode")s.menu=false;
       if(id!=="view")s.view=false;
       const revision=s.revision;
@@ -42,9 +43,9 @@ export function armRack(f:Forge,button:Button){
     const shut=s.folded.has(group);
     button("act:arm-b-fold"+i,(shut?"▸ ":"▾ ")+group,12,y,200,34,false,undefined,false,true);y+=36;
     if(shut)return;
-    names.forEach((name,j)=>button("act:arm-b-tool"+tools.indexOf(name),name,12+(j%2)*101,y+Math.floor(j/2)*46,
-      j===names.length-1&&j%2===0?200:99,44,toolOn(f,name),symbols[name]??name as ArmTool,true));
-    y+=Math.ceil(names.length/2)*46+2;
+    names.filter(name=>name!=="Logic"||maySeeLogic(f)).forEach((name,j)=>button("act:arm-b-tool"+tools.indexOf(name),name,12+(j%2)*101,y+Math.floor(j/2)*44,
+      j===names.length-1&&j%2===0?200:99,42,toolOn(f,name),symbols[name]??name as ArmTool,true));
+    y+=Math.ceil(names.length/2)*44+2;
   });
 }
 export function armBar(f:Forge,button:Button,x:number,y:number){

@@ -92,7 +92,7 @@ import { approach, type Face, footprint, layout, studio, MAX_BLOCKS, MOST_THICK,
 import { gridColors as colors, construction, original, type Paint, type Profile } from "./catalog.js";
 import { isReal } from "./environment.js";
 
-export type Tool = Brush | "shape" | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
+export type Tool = Brush | "logic" | "shape" | "zone" | "effect" | "decal" | "sign" | "spawn" | "land" | "plant" | "path" | "light" | "select" | "water";
 // Use the same circular footprint to find support and clearance. Otherwise the leading
 // edge hits a threshold before the centre reaches it, and the trailing edge catches on exit.
 const FOOT = 0.23;
@@ -2647,7 +2647,7 @@ export class Blockout {
   }
   private sample(at: THREE.Vector3) {
     const points=this.samples, first=points[0], tool=this.tool!;
-    if (tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="shape" || tool==="light" || tool==="plant" || tool==="land" || tool==="water") return;
+    if (tool==="logic" || tool==="zone" || tool==="effect" || tool==="decal" || tool==="sign" || tool==="spawn" || tool==="select" || tool==="shape" || tool==="light" || tool==="plant" || tool==="land" || tool==="water") return;
     const closed=tool==="room" || tool==="floor";
     const y=this.start![1], scale=this.model.scale.x;
     const tol=Math.min(240,Math.max(45,3/scale));
@@ -2713,7 +2713,7 @@ export class Blockout {
       p.at.clone().sub(p.from).angleTo(at.clone().sub(p.from))>.012)this.pressed=undefined;
     if(this.penFace.drawing)return this.penFace.move(at);
     if(this.acting)return this.act(at);
-    if (!this.start || !this.tool || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
+    if (!this.start || !this.tool || this.tool==="logic" || this.tool==="sign" || this.tool==="effect"||this.tool==="decal") return;
     if(this.tool==="zone"){
       this.draftZone=drawZone(this.zoneKind,this.start,at.toArray(),this.interval,this.zoneChannel,this.zoneLevel,this.zoneCue,
         this.draftZone?.id??crypto.randomUUID().replaceAll("-","").slice(0,12));

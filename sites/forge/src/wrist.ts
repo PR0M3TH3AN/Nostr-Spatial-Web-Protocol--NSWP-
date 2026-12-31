@@ -1,3 +1,4 @@
+import { maySeeLogic, showLogic } from "./logic-view.js";
 import { precision } from "./ux-precision.js";
 import {buildEnabled} from "./build-mode.js";
 import {drawInBuild} from "./build-tools.js";
@@ -190,6 +191,7 @@ export class Wrist {
         f.panel = "terrain";
         return invoke(({Raise:"forge-add",Dig:"forge-dig",Smooth:"fg-smooth",Erode:"fg-erode"})[name]);
       }
+      if (name === "Logic") return showLogic(f);
       if (name === "Characters") { f.panel = "entities"; return invoke("fg-cast-open"); }
       if (name === "Light") { f.panel = "lighting"; return invoke("fg-lighting-light"); }
       if (uxFixes.open && name === "Entities") { category("entities"); f.previewEntrance(true); return; }
@@ -207,6 +209,7 @@ export class Wrist {
       // Delete takes only a press on the button itself, every other tool one just beside it too.
       careful: name==="Delete",
       hidden:()=>!f.inXR || f.playing || this.focused || large() ||
+        (name==="Logic"&&!maySeeLogic(f)) ||
         (["Fit","XYZ","Walk","Tilt"].includes(name) && !f.view.active) ||
         (name==="Delete" && !chosen(f) && !onlyFace(f)) || (name==="Undo" && !f.canUndo && !this.groundUndo?.(false)) || (name==="Redo" && !f.canRedo),
       act:()=>select(name),
@@ -462,6 +465,7 @@ export class Wrist {
     if (this.root) return false;
     if(id==="fg-hud-radio-keep"||id==="fg-hud-radio-drop")return true;
     if(f.panel==="entities"&&f.cast?.active)return id.startsWith("fg-cast-");
+    if(f.panel==="entities"&&f.blockout.tool==="logic")return id.startsWith("fg-logic-");
     if(f.panel==="entities"&&f.blockout.tool==="effect")return id.startsWith("fg-fx");
     // Match the basic property panels without a trip through the advanced pages.
     if (!this.page && f.panel==="build" && f.blockout.tool && /^(fg-(guides|free|align|preset|finish|snap))$/.test(id)) return true;

@@ -57,13 +57,16 @@ export function readRules(list: PlayRule[]) {
   return rules;
 }
 
+export function receivesEffect(e: NonNullable<Studio["effects"]>[number], ch:number) {
+  return e.channel === ch && e.kind !== "Probe" &&
+    (!!e.cue || !(e.kind === "Crate" || (e.kind === "Glass" && !e.track) || (e.kind === "Cable" && !e.winch)));
+}
+
 export function receivers(s: Studio, ch: number, source?: string) {
   const names = new Set<string>();
   for (const e of s.effects ?? []) {
     if (e.unlock === ch) names.add("Gate lock");
-    if (e.channel !== ch || e.kind === "Probe") continue;
-    if (!e.cue && (e.kind === "Crate" || (e.kind === "Glass" && !e.track) ||
-        (e.kind === "Cable" && !e.winch))) continue;
+    if (!receivesEffect(e,ch)) continue;
     names.add(e.kind);
   }
   for (const v of s.zones ?? []) if (v.channel === ch) {

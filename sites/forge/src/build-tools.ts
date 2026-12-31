@@ -21,7 +21,7 @@ export const rack=[
   ["Shape",["Room","Wall","Curve","Floor",...(freeShapes.open?["Shapes"] as const:[]),"Draw & pull"]],
   ["Openings",["Doors & windows"]],
   ["Surface",["Material","Decal"]],
-  ["Special",["Volumes","Signs"]],
+  ["Special",["Volumes","Signs","Logic"]],
   ["Ground and light",["Dig","Light"]],
 ] as const;
 export type ToolName=typeof rack[number][1][number];
