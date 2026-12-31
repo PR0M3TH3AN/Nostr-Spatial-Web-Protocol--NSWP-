@@ -80,6 +80,17 @@ function shaft(s: Studio, edits: Stroke[]) {
   }
   box("wall",6970,-5440,-29040,5700,100,110,brass);
   const lights=s.models?.find(a=>a.model.parts[0].name==="Housing");
+  // One tube centered between the near lab benches does the work of two.
+  // Move the other, with its housing, over the inner ends of the motor beds.
+  const lab=s.lights.find(l=>l.x===3700&&l.z===-10000)!;
+  const gallery=s.lights.find(l=>l.x===3700&&l.z===-6500)!;
+  const fitting=(z:number)=>lights!.poses.find(p=>p.x===3700&&p.z===z)!;
+  const overhead=fitting(gallery.z);
+  fitting(lab.z).z=lab.z=-8400;
+  lab.power=15;
+  lab.y=2150;
+  Object.assign(gallery,{x:9800,y:-4570,z:-28400,power:21,color:0xffe2b0,range:7200});
+  Object.assign(overhead,{x:gallery.x,y:-7190,z:gallery.z,liftMm:3600});
   // Below the lintels, out of the swimmer's path and visible in both directions.
   for(const x of [7390,11810])lights?.poses.push({x,y:bottom,z:-26380,yaw:0,scale:120,liftMm:1710});
 }

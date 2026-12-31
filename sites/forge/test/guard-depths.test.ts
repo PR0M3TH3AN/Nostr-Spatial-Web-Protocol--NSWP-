@@ -27,6 +27,9 @@ import {Stickers} from "../src/decals.js";
 vi.hoisted(()=>{vi.stubGlobal("__roomFittings",true);vi.stubGlobal("__forgeLibrary",true);});
 const original=await furnishedExample("bunker");
 const world=guardDepths(original), s=world.studio!;
+function keptLights(before:typeof s){
+  return before.lights.flatMap((l,i)=>l.x===3700&&(l.z===-10000||l.z===-6500)?[]:[i]);
+}
 it("keeps every other block, light, mark and pinned pose and round trips the world",()=>{
   const before=original.studio!;
   expect(recipeText(checked(JSON.parse(recipeText(world))))).toBe(recipeText(world));
@@ -39,9 +42,16 @@ it("keeps every other block, light, mark and pinned pose and round trips the wor
     if(b.tint===0x465250)after.y=b.y;
     expect(after).toEqual(b);
   }
-  expect(s.lights).toEqual(before.lights);
+  expect(s.lights).toHaveLength(before.lights.length);
+  for(const i of keptLights(before))expect(s.lights[i]).toEqual(before.lights[i]);
   expect(s.decals).toEqual(before.decals);
-  for(const a of before.models!)expect(s.models!.find(m=>m.hash===a.hash)?.poses.slice(0,a.poses.length)).toEqual(a.poses);
+  for(const a of before.models!){
+    const poses=s.models!.find(m=>m.hash===a.hash)!.poses;
+    for(const [i,p] of a.poses.entries()){
+      if(a.model.parts[0].name==="Housing"&&p.x===3700&&(p.z===-10000||p.z===-6500))continue;
+      expect(poses[i]).toEqual(p);
+    }
+  }
   expect(s.models!.some(m=>m.poses.some(p=>p.y===-7190))).toBe(true);
 });
 
@@ -153,7 +163,7 @@ it("walks from the Guard tour spawn past the extra cellar, dives and leaves by t
   const exhibit=await previewLevel("bunker"),tour=guardDepths(exhibit);
   expect(tour.studio!.blocks[rooms.indexOf("plant")].floors?.below).toBe("-Z");
   expect(tour.studio!.blocks[1]).toEqual(exhibit.studio!.blocks[1]);
-  expect(tour.studio!.lights).toEqual(exhibit.studio!.lights);
+  for(const i of keptLights(exhibit.studio!))expect(tour.studio!.lights[i]).toEqual(exhibit.studio!.lights[i]);
   expect(tour.studio!.decals).toEqual(exhibit.studio!.decals);
   walk("dive",tour);
 });
