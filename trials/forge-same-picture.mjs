@@ -1,4 +1,5 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land|batches]
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land|batches|light]
+// LIGHT_BASELINE=1 with light tests the address switch and keeps old lighting in both pictures.
 // LAND_FINISH_BASELINE=1 keeps the old finish branch in both pictures of the land control run.
 // Same XR animation frame and pose. Compare either pixelWork.fades or
 // full water captures against the room cuts at the same resolution.
@@ -10,7 +11,7 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBaseline,againBaseline}) {
+function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
   const pack = batches && f.terrainBatches.begin;
@@ -39,9 +40,14 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
   const plane = (doors||outside) && f.surroundings.plane, inside = plane?.inside;
   if ((doors||outside) && !inside) throw Error("Missing mirror hook");
   if (work.fades !== true) throw Error("Missing default fade branches");
+  if (light && work.lightSavings !== !lightBaseline) throw Error("Wrong lighting default");
   const source = gl.shaderSource;
   gl.shaderSource = function (shader, text) {
-    if (text.includes("fineEdge=edgeAxis") && text.includes("if(finishLight.w>.5)")) {
+    if (light && text.includes("fgPlaceRead(fgRoomP,fgRoomN);")) {
+      const saved = text.includes("int fgGleams="), probes = text.includes("vec4 fgSeen=fgProbeLight");
+      if (probes && saved !== text.includes("fgRoomFade>=1. && fgProbeEye.w==1.")) throw Error("Partial light variant");
+      sources.set(shader, { saved, probes, length: text.length });
+    } else if (!light && text.includes("fineEdge=edgeAxis") && text.includes("if(finishLight.w>.5)")) {
       const joint = text.includes("if(fineClose!=0.){"), shine = text.includes("if(finishLight.y!=0.)");
       if (joint !== shine || joint !== text.includes(".75*pow(clamp(1.-abs(dot(v,normal)")) throw Error("Partial fade variant");
       sources.set(shader, { joint, length: text.length });
@@ -77,13 +83,14 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
       if (!plane.work) { if (!outside) throw Error("No scheduled mirror"); plane.count = 0; }
       return;
     }
-    work.fades = on;
+    if (light) work.lightSavings = on && !lightBaseline;
+    else work.fades = on;
     scene.traverse(o => {
       for (const m of [o.material].flat()) if (m?.isMaterial) {
         if (!keyed.has(m)) {
           keyed.add(m);
           const key = m.customProgramCacheKey;
-          m.customProgramCacheKey = function () { return key.call(this) + "@fades=" + work.fades; };
+          m.customProgramCacheKey = function () { return key.call(this) + (light ? "@light=" + work.lightSavings : "@fades=" + work.fades); };
         }
         m.needsUpdate = true;
       }
@@ -120,8 +127,8 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
           if (doors||outside) { walls[i].push([o.id, 0, r.info.render.triangles-triangles]); return result; }
           const variant = sources.get(r.properties.get(m).currentProgram?.fragmentShader);
           if (variant !== undefined) {
-            if (variant.joint !== work.fades) throw Error("Stale wall program");
-            walls[i].push([o.id, variant.length]);
+            if (light ? variant.saved !== work.lightSavings : variant.joint !== work.fades) throw Error("Stale wall program");
+            walls[i].push([o.id, variant.length, variant.probes, m.isMeshStandardMaterial]);
           }
         }
         return result;
@@ -134,6 +141,10 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
         walls = [[], []];
         render.call(r, s, c);
         if (!capture) return;
+        if (light) captures.push(walls.map(list => ({
+          saved: work.lightSavings, probes: list.filter(a => a[2]).length, glossy: list.filter(a => a[3]).length,
+          view: f.blockout.coatings.shade.probes.uniforms.fgProbeEye.value.w
+        })));
         if (land) captures.push(walls.map(list => ({
           coatOn: ground.coating.groundActive, calls: list.length, triangles: list.reduce((n, a) => n + a[2], 0)
         })));
@@ -191,7 +202,7 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
           throw Error("Different draw lists " + JSON.stringify({ name, lengths: [x, y, z].map(l => l.map(e => e.length)), gone: only(x, z), come: only(z, x) }));
         }
         const saved = before.lengths.map((n, i) => n - after.lengths[i]);
-        if (saved.some(n => n < 0)) throw Error("Longer fragment source");
+        if (!light && saved.some(n => n < 0)) throw Error("Longer fragment source");
         const views = r.xr.getCamera().cameras.map(c => c.viewport.toArray());
         const results = views.map(([x, y, width, height]) => {
           if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > w || y + height > h) throw Error("Invalid viewport");
@@ -234,6 +245,7 @@ const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorw
 const againBaseline = process.env.FLOODED_AGAIN_BASELINE === "1";
 const floodedBaseline = process.env.FLOODED_MIRROR_BASELINE === "1";
 const farBaseline = process.env.LAND_FAR_BASELINE === "1";
+const light = check === "light", lightBaseline = light && process.env.LIGHT_BASELINE === "1";
 const batches = check === "batches", land = check === "land" || batches, baseline = process.env.LAND_FINISH_BASELINE === "1";
 assert.ok(dist && out && mode === "headset", "Expected <joined dist> <out> headset");
 mkdirSync(resolve(out), { recursive: true });
@@ -253,16 +265,18 @@ try {
   page.setDefaultTimeout(80000);
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error" || /GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text())) errors.push((m.text()+" "+m.location().url).slice(0,500)); });
-  await page.goto(origin + "/x10/");
+  await page.goto(origin + "/x10/" + (lightBaseline ? "?light=baseline" : ""));
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"] && window.__forge.theForge().group.userData.x10Tour);
   await page.evaluate(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
   await page.waitForFunction(() => {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,once,outside,land,batches,baseline,farBaseline,floodedBaseline,againBaseline});
+  await page.evaluate(install, {doors,once,outside,land,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
-  const poses = land ? {
+  const poses = light ? {
+    desk:{id:"desk"}, corridor:{id:"corridor"}, control:{}, lab:{id:"lab"}, plant:{id:"plant"}, flooded:{id:"flooded",pitch:-28},
+  } : land ? {
     yard: { id: "yard" }, road: { id: "road" }, mountain: { id: "mountain" },
     turn: { id: "mountain", turn: 90 }, ahead: { id: "mountain", forward: 3 },
   } : outside ? Object.fromEntries(["desk","corridor","control","lab","plant","flooded","yard","road","mountain"].map(id=>[id,{id}])) : once ? {
@@ -297,7 +311,13 @@ try {
       catch (e) { if (attempt === 2 || !/Different draw lists/.test(e.message)) throw e; console.log(name, "still settling"); continue; }
       if (pair.results.every(r => !r.unstable)) break;
     }
-    console.log(name, land ? JSON.stringify(pair) : pair);
+    console.log(name, land || light ? JSON.stringify(pair) : pair);
+    if (light) for (const eye of [0,1]) {
+      const draws = pair.captures.map(row => row[eye]);
+      assert.deepEqual(draws.map(d => d.saved), [false, !lightBaseline, false]);
+      assert.ok(draws.every(d => d.probes && d.view === 1), "Missing active room probes");
+      if (name === "desk") assert.ok(draws.every(d => d.glossy), "No glossy surfaces at desk");
+    }
     if (land) for (let i = 0; i < 2; i++) {
       const [a,b,c] = pair.captures.map(rows => rows[i]);
       assert.deepEqual(a, c);

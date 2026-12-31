@@ -153,7 +153,7 @@ export class Shade {
     const rooms=carries(shader,"rooms"),probes=carries(shader,"probes"),way=roomWay(shader),shares=roomShares(way);
     if(!rooms&&!probes)return;
     // Only the underside looks into a room. Above, the roof has the open sky it always had.
-    const spill=probes ? (after:string)=>`if(fgCeiling>.5){float daylight=0.,openness=1.;${probeChunk("fgRoomP-vec3(0.,.16,0.)","vec3(0.,-1.,0.)",after)}}` : ()=>"";
+    const spill=probes ? (after:string)=>`if(fgCeiling>.5){float daylight=0.,openness=1.;${probeChunk("fgRoomP-vec3(0.,.16,0.)","vec3(0.,-1.,0.)",after, rooms && way==="finished" && pixelWork.lightSavings)}}` : ()=>"";
     if(!rooms){
       shader.vertexShader="varying vec3 fgRoomP; varying float fgCeiling;\n"+shader.vertexShader.replace("#include <begin_vertex>",`#include <begin_vertex>
         fgRoomP=(instanceMatrix*vec4(position,1.)).xyz; fgCeiling=step(normal.y,-.99);`);
@@ -356,7 +356,7 @@ export class Shade {
         )
         .replace(
           "#include <aomap_fragment>",
-          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(1.,openness,.35); reflectedLight.directSpecular *= mix(1.,openness,.35);"+(probes?probeChunk("contactP-.16*fgAwayN","fgAwayN",rooms?"fgSpill=fgBack;":"").replace("{","{ vec3 fgAwayN=normalize(contactP-roomP);"):"")+
+          "reflectedLight.indirectDiffuse *= bounce*openness; reflectedLight.directDiffuse *= mix(1.,openness,.35); reflectedLight.directSpecular *= mix(1.,openness,.35);"+(probes?probeChunk("contactP-.16*fgAwayN","fgAwayN",rooms?"fgSpill=fgBack;":"",rooms && way==="finished" && pixelWork.lightSavings).replace("{","{ vec3 fgAwayN=normalize(contactP-roomP);"):"")+
           (rooms ? `
           fgRoomFill(reflectedLight.indirectDiffuse,reflectedLight.directDiffuse,diffuseColor.rgb,fgRoomP,
             fgRoomN,roomInside,openness);
