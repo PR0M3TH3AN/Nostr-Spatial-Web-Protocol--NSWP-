@@ -3,14 +3,14 @@
   "rooms": 15,
   "lamps": 25,
   "seconds": 305,
-  "sendMB": 6.23,
+  "sendMB": 6.61,
   "chipMB": 58.59
  },
  "guard-evening": {
   "rooms": 15,
   "lamps": 25,
   "seconds": 305,
-  "sendMB": 6.12,
+  "sendMB": 6.5,
   "chipMB": 58.59
  },
  "cabin-built": {
