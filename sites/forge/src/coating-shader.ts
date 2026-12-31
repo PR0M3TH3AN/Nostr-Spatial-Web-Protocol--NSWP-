@@ -28,7 +28,7 @@ export class CoatingShader {
   get closeLayers() {
     const bed = this.fine?.close.on ? `
     if(styleId<1.5 && closeMortar.x>=0. && closeSheets)
-      forgeHeight-=.0016*closeMortar.x*closeParts.y*fineWeight*coatWeight;
+      forgeHeight-=.0016*closeMortar.x*closeParts.y*fineWeight*coatWeight${CloseUp.depthScale};
     ` : "";
     return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;" + bed);
   }

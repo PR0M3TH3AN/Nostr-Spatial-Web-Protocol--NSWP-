@@ -137,6 +137,7 @@ const surface = `
     float up=max(dot(v,closeFace),.08);
     vec2 s=-vec2(dot(v,closeA),dot(v,closeB))/up;
     vec4 wall=closeBricks(dmgAt,s*dmgJoints*vDmgAmount*smoothstep(.08,.3,up),dmgSlope);
+    ${CloseUp.depthScale ? "dmgSlope*=1.+(closeParts.w-1.)*dmgJoints*vDmgAmount;" : ""}
     dmgAt=wall.xy;
     float joint=wall.z;
     vec4 id=closeHash(vec2(wall.w,floor(wall.w*.013)));

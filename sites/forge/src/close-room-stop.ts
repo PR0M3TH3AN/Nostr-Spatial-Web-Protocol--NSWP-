@@ -21,6 +21,7 @@ import { chooseThings, lean } from "./things-choice.js";
 import { WetFloor, wetModes, type WetMode } from "./wet-floor.js";
 
 export type CloseSetup = {
+  /** Stronger relief for the X10 visual comparison. */ enhanced?: boolean;
   /** Half-millimetre grain on the walls. */ grain: boolean;
   /** Holes in the concrete and joints between bricks that one can look into. */ depth: boolean;
   /** The relief is shaded by where the lamps are. */ relief: boolean;
@@ -89,6 +90,7 @@ export class CloseRoom {
     this.b.coatings.fine!.closeUp((this.b.coatings.fine!.kept = s.grain || s.depth || s.relief));
     close.set("micro", +s.grain); close.set("depth", +s.depth); close.set("lean", +s.relief);
     close.uniforms.closeCheap.value = s.cheaper;
+    close.enhanced = !!s.enhanced;
     this.b.coatings.shade.programs.touch();
     if (rooms.place?.ready && this.lampsOf !== rooms.place.mood) {
       this.lampsOf = rooms.place.mood;

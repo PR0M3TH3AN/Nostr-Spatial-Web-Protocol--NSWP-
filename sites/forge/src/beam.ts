@@ -249,6 +249,8 @@ void main(){
   // One look in the middle sees the brightest part. The rest of the way is dimmer.
   sum*=.5;
   #endif
+  // Outside the lit part of the hull the additive colour and its dither are both zero.
+  if(sum==0.){gl_FragColor=vec4(0.,0.,0.,1.);return;}
   // Slow drifts of thicker air, three waves and no texture.
   vec3 m=eye+ray*(t0+.5*width);
   float drift=1.+.13*sin(m.x*2.3+m.y*1.1+clock*.21)+.11*sin(m.z*3.1-m.y*2.7-clock*.17)+.07*sin(m.x*5.3-m.z*4.1+clock*.31);

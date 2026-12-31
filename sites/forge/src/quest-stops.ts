@@ -1,5 +1,5 @@
 import { HEADSET_BROWSERS } from "@nswp/core";
-import { pageAddress } from "./address.js";
+import { pageAddress, x10Try } from "./address.js";
 import { placeSource } from "./place-file.js";
 import { campStop } from "./quest-camp.js";
 import { terrainStops } from "./quest-terrain.js";
@@ -72,7 +72,9 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           if (!forge.blockout.placeLit) shadows = (await import("./room-shadow-test.js")).roomShadowRows(kit, forge);
           // And the evening light: flicker, beams and dust. What walls, tiles and a wet floor show from close by. A headset's own browser gets their cheaper kinds.
           const [evening, walls, { evening: all, eveningCheaper }] = await Promise.all([import("./room-atmosphere-stop.js"), import("./close-room-stop.js"), import("./room-atmosphere.js")]);
-          const light = headset ? eveningCheaper : all, detail = headset ? walls.closeCheaper : walls.closeFull;
+          const atmosphere = headset ? eveningCheaper : all, wallsHere = headset ? walls.closeCheaper : walls.closeFull;
+          const light = x10Try ? { ...atmosphere, shafts: (await import("./x10-looks.js")).enhancedShafts } : atmosphere;
+          const detail = x10Try ? { ...wallsHere, enhanced: true } : wallsHere;
           mood = evening.atmosphereRows(kit, forge, () => close, extras ? light : undefined, light);
           close = walls.closeRows(kit, forge, () => mood, extras ? detail : undefined, shapes && (() => shapes!), detail);
           if (forge.blockout.placeLit) (await import("./room-costs-stop.js")).guardCosts(kit, forge, mood, close);

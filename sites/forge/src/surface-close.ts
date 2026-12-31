@@ -15,10 +15,28 @@ import { pixelWork } from "./pixel-work.js";
 // comparison. No texture slot of its own.
 const f = (n: number) => n.toFixed(4);
 
+declare const __x10Try: boolean;
+const x10 = typeof __x10Try !== "undefined" && __x10Try;
+
+// Reuse the fourth component of an existing vector. The room controls and
+// comparison trials can still replace the original three strengths together.
+function strengths() {
+  if (!x10) return { value: [1, 1, 1] };
+  let parts = [1, 1, 1, 1];
+  return {
+    get value() { return parts; },
+    set value(next: number[]) { parts = next.length === 3 ? [...next, parts[3]!] : next; },
+  };
+}
+
 export type ClosePart = "micro" | "depth" | "lean";
 export class CloseUp {
   /** Whether walls are built with any of it (FineWalls.closeUp). In every world, from the start: no level and no address asks for it. */
   on = true;
+  /** X10 only. Both programs keep the same inputs while the visitor compares the two looks. */
+  static readonly depthScale = x10 ? "*closeParts.w" : "";
+  set enhanced(on: boolean) { if (x10) this.uniforms.closeParts.value[3] = on ? 1.4 : 1; }
+  get enhanced() { return x10 && this.uniforms.closeParts.value[3]! > 1; }
   /** All of it, in the kind this device draws. A room's own switches (close-room-stop.ts) change it, and it comes back when one leaves. */
   open(lean: boolean) {
     this.uniforms.closeParts.value = [1, 1, 1];
@@ -27,7 +45,7 @@ export class CloseUp {
   }
   readonly uniforms = {
     /** How strong each part is: micro, depth, lean. */
-    closeParts: { value: [1, 1, 1] },
+    closeParts: strengths(),
     /** Metres from the eye: micro whole and gone, depth whole and gone. */
     closeRange: { value: [.7, 1.7, 1.5, 3] },
     /** Cheaper: only the larger holes, two steps into a joint in place of five, and only two lamps are leant on. */
@@ -84,7 +102,10 @@ float closeBrickEdge(vec2 p,out float id){
 }
 vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
   float id,edge=closeBrickEdge(p,id),h=0.,side=0.;
-  const float deep=.009;
+  ${x10 ? `float deep=.009*closeParts.w;
+  // The flat center has neither a joint nor a slope. Stay above the mortar and
+  // skip the three other edge evaluations, keeping the same brick number.
+  if(edge<=-.005){slope=vec2(0.);return vec4(p,0.,id);}` : "const float deep=.009;"}
   // Seen flat, from further away, there is no way down to follow.
   if(edge>0. && dot(s,s)>0.){
     float was=edge;
@@ -141,7 +162,7 @@ void closeTrowel(vec2 p,float point,float near,inout vec4 grain,inout vec2 slope
 }
 `;
   static readonly pars = `
-uniform vec3 closeParts;
+uniform ${x10 ? "vec4" : "vec3"} closeParts;
 uniform vec4 closeRange;
 uniform bool closeSheets;
 float closeLean=0.;
@@ -197,24 +218,25 @@ ${CloseUp.solids}${CloseUp.trowel}`;
         vec2 s=-vec2(dot(v,closeA),dot(v,closeB))/max(up,.08)${once ? "" : "*closeScale"};
         // The hole of the tie that held the formwork, in the middle of each panel.
         vec2 q=mod(plane,1.)-.53125;
-        vec3 tie=closeCone(q,s,.0165,.0115,.024*deep);
+        vec3 tie=closeCone(q,s,.0165,.0115,.024*deep${CloseUp.depthScale});
         if(tie.z>0.){
           closeHole=vec4(tie,.0165);
-          if(tie.z<.0238*deep)closeSlope=normalize(tie.xy)*3.;
+          if(tie.z<.0238*deep${CloseUp.depthScale})closeSlope=normalize(tie.xy)*3.${CloseUp.depthScale};
           diffuseColor.rgb*=mix(1.,.42,smoothstep(0.,.02,tie.z));
         }else{
           float ring=length(q);
           // Damp and dirt that ran out of the hole: a soft shade round about, some 8 cm wide.
           diffuseColor.rgb*=1.-.4*dirt*pow(1.-smoothstep(.004,.079,ring),1.6);
-          closeSlope=q/max(ring,.001)*deep*.55*(1.-smoothstep(.0165,.0225,ring));
-          // Blown bubbles of two sizes, crowded in some places and rare in others.
+          closeSlope=q/max(ring,.001)*deep*.55${CloseUp.depthScale}*(1.-smoothstep(.0165,.0225,ring));
+          // Stretch depth only. The ray moves farther per unit of sphere depth.
+          // Mouth size, threshold for disappearing, and pigment stay the same.
           float crowd=closeHash(floor(plane*1.7)).x;
-          vec4 pit=closePit(plane,s,.083,.16+.5*crowd,.0022,.0085);
-          if(pit.z<0. && !closeCheap && closeDot<.0014)pit=closePit(plane+.37,s,.031,.10+.4*crowd,.0008,.0028);
+          vec4 pit=closePit(plane,s${CloseUp.depthScale},.083,.16+.5*crowd,.0022,.0085);
+          if(pit.z<0. && !closeCheap && closeDot<.0014)pit=closePit(plane+.37,s${CloseUp.depthScale},.031,.10+.4*crowd,.0008,.0028);
           if(pit.z>0.){
             float seen=deep*(1.-smoothstep(.35,.9,closeDot/pit.w));
-            closeHole=vec4(pit.xy,pit.z*seen,pit.w);
-            closeSlope=seen*pit.xy/max(pit.z,.25*pit.w);
+            closeHole=vec4(pit.xy,pit.z*seen${CloseUp.depthScale},pit.w);
+            closeSlope=seen*pit.xy/max(pit.z,.25*pit.w)${CloseUp.depthScale};
             diffuseColor.rgb*=mix(1.,.62,seen*pit.z/pit.w);
           }
         }
@@ -229,7 +251,10 @@ ${CloseUp.solids}${CloseUp.trowel}`;
 
   /** Inside the fine sheet's own read, where the kind of material is known. */
   static readonly sample = `
-    if(closeSheets){
+    if(closeSheets){${x10 ? `
+      // The rounded masonry lip already fades with fineClose. Add only the
+      // extra height, leaving broad material normals and imported maps alone.
+      if(blocks || (panels && surfaceKind<6.))fineSlope+=fineEdge*gain*(closeParts.w-1.);` : ""}
       // Cast concrete still shows its holes where one point of the screen is a millimeter or more of the wall. Boards, bricks and plaster have
       // only their grain, so they keep it until such a point covers most of a grain; the sheet's own smaller pictures keep it from flickering.
       bool poured=kind==2. || (kind==1. && !blocks && plasterSlot[fineSlot]<-.5);
@@ -264,8 +289,12 @@ ${CloseUp.solids}${CloseUp.trowel}`;
           grown=.8+.4*sin(on.x*3.1+fineOffset.x*30.)*sin(on.y*17.+on.x*1.3);
         }
         float slice=(blocks || brick) ? ${closeSlice("brick")}. : (wood ? ${closeSlice("boards")}. : (plaster ? ${closeSlice("plaster")}. : kind+${closeSlice("wood")}.));
-        vec4 grain=textureGrad(fineSheet,vec3((turn*on)*per,slice),(turn*grainX)*per,(turn*grainY)*per);
-        grain=(grain-128./255.)*(255./127.)*near*grown*(.75+.35*clamp(abs(micro.b)*2.,0.,1.));
+        ${x10 ? `// At zero grain strength wide splits and trowel strokes can still show.
+        // Their own reads use explicit gradients, as does this one.
+        vec4 grain=vec4(0.);
+        if(near>0.){
+          grain=` : "vec4 grain="}textureGrad(fineSheet,vec3((turn*on)*per,slice),(turn*grainX)*per,(turn*grainY)*per);
+        grain=(grain-128./255.)*(255./127.)*near*grown*(.75+.35*clamp(abs(micro.b)*2.,0.,1.));${x10 ? "\n        }" : ""}
         if(wood){
           // The same strokes three times as large, for the long splits and wide pores one sees from a step away: there the fine ones are too small.
           vec2 wide=per*.31;
@@ -281,7 +310,7 @@ ${CloseUp.solids}${CloseUp.trowel}`;
         }
         // Along a board the sheet is drawn longer, so what rises there rises more gently.
         if(wood)grain.r*=${f(boardSpan[1] / boardSpan[0])};
-        vec2 slope=grain.rg*turn*1.05;
+        vec2 slope=grain.rg*turn*1.05;${x10 ? "\n        if(brick || blocks || (poured && styleId<6. && surfaceKind<8. && plasterSlot[fineSlot]<-.5))slope*=closeParts.w;" : ""}
         if(plaster)closeTrowel(fineUV,point,broad,grain,slope);
         closeTone=1.+grain.b*.62;
         if(wood && abs(endAt)<.02){

@@ -14,6 +14,7 @@ import { goesByItself, has, heldBack, keep, kept, ranAs, send, sendAlone, type R
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
 import { visit } from "./x10-visit.js";
+import { X10Looks } from "./x10-looks.js";
 import { X10Tour, tourSection } from "./x10-speed-tour.js";
 import { shortOrder, type CostSpot, type X10Map } from "./x10-spots.js";
 import { freshHex, roomCosts, tellsTour, tellsChanges, type RunHead } from "./room-costs-body.js";
@@ -306,16 +307,21 @@ export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, cl
   const room = new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close));
   const page = costPage(kit, forge), quick = /^\?tour=guard&costs=short\b/.test(search);
   const hurry = () => quick && !(forge.inXR && sessionOf(true) === "xr"), timing = () => mood.timing || close.timing;
-  const costs: RoomCosts = new RoomCosts(kit, forge, room, () => timing() || softer.running, page, () => hurry() ? short : pace);
+  let looks: X10Looks | undefined;
+  const costs: RoomCosts = new RoomCosts(kit, forge, room, () => timing() || !!looks?.running || softer.running, page, () => hurry() ? short : pace);
   // The tour owns the rig even between rooms, when no CostRun is listening.
-  const softer: SofterEdges = new SofterEdges(kit, forge, room, page, () => timing() || costs.running || !!costs.tour?.running,
+  const softer: SofterEdges = new SofterEdges(kit, forge, room, page, () => timing() || !!looks?.running || costs.running || !!costs.tour?.running,
     () => hurry() ? { ...short, countMs: 3000 } : softerPace, () => costs.measured);
   kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });
   const tour = costs.attachTour(room);
   kit.controls.addSection?.({ id: tourSection, label: "X10 speed test", icon: "vr" });
   const rows = costs.rows(/&costs=/.test(search));
   rows.splice(rows.findIndex(r => r.section === SECTION), 0, ...softer.first());
-  kit.controls.add(...rows, ...tour.rows(), ...softer.rows());
+  if (typeof __x10Try !== "undefined" && __x10Try) {
+    looks = new X10Looks(kit.controls, close, mood, room, page, () => timing() || costs.running || tour.running || softer.running ||
+      !forge.ready || forge.transitioning || !forge.group.visible || !!forge.sceneFrame || !!forge.benchmarkFrame || !!forge.standingTest || !!kit.crossingActive?.());
+  }
+  kit.controls.add(...(looks?.rows() ?? []), ...rows, ...tour.rows(), ...softer.rows());
   forge.group.userData.softer = softer;
   forge.group.userData.x10Tour = tour;
   // Where a trial and a list of tests that start by themselves find it: start(), stop(), and a promise for the end.
