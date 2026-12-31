@@ -235,8 +235,6 @@ export class TerrainBatches {
         const [cx,,cz]=key.split("/",1)[0].split(",").map(Number);
         mesh.userData.cluster=Math.floor(cx/4)*128+Math.floor(cz/4);
       }
-      // One wire colour per packet. The chosen range determines the effective tier.
-      const cell=mesh.material.id+","+mesh.userData.cluster+","+wireBand(mesh);
       // Upper bound on a compacted packet, including its mutable index.
       // Keep a single oversized chunk on the existing renderer path.
       const start=g.drawRange.start;
@@ -245,6 +243,9 @@ export class TerrainBatches {
         ? g.userData.cutVertices?.[cut] : undefined;
       const bound=(known || Math.min(vertices,g.drawRange.count))*33+g.drawRange.count*2;
       if(bound>perFrame)continue;
+      // A packet can hold maxPatches of these. A large neighbor streamed
+      // between two small patches shouldn't force them into separate draws.
+      const cell=mesh.material.id+","+mesh.userData.cluster+","+wireBand(mesh)+","+(bound*maxPatches<=perFrame);
       let part=parts.get(cell)??0;
       let group=groups.get(cell+"/"+part);
       if(group && (group.members.length>=maxPatches || group.bound+bound>perFrame)){
@@ -259,8 +260,6 @@ export class TerrainBatches {
     // Keep both additions below 15% of the original chunk buffers. Small
     // scenes can spend up to one frame's upload allowance instead.
     this.limit=Math.min(maxBytes,Math.max(perFrame,Math.floor(sourceBytes*.145))-horizonBytes);
-    if(this.far.bytes>this.limit*.4)this.far.rebuild(chunks,false);
-    this.stats.bytes+=this.far.bytes;
     let scratch=0;
     for(const [key,group] of groups){
       if(group.members.length<2 || group.bound+group.scratch*2>this.limit){
@@ -287,6 +286,8 @@ export class TerrainBatches {
     for(let i=ranked.length-1;i>=0 && this.stats.bytes>this.limit;i--){
       this.drop(ranked[i][1]);
     }
+    this.far.fit(this.limit-this.stats.bytes);
+    this.stats.bytes+=this.far.bytes;
   }
 
   begin(group:T.Group,view?:T.Frustum|T.FrustumArray,eyes?:T.ArrayCamera) {
@@ -296,12 +297,11 @@ export class TerrainBatches {
     const reclaim=this.pressure;
     this.pressure=false;
     const start=performance.now();
-    const reserve=eyes ? Math.min(perFrame,this.limit*.4) : 0;
     for(const cluster of this.groups.values()){
       const {members}=cluster;
       let packet=cluster.packet;
       if(!packet){
-        if(this.stats.bytes+cluster.bound>this.limit-Math.max(0,reserve-this.far.bytes)){this.pressure=true;continue;}
+        if(this.stats.bytes-this.far.bytes+cluster.bound>this.limit){this.pressure=true;continue;}
         if(created+cluster.bound>perFrame || (created && performance.now()-start>1))continue;
       }
       let mask=0, visible=0;
@@ -316,6 +316,9 @@ export class TerrainBatches {
         continue;
       }
       if(!packet){
+        // Only an actual upload displaces distant cuts. A packet behind
+        // the viewer or beyond this frame's upload budget claims nothing.
+        this.stats.bytes-=this.far.fit(this.limit-(this.stats.bytes-this.far.bytes)-cluster.bound);
         packet=cluster.packet=pack(members,this.remap);
         group.add(packet.mesh);
         this.stats.bytes+=packet.bytes;
@@ -340,7 +343,7 @@ export class TerrainBatches {
     }
     if(eyes){
       const before=this.far.bytes;
-      this.far.begin(group,view,eyes,Math.min(reserve-before,this.limit-this.stats.bytes),perFrame-created);
+      this.far.begin(group,view,eyes,this.limit-this.stats.bytes,perFrame-created);
       this.stats.bytes+=this.far.bytes-before;
     }
   }

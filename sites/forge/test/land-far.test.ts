@@ -1,7 +1,7 @@
 import * as T from "three";
 import { expect, it } from "vitest";
 import { TerrainBatches, terrainMesh } from "../src/terrain-batches.js";
-import { Visibility } from "../src/visibility.js";
+import { TerrainMesh, Visibility } from "../src/visibility.js";
 
 function setup() {
   // A back, a front and a grazing face. The untouched first range is for tools and shadows.
@@ -56,4 +56,32 @@ it("uses original indices immediately for edits, two-sided material, or a differ
   material.side=T.FrontSide;
   source.setDrawRange(0,3);
   expect(show()).toBe(source);
+});
+
+it("lets a newly visible packet reclaim the far cache and spends only the remainder on backs",()=>{
+  const {m,batch,source,show,chunks}=setup();
+  const group=m.parent!;
+  const add=(id:number,count:number,cluster:number)=>{
+    const mesh=new TerrainMesh(source.clone(),m.material);
+    mesh.userData.cluster=cluster;
+    mesh.geometry.setIndex(new T.BufferAttribute(Uint16Array.from({length:count+3},(_,i)=>source.index!.getX(i%9+3)),1));
+    mesh.geometry.setDrawRange(3,count);
+    group.add(mesh);
+    chunks.set(id+",0,-7",mesh);
+    return mesh;
+  };
+  const distant=[1,2,3].map(i=>add(i,18000,i));
+  const packet=[4,5,6,7].map(i=>add(i,60000,4));
+  for(const tile of packet)tile.visible=false;
+  group.updateMatrixWorld(true);
+  batch.rebuild(chunks,true);
+  for(let i=0;i<5;i++)show();
+  expect(batch.far.bytes).toBeGreaterThan(50000);
+  for(const tile of packet)tile.visible=true;
+  show();
+  expect(batch.stats.savedCalls).toBe(3);
+  expect(batch.stats.bytes).toBeLessThanOrEqual(512*1024);
+  expect(batch.far.bytes).toBeGreaterThan(0);
+  expect(batch.far.bytes).toBeLessThan(44000);
+  expect(distant.every(tile=>tile.geometry.drawRange.count===18000)).toBe(true);
 });

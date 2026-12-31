@@ -211,7 +211,7 @@ const beyond = ({ min, max }: T.Box3, planes: readonly T.Vector4[]) => {
 };
 
 /** All that the openings of a room show from one place, in the direction one looks. */
-export function regions(rooms: Rooms, cell: Cell, eye: T.Vector3, looksAt: (hole: T.Box3) => boolean, eyes?:readonly T.Vector3[]) {
+export function regions(rooms: Rooms, cell: Cell, eye: T.Vector3, looksAt: (hole: T.Box3) => boolean, eyes?:readonly T.Vector3[], lead=turn) {
   const out: Region[] = [], frame = cell.block, box = new T.Box3();
   const walk = (from: Cell, planes: T.Vector4[], passed: number[], shaft?:Hole) => {
     for (const h of from.holes) {
@@ -220,7 +220,7 @@ export function regions(rooms: Rooms, cell: Cell, eye: T.Vector3, looksAt: (hole
           (h.max[h.axis]<shaft.min[h.axis]||h.min[h.axis]>shaft.max[h.axis])&&
           eyes.every(e=>e.y>shaft.min.y+.5&&beyond(box,through(e,shaft,.01))))continue;
       if (beyond(box.expandByScalar(spare), planes)) continue;
-      if (!looksAt(box.expandByScalar(turn * box.distanceToPoint(eye)))) continue;
+      if (!looksAt(box.expandByScalar(lead * box.distanceToPoint(eye)))) continue;
       const next = rooms.behind(frame, h), all = [...planes, ...through(eye, h)];
       if (!next || passed.includes(next.block) || passed.length >= deep) { out.push({ planes: all }); continue; }
       out.push({ planes: all, room: next });
@@ -336,7 +336,9 @@ export class RoomView {
     this.from.multiplyMatrices(model.matrixWorld, plan.matrix);
     const shaftEyes=this.fromOutside&&cell.holes.some(h=>h.throat)?
       (camera instanceof T.ArrayCamera?camera.cameras:[camera]).map(e=>new T.Vector3().setFromMatrixPosition(e.matrixWorld).applyMatrix4(this.into).applyMatrix4(plan.inverse)):undefined;
-    const seen = regions(this.rooms, cell, this.eye, (h) => view.intersectsBox(this.box.copy(h).applyMatrix4(this.from)),shaftEyes), open = seen.some((r) => !r.room);
+    // The current eye frusta already include stereo separation. Keep the
+    // 10 cm opening margin and a small lead for turns at distant windows.
+    const seen = regions(this.rooms, cell, this.eye, (h) => view.intersectsBox(this.box.copy(h).applyMatrix4(this.from)),shaftEyes,this.fromOutside ? .03 : turn), open = seen.some((r) => !r.room);
     this.stats.room = cell.block;
     this.stats.openings = seen.length;
     this.until = performance.now() + budget;

@@ -1,4 +1,4 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land]
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land|batches]
 // LAND_FINISH_BASELINE=1 keeps the old finish branch in both pictures of the land control run.
 // Same XR animation frame and pose. Compare either pixelWork.fades or
 // full water captures against the room cuts at the same resolution.
@@ -10,9 +10,10 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,once,outside,land,baseline,farBaseline,floodedBaseline}) {
+function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBaseline,againBaseline}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
+  const pack = batches && f.terrainBatches.begin;
   const ground = land && f.blockout.terrainMaterial(false);
   if (land && ground.coating?.groundActive !== false) throw Error("Expected X10 ground without finishes");
   // Read the submitted range while the per-eye cut is still in force, including packed
@@ -51,7 +52,10 @@ function install({doors,once,outside,land,baseline,farBaseline,floodedBaseline})
   function use(on, name) {
     // X10's two wall finishes held coatOn true in the original shader.
     if (land) {
-      ground.coating.groundActive = !on || baseline;
+      // Compare against the exact individual tile draws, keeping the finish
+      // fixed. Do not rebuild or flush the settled cache between pictures.
+      if (batches) f.terrainBatches.begin = on ? pack : () => {};
+      ground.coating.groundActive = !batches && (!on || baseline);
       f.terrainBatches.far.enabled = on && !farBaseline;
       return;
     }
@@ -62,12 +66,13 @@ function install({doors,once,outside,land,baseline,farBaseline,floodedBaseline})
         // Change just the bank cut at this stop. Keep the joined doorway
         // and terrain visibility decisions identical across the three draws.
         f.roomView.fromOutside=name==="flooded" || on;
-        plane.flooded=on && !floodedBaseline;
+        plane.flooded=(name==="flooded" || on) && !floodedBaseline;
       }
       plane.inside = outside||on ? inside : undefined;
       plane.measure = "smaller"; // Same XR dimensions, no alternate-frame reuse.
       // Schedule a fresh ground iterator. A second use of the old iterator would omit terrain.
       f.surroundings.reflect(r, f.meshes.values(), f.localEye, 0);
+      if(outside && name==="flooded")f.surroundings.camera.ground.interior=on && !againBaseline;
       // In a dry room no water is near, and none is asked for either way.
       if (!plane.work) { if (!outside) throw Error("No scheduled mirror"); plane.count = 0; }
       return;
@@ -112,7 +117,7 @@ function install({doors,once,outside,land,baseline,farBaseline,floodedBaseline})
             walls[i].push([o.id,0,r.info.render.triangles-triangles,!!o.wallSource,o.name==="forge-water"]);
             return result;
           }
-          if (doors||outside) { walls[i].push([o.id, 0]); return result; }
+          if (doors||outside) { walls[i].push([o.id, 0, r.info.render.triangles-triangles]); return result; }
           const variant = sources.get(r.properties.get(m).currentProgram?.fragmentShader);
           if (variant !== undefined) {
             if (variant.joint !== work.fades) throw Error("Stale wall program");
@@ -138,7 +143,8 @@ function install({doors,once,outside,land,baseline,farBaseline,floodedBaseline})
         if(outside){
           if(name==="flooded" && (plane.errors || plane.work || plane.reused || plane.status.share < 1))
             throw Error("Flooded reflection unavailable or unsettled");
-          captures.push({eyes:plane.count,calls:plane.calls,triangles:plane.triangles,water:plane.status.water});
+          const desk = name==="desk" ? {draws:walls.flat().length, submitted:walls.flat().reduce((n,a)=>n+a[2],0)} : {};
+          captures.push({eyes:plane.count,calls:plane.calls,triangles:plane.triangles,water:plane.status.water,...desk});
         }
         if (doors) {
           if (plane.errors || plane.work || plane.reused || plane.status.water !== -2 || plane.status.share < 1)
@@ -194,6 +200,7 @@ function install({doors,once,outside,land,baseline,farBaseline,floodedBaseline})
         done({ views, results, captures, sizes, shorterBy: [...new Set(saved)] });
       } catch (e) { fail(e); }
       finally {
+        if (batches) { f.terrainBatches.begin = pack; f.terrainBatches.far.enabled = true; }
         r.renderBufferDirect = direct;
         if(door){door.position.z=at;door.updateMatrixWorld();}
         if(b.state!==prior && once && name==="cut"){b.apply(prior);b.viewer(f.localEye);}
@@ -213,9 +220,10 @@ function install({doors,once,outside,land,baseline,farBaseline,floodedBaseline})
 }
 
 const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways", once = check === "walls-once", outside=check==="outside";
+const againBaseline = process.env.FLOODED_AGAIN_BASELINE === "1";
 const floodedBaseline = process.env.FLOODED_MIRROR_BASELINE === "1";
 const farBaseline = process.env.LAND_FAR_BASELINE === "1";
-const land = check === "land", baseline = process.env.LAND_FINISH_BASELINE === "1";
+const batches = check === "batches", land = check === "land" || batches, baseline = process.env.LAND_FINISH_BASELINE === "1";
 assert.ok(dist && out && mode === "headset", "Expected <joined dist> <out> headset");
 mkdirSync(resolve(out), { recursive: true });
 const timeout = setTimeout(() => { console.error("190 s deadline"); process.exit(2); }, 190000);
@@ -241,7 +249,7 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,once,outside,land,baseline,farBaseline,floodedBaseline});
+  await page.evaluate(install, {doors,once,outside,land,batches,baseline,farBaseline,floodedBaseline,againBaseline});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
   const poses = land ? {
     yard: { id: "yard" }, road: { id: "road" }, mountain: { id: "mountain" },
@@ -278,8 +286,14 @@ try {
     console.log(name, land ? JSON.stringify(pair) : pair);
     if (land) for (let i = 0; i < 2; i++) {
       const [a,b,c] = pair.captures.map(rows => rows[i]);
-      assert.equal(a.coatOn, true);
       assert.deepEqual(a, c);
+      if (batches) {
+        assert.equal(a.coatOn, false);
+        assert.equal(b.coatOn, false);
+        if (name==="road") assert.ok(b.calls<a.calls, "No batching gain on the road");
+        continue;
+      }
+      assert.equal(a.coatOn, true);
       assert.equal(b.coatOn, baseline);
       assert.ok(b.calls <= a.calls && b.triangles <= a.triangles);
       if (farBaseline) assert.equal(b.triangles, a.triangles);
@@ -297,7 +311,7 @@ try {
       assert.equal(b.eyes,2);
       assert.equal(b.water,-2);
       assert.ok(b.calls>0 && b.calls<=a.calls);
-      if(floodedBaseline)assert.deepEqual(a,b);
+      if(floodedBaseline||againBaseline)assert.deepEqual(a,b);
       else assert.ok(b.triangles<a.triangles,"No flooded mirror triangles saved");
     }
     if(outside && ["yard","road","mountain"].includes(name))mirrored+=pair.captures[0].eyes;

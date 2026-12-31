@@ -7,7 +7,8 @@ type Pack={pos:ArrayLike<number>;normal:ArrayLike<number>;wear:Uint8Array;index:
 type Tile={g:T.BufferGeometry;cut:Cut};
 /** What shades the ground: the wood around a place, and the crowns right above it (shade.ts). */
 export type GroundShade={wood:{map?:WoodMap};crowns:number;crownAt(x:number,z:number):number};
-type Group={tiles:Tile[];mesh?:T.Mesh;wood?:WoodMap;crowns?:number};
+type Group={tiles:Tile[];mesh?:T.Mesh;wood?:WoodMap;crowns?:number;
+  subset?:{source:T.BufferGeometry;cut:T.BufferGeometry;ranges:number[]}};
 /** Up to here every triangle of the ground is drawn: the waterline and the bank above it. */
 const nearM=48;
 
@@ -41,7 +42,7 @@ export class MirrorGround {
   private center=new T.Vector3();
   dispose(){
     this.settled=undefined;
-    for(const {mesh} of this.groups.values())mesh?.geometry.dispose();
+    for(const {mesh,subset} of this.groups.values())(subset?.source??mesh?.geometry)?.dispose();
     this.groups.clear();
   }
   private pack(g:T.BufferGeometry,{start,count}:Cut):Pack{
@@ -112,17 +113,57 @@ export class MirrorGround {
     g.boundingSphere=box.getBoundingSphere(new T.Sphere());
     return new T.Mesh(g);
   }
-  // These are private merged meshes. Trim whole tiles at either end of
-  // the original index order without uploading anything or changing LOD.
+  // Keep one small index per merged mesh for holes in the middle. Source
+  // order depends on streaming, so two visible tiles can bracket a mountain.
+  interior=true;
+  private readonly runs:number[]=[];
   trim(keep?:(box:T.Box3)=>boolean){
-    for(const {mesh,tiles} of this.groups.values()){
+    for(const group of this.groups.values()){
+      const {mesh,tiles}=group;
       if(!mesh)continue;
+      if(group.subset)mesh.geometry=group.subset.source;
       const g=mesh.geometry;
       if(!keep){g.setDrawRange(0,Infinity);continue;}
-      let first=0,last=tiles.length,start=0,end=g.index!.count;
-      while(first<last&&!keep(tiles[first].g.boundingBox!))start+=tiles[first++].cut.count;
-      while(first<last&&!keep(tiles[last-1].g.boundingBox!))end-=tiles[--last].cut.count;
+      const runs=this.runs;
+      runs.length=0;
+      let at=0,count=0;
+      for(const tile of tiles){
+        const n=tile.cut.count;
+        if(!tile.g.boundingBox||keep(tile.g.boundingBox)){
+          if(runs[runs.length-1]===at)runs[runs.length-1]+=n;
+          else runs.push(at,at+n);
+          count+=n;
+        }
+        at+=n;
+      }
+      const start=runs[0]??0,end=runs[runs.length-1]??0;
       g.setDrawRange(start,end-start);
+      const src=g.index!.array;
+      // Contiguous, small gaps and oversized copies stay on the original buffer.
+      if(!this.interior || end-start-count<4096 || count*src.BYTES_PER_ELEMENT>512*1024)continue;
+      const old=group.subset;
+      if(old && old.ranges.length===runs.length && runs.every((v,i)=>old.ranges[i]===v)){
+        mesh.geometry=old.cut;
+        continue;
+      }
+      const cut=new T.BufferGeometry(), index=src instanceof Uint32Array?new Uint32Array(count):new Uint16Array(count);
+      let to=0;
+      for(let i=0;i<runs.length;i+=2){
+        index.set(src.subarray(runs[i],runs[i+1]),to);
+        to+=runs[i+1]-runs[i];
+      }
+      cut.setIndex(new T.BufferAttribute(index,1));
+      cut.setDrawRange(0,count);
+      cut.boundingSphere=g.boundingSphere;
+      cut.attributes=g.attributes;
+      if(old){old.cut.attributes={};old.cut.dispose();}
+      else g.addEventListener("dispose",()=>{
+        const owned=group.subset!.cut;
+        owned.attributes={}; // Position, normal and wear belong to the source.
+        owned.dispose();
+      });
+      group.subset={source:g,cut,ranges:runs.slice()};
+      mesh.geometry=cut;
     }
   }
   collect(ground:Iterable<T.Mesh>,center:T.Vector3,level:number,shade?:GroundShade){
@@ -173,7 +214,8 @@ export class MirrorGround {
     let next:string|undefined,gain=-Infinity;
     const renew=(key:string)=>{
       const tiles=wanted.get(key);
-      this.groups.get(key)?.mesh?.geometry.dispose();
+      const old=this.groups.get(key);
+      (old?.subset?.source??old?.mesh?.geometry)?.dispose();
       if(tiles)this.groups.set(key,{tiles,mesh:this.merge(tiles,shade),wood:shade?.wood.map,crowns:shade?.crowns});else this.groups.delete(key);
     };
     for(const key of new Set([...wanted.keys(),...this.groups.keys()])){

@@ -57,6 +57,15 @@ export class FarLand {
     }
     this.cache.delete(m);
   }
+  // Called before begin, while every tile still has its source geometry.
+  fit(limit:number){
+    const before=this.bytes;
+    if(before>limit)for(const [m,e] of this.cache){
+      if(e.cut)this.drop(m,e);
+      if(this.bytes<=limit)break;
+    }
+    return before-this.bytes;
+  }
   rebuild(chunks:ReadonlyMap<string,T.Mesh>,adaptive:boolean){
     this.tiles.length=0;
     if(adaptive)for(const m of chunks.values()){
