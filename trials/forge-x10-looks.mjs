@@ -13,22 +13,43 @@ export async function compareLooks(page,out){
   await check(true);
   await press("look"); await check(false);
   await press("look"); await check(true);
-  for(const [name,x,z,yaw] of [["desk",4.4,6.55,-86],["brick",6.2,6.36,-75],["window",4.45,5.12,-145]]){
-    await page.evaluate(([x,z,yaw])=>{
-      const f=window.__forge.theForge(),rig=f.kit.drawnWith.camera.parent;
-      rig.position.set(x,0,z);rig.rotation.set(0,yaw*Math.PI/180,0);
+  // The synthetic headset can enter over the hill. Begin on the guard-room
+  // floor so the timed comparison returns to the same view as the desk stills.
+  await page.evaluate(()=>{
+    const f=window.__forge.theForge(), t=f.group.userData.x10Tour, rig=f.kit.drawnWith.camera.parent;
+    const desk=t.spots[0];
+    rig.position.set(desk.x,0,desk.z);
+    rig.rotation.set(0,desk.yaw*Math.PI/180,0);
+    f.groundOffset=desk.y; f.group.position.y=-desk.y;
+    t.host.begin();
+  });
+  for(const [name,x,z,yaw] of [["desk",4.4,6.55,-86],["brick",6.52,6.71,-48],["window",4.8,6.25,-132]]){
+    await page.evaluate(async ([x,z,yaw])=>{
+      const t=window.__forge.theForge().group.userData.x10Tour;
+      await t.host.move({...t.spots[0],x,y:0,z,yaw});
     },[x,z,yaw]);
-    await page.waitForTimeout(2400);
+    await page.waitForFunction(([x,z])=>{
+      const f=window.__forge.theForge(), e=f.localEye;
+      return !f.settling && Math.hypot(e.x-x,e.y-1.6,e.z-z)<.12;
+    },[x,z]);
+    await page.waitForTimeout(name==="desk"?6700:2400);
     const result=await page.evaluate(capture);
     console.log(name,result);
     assert.equal(result.newPrograms,0);
     assert.deepEqual(result.repeat,[0,0]);
-    assert.ok(result[name==="brick"?"depth":"rays"].every(n=>n>0));
-    for(const look of ["A","B"]){
+
+    for(const look of ["A","depth","B"]){
       const image=await page.evaluate(look=>window.framesAB[look],look);
       writeFileSync(resolve(out,name+"-"+look+".png"),Buffer.from(image,"base64"));
     }
+    assert.ok(result[name==="brick"?"depth":"rays"].every(n=>n>0));
   }
+  await page.evaluate(()=>window.__forge.theForge().group.userData.x10Tour.host.restore());
+  const atDesk=()=> {
+    const {x,y,z}=window.__forge.theForge().localEye;
+    return Math.hypot(x-4.4,y-1.6,z-6.55)<.15;
+  };
+  await page.waitForFunction(atDesk);
   await press("look"); await check(false);
   await press("compare");
   await page.waitForFunction(()=>window.__forge.theForge().sceneFrame!==undefined);
@@ -41,6 +62,7 @@ export async function compareLooks(page,out){
     const item=window.__nswpTest.controls.view().sections.flatMap(s=>s.items).find(r=>r.id==="fg-x10-compare-result");
     return typeof item?.label==="function"?item.label():item?.label;
   });
+  assert.ok(await page.evaluate(atDesk));
   assert.match(result??"",/A .*fps.*B .*fps/);
   console.log("PASS timed comparison and restore",result);
 }
@@ -91,7 +113,7 @@ function capture(){
           ctx.putImageData(data,0,0);
           return canvas.toDataURL().split(",")[1];
         };
-        window.framesAB={A:image(A),B:image(B)};
+        window.framesAB={A:image(A),depth:image(depth),B:image(B)};
         resolve({depth:changed(A,depth),rays:changed(depth,B),repeat:changed(A,repeat),newPrograms:r.info.programs.length-programs});
       } catch(e){reject(e);}
       finally {walls.enhanced=true;gains.forEach((g,i)=>g.value=base[i]);render.call(r,s,c);}
