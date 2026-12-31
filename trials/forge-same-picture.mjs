@@ -10,7 +10,7 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,once,outside,land,baseline,farBaseline}) {
+function install({doors,once,outside,land,baseline,farBaseline,floodedBaseline}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
   const ground = land && f.blockout.terrainMaterial(false);
@@ -48,7 +48,7 @@ function install({doors,once,outside,land,baseline,farBaseline}) {
     return source.call(this, shader, text);
   };
   // Force distinct Three program keys, including on the first comparison against already warmed walls.
-  function use(on) {
+  function use(on, name) {
     // X10's two wall finishes held coatOn true in the original shader.
     if (land) {
       ground.coating.groundActive = !on || baseline;
@@ -58,12 +58,18 @@ function install({doors,once,outside,land,baseline,farBaseline}) {
     if (once) { f.roomView.wallsOnce = on; return; }
     if (doors||outside) {
       plane.clear();
-      if(outside) f.roomView.fromOutside=on;
+      if(outside) {
+        // Change just the bank cut at this stop. Keep the joined doorway
+        // and terrain visibility decisions identical across the three draws.
+        f.roomView.fromOutside=name==="flooded" || on;
+        plane.flooded=on && !floodedBaseline;
+      }
       plane.inside = outside||on ? inside : undefined;
       plane.measure = "smaller"; // Same XR dimensions, no alternate-frame reuse.
       // Schedule a fresh ground iterator. A second use of the old iterator would omit terrain.
       f.surroundings.reflect(r, f.meshes.values(), f.localEye, 0);
-      if (!plane.work) throw Error("No scheduled mirror");
+      // In a dry room no water is near, and none is asked for either way.
+      if (!plane.work) { if (!outside) throw Error("No scheduled mirror"); plane.count = 0; }
       return;
     }
     work.fades = on;
@@ -118,7 +124,7 @@ function install({doors,once,outside,land,baseline,farBaseline}) {
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
       const captures = [];
       const draw = (on, capture) => {
-        use(on);
+        use(on, name);
         measureLand = land && on && capture;
         walls = [[], []];
         render.call(r, s, c);
@@ -129,7 +135,11 @@ function install({doors,once,outside,land,baseline,farBaseline}) {
         if (once) captures.push(walls.map(list=>({
           triangles:list.reduce((n,a)=>n+a[2],0),compact:list.some(a=>a[3]),water:list.reduce((n,a)=>n+(a[4]?a[2]:0),0),programs:r.info.programs.length
         })));
-        if(outside)captures.push({eyes:plane.count,calls:plane.calls,triangles:plane.triangles,water:plane.status.water});
+        if(outside){
+          if(name==="flooded" && (plane.errors || plane.work || plane.reused || plane.status.share < 1))
+            throw Error("Flooded reflection unavailable or unsettled");
+          captures.push({eyes:plane.count,calls:plane.calls,triangles:plane.triangles,water:plane.status.water});
+        }
         if (doors) {
           if (plane.errors || plane.work || plane.reused || plane.status.water !== -2 || plane.status.share < 1)
             throw Error("Mirror unavailable or unsettled");
@@ -203,6 +213,7 @@ function install({doors,once,outside,land,baseline,farBaseline}) {
 }
 
 const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways", once = check === "walls-once", outside=check==="outside";
+const floodedBaseline = process.env.FLOODED_MIRROR_BASELINE === "1";
 const farBaseline = process.env.LAND_FAR_BASELINE === "1";
 const land = check === "land", baseline = process.env.LAND_FINISH_BASELINE === "1";
 assert.ok(dist && out && mode === "headset", "Expected <joined dist> <out> headset");
@@ -230,7 +241,7 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,once,outside,land,baseline,farBaseline});
+  await page.evaluate(install, {doors,once,outside,land,baseline,farBaseline,floodedBaseline});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
   const poses = land ? {
     yard: { id: "yard" }, road: { id: "road" }, mountain: { id: "mountain" },
@@ -242,6 +253,7 @@ try {
     lab: { id: "lab", yaw: 90 }, corridor: { id: "corridor", yaw: 0 }, plant: { id: "plant", yaw: -90 },
     flooded: { id: "flooded", pitch: -28 }, edge: { id: "flooded", yaw: 90 },
   } : { control: {}, near: { x: 6.8, yaw: -90 }, fade: { x: 5.7, yaw: -90 }, floor: { pitch: -65 } };
+  let mirrored = 0;
   for (const [name, pose] of Object.entries(poses)) {
     const target = await page.evaluate(async ({ pitch = 0, turn = 0, forward = 0, ...pose }) => {
       const tour = window.__forge.theForge().group.userData.x10Tour, b = pitch * Math.PI / 360;
@@ -279,6 +291,16 @@ try {
       assert.deepEqual(pair.captures.map(m => m.eyes), [2, wet ? 2 : 0, 2]);
       assert.ok(pair.captures[0].calls > 0 && pair.captures[1].calls <= pair.captures[0].calls);
     }
+    if(outside && name==="flooded"){
+      const [a,b,c]=pair.captures;
+      assert.deepEqual(a,c);
+      assert.equal(b.eyes,2);
+      assert.equal(b.water,-2);
+      assert.ok(b.calls>0 && b.calls<=a.calls);
+      if(floodedBaseline)assert.deepEqual(a,b);
+      else assert.ok(b.triangles<a.triangles,"No flooded mirror triangles saved");
+    }
+    if(outside && ["yard","road","mountain"].includes(name))mirrored+=pair.captures[0].eyes;
     if(outside && ["yard","road","mountain"].includes(name)&&pair.captures[0].water===-2)
       assert.equal(pair.captures[1].eyes,0,"Hidden still mirror");
     if (once) for (let i=0;i<2;i++) {
@@ -293,6 +315,7 @@ try {
     assert.equal(pair.results.length, 2);
     assert.ok(pair.results.every(r => !r.unstable && !r.changed), "Unstable or different picture");
   }
+  if (outside) assert.ok(mirrored > 0, "Outdoors nothing was mirrored before either, so this showed nothing");
   if (land) {
     await page.evaluate(holdLights);
     await page.waitForFunction(() => {

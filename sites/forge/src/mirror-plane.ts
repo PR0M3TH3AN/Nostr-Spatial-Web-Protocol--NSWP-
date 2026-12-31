@@ -57,6 +57,7 @@ export class PlaneMirror {
   private switching=false;
   enabled=true;
   inside?:()=>import("./room-view.js").RoomView|undefined;
+  flooded=true;
   /** Errors in a row, and when it may try again. A minute without one, and earlier ones no longer count. */
   private errors=0;
   private again=0;
@@ -239,7 +240,8 @@ export class PlaneMirror {
         }
         const reflected=this.eyes.slice(0,this.count),cull=this.measure!=="reference";
         const omit=cull?this.inside?.()?.mirrorObjects?.(reflected,b,level,recipe):undefined;
-        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,reflected,bank,b,model,ground,cull,windows,omit));
+        const keep=cull&&this.flooded&&area.id===-2?this.inside?.()?.floodedLand?.(reflected,b,level):undefined;
+        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,reflected,bank,b,model,ground,cull,windows,omit,keep));
         this.windows=windows;
         this.cached=bank;
         this.frames++;

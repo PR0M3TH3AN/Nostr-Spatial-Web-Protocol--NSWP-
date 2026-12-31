@@ -112,6 +112,9 @@ const floodedFragment=`
 uniform float waterLevel;
 uniform vec4 bankRoom;
 varying vec3 crossing;
+float wallCover(float gap,float pixel){
+  return smoothstep(0.,max(.000001,pixel),gap);
+}
 `;
 function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,flooded:boolean,room?:ReturnType<typeof roomShader>){
   const card=kind==="card",tree=kind==="tree",map=card||tree||kind==="leaf",land=kind==="land";
@@ -200,9 +203,10 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,flood
       ${stereo?"varying float insideEye;":""}
       ${land?landInk:""}
       void main(){
+        ${flooded?`vec2 inset=min(crossing.xy-bankRoom.xy*crossing.z,bankRoom.zw*crossing.z-crossing.xy);
+        float gap=min(inset.x,inset.y),wallFade=wallCover(gap,fwidth(gap));
+        if(gap<=0.)discard;`:""}
         if(height<clipLevel${stereo?"||insideEye<0.":""})discard;
-        ${flooded?`if(any(lessThan(crossing.xy,bankRoom.xy*crossing.z))||
-           any(greaterThan(crossing.xy,bankRoom.zw*crossing.z)))discard;`:""}
         vec3 c=radiance;
         ${tree?"vec4 diffuseColor=vec4(1.);"+leafFragment.replace("textureGrad(map,","textureGrad(picture,")+"vec4 tex=diffuseColor; if(tex.a<.4)discard;":map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard;":""}
         #ifdef PLANT
@@ -217,6 +221,7 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,flood
         // can project over the entire horizon. Fade only the bottom of
         // terrain into the clear background, never a post or stone.
         ${land?"float cover=smoothstep(.003,.14,height-clipLevel); gl_FragColor=vec4(c*cover,cover);":"gl_FragColor=vec4(c,1.);"}
+        ${flooded?"gl_FragColor*=wallFade;":""}
       }`,
   });
 }
@@ -498,7 +503,7 @@ export class BankCamera {
   }
   // Render both eyes into one atlas with paired instances. Every
   // object gets both asymmetric projections on this very frame.
-  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean){
+  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean,keepLand?:(box:T.Box3)=>boolean){
     this.windows=windows;
     this.aperture=cull?bank:undefined;
     this.camera.position.set(bank.x,bank.y,bank.z);
@@ -515,6 +520,7 @@ export class BankCamera {
         const {x,y,z,w}=b.water.lamps.uniforms.waterRoom.value,t=roof.z;
         this.light.bankRoom.value.set(x+t,y+t,z-t,w-t);
         this.indoor=this.room.prepare(b,model);
+        if(this.indoor&&keepLand)this.ground.trim(keepLand);
       }
       if(this.stereo){
         this.light.otherProjection.value.copy(eyes[1].projectionMatrix);
@@ -542,6 +548,7 @@ export class BankCamera {
         calls=now.calls-before[0];triangles=now.triangles-before[1];
       });
     }finally{
+      if(this.indoor&&keepLand)this.ground.trim();
       this.omit=undefined;this.stereo=this.aired=false;this.aperture=undefined;this.windows=undefined;this.indoor=undefined;
       for(const [source,pair] of this.pairs)if(!this.used.has(source)){
         this.drop(pair);this.pairs.delete(source);
