@@ -1,5 +1,5 @@
 import { renderDefaults } from "./render-defaults.js";
-import { questBudget } from "./quest-budget.js";
+import { questBudget, reducedTerrain } from "./quest-budget.js";
 import { TerrainDistance } from "./terrain-distance.js";
 import { waterTurns } from "./landscape.js";
 import {slots} from "./environment.js";
@@ -97,10 +97,16 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const land=new LandLayers(distance);
   let direct=renderDefaults.landFast || !!distance;
   const layout=()=>direct?land.worldLayers:0;
+  // Natural ground owns its finish table. A wall finish alone cannot
+  // enable it on geological terrain. Legacy ground also uses coatOn for
+  // its normals, so leave that uniform dynamic there and on the grid.
+  let plain=false;
+  const cached=()=>plain && !!layout() && !!distance?.active;
   const setLand=(p:Paint)=>{
-    const before=layout();
+    const before=layout(), wasCached=cached(), wasPlain=plain;
     land.set(p);
-    if(layout()!==before)mat.needsUpdate=true;
+    plain=!!distance && reducedTerrain && kind.x>=0 && !coating.groundActive;
+    if(layout()!==before || wasCached!==cached() || wasPlain!==plain)mat.needsUpdate=true;
   };
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const regions={value:null as T.DataTexture|null},regionOn={value:false},regionWidth={value:64};
@@ -226,14 +232,14 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
-    (layout()?"-layers-"+layout():"")+(distance?"-distance":"");
+    (layout()?"-layers-"+layout():"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"");
   mat.onBeforeCompile = (shader, renderer) => {
     const count=layout();
     // A nonzero count in the Quest program key guarantees a live layer
     // stack. setLand and landFast invalidate that key on any transition
     // to the legacy palette. Keep the uniform switch on the original path
     // because removing it can affect the last bit of color rounding.
-    const layers=distance?landSource(count,true):count?landSource(count):landGLSL;
+    const layers=distance?landSource(count,true,cached()):count?landSource(count):landGLSL;
     const ground=distance && count ? "{"+layers+"}" : `
       if(forgeLandOn){
         ${layers}
@@ -245,7 +251,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       }`;
     prepare(shader, renderer);
     // Share coatNoise so the probe volume costs no extra terrain sampler slot.
-    coating.bind(shader,weatherTile());
+    coating.bind(shader,weatherTile(),"ground",false,plain);
     // On older ground without geology, coatOn also enables the normal calculation.
     // Keep that path and the shared building uniform intact across palette changes.
     const all = shader.uniforms.coatOn;

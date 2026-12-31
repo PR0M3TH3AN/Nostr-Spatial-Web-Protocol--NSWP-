@@ -48,3 +48,52 @@ it("specializes every editor layer count through the shared renderer profile out
   expect(source()).toBe(legacy);
   m.dispose();
 });
+
+it("reuses the slope cache without baking grain and restores live finishes on edits", async () => {
+  const {highland} = await import("../src/geology.js");
+  const m = weathered(new T.MeshLambertMaterial());
+  const source = () => {
+    const shader = { ...T.ShaderLib.lambert, uniforms: {} };
+    m.onBeforeCompile(shader as never, {getContext: () => ({})} as never);
+    return shader.fragmentShader;
+  };
+  const palette = {...original, geology:highland, layers:groundLayers([
+    {material:"limestone"}, {material:"clay", slope:[28,90], coverage:65},
+    {material:"snow", slope:[0,55], height:[12000,384000]},
+  ])};
+  m.paint(palette);
+  const plain = m.customProgramCacheKey(), v=m.version, code=source();
+  expect(code).toContain("const bool coatOn=false;");
+  expect(code).toContain("w*=masks[1];");
+  expect(code).not.toContain("w*=masks[2];");
+  expect(code).toContain("if(forgeDistant)");
+  expect(code).toContain("int area=0;");
+  expect(code).toContain("int area=landSet;");
+  expect(code).toContain("grainHeight=textureGrad(");
+  expect(code).toContain("bump+=w*f.y;");
+  expect(code).toContain("rippled+=w*forgeLand[at+4].w;");
+  m.paint({...palette, finishes:{gray:{bump:45}}});
+  expect(m.version).toBe(v);
+  for (const paint of [
+    {...palette, finishes:{rock:{bump:45}}},
+    {...palette, finishes:{asphalt:{shine:22}}},
+    {...palette, geology:undefined},
+  ]) {
+    m.paint(paint);
+    expect(m.customProgramCacheKey()).not.toBe(plain);
+    expect(source()).toContain("uniform bool coatOn;");
+    m.paint(palette);
+    expect(m.customProgramCacheKey()).toBe(plain);
+    expect(source()).toBe(code);
+  }
+  const before=m.version;
+  m.land({...palette,layers:palette.layers.map((l,i)=>i===1?{...l,worn:30}:l)});
+  expect(m.version).toBeGreaterThan(before);
+  expect(m.customProgramCacheKey()).not.toBe(plain);
+  expect(source()).not.toContain("w*=masks[1];");
+  m.land(palette);
+  expect(source()).toBe(code);
+  m.landFast(false);
+  expect(source()).not.toContain("w*=masks[1];");
+  m.dispose();
+});

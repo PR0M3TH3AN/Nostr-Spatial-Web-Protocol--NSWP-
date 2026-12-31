@@ -81,17 +81,9 @@ const color=(i:number)=>{
   return `forgeLand[${at+2}].rgb*(forgeLand[${at+5}].x+dot(noiseA,forgeLand[${at+3}])+dot(noiseB,forgeLand[${at+4}])+forgeLand[${at+5}].w*bed.r)`;
 };
 
-export function distantStack(stack:string){
-  return `
-      // All texture derivatives and the region sample precede this
-      // per-fragment choice. Keep the full rule inside every painted
-      // region and fade back before the original .004 share cutoff.
-      float distant=forgeDistant&&!coatOn&&closeUp==0.?
-        smoothstep(22.,34.,length(vViewPosition))*(1.-smoothstep(0.,.004,landW)):0.;
-      if(distant<1.){
-        ${stack}
-      }
-      if(distant>0.){
+// The table holds slope weights only. Coverage and top height still
+// vary with live patch noise, world height and the current palette.
+export const cachedMasks=`
         vec2 maskUV=(vec2(vUp,edgeNoise)*${intervals/2}.+${intervals/2+.5})/${side}.;
         vec4 masks=textureLod(forgeBakeIndex,maskUV,0.);
         // Preserve sharp patch edges and coverage edits in full precision.
@@ -103,6 +95,20 @@ export function distantStack(stack:string){
           float h=clamp(min(p.y+noise*(8.+2./heights.z)-heights.x,heights.y-p.y-noise*(8.+2./heights.z))*heights.z+.5,0.,1.);
           masks.x*=h*(h*(3.-2.*h));
         }
+`;
+
+export function distantStack(stack:string){
+  return `
+      // All texture derivatives and the region sample precede this
+      // per-fragment choice. Keep the full rule inside every painted
+      // region and fade back before the original .004 share cutoff.
+      float distant=forgeDistant&&!coatOn&&closeUp==0.?
+        smoothstep(22.,34.,length(vViewPosition))*(1.-smoothstep(0.,.004,landW)):0.;
+      if(distant<1.){
+        ${stack}
+      }
+      if(distant>0.){
+${cachedMasks}
         vec3 farColor=${color(4)};
         farColor=mix(farColor,${color(3)},masks.w);
         farColor=mix(farColor,${color(2)},masks.z);

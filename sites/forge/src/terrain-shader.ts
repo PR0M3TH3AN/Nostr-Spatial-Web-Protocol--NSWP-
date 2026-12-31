@@ -2,7 +2,7 @@ import type * as T from "three";
 import type { Paint } from "./catalog.js";
 import { slots } from "./environment.js";
 import { hasLayers, LAND_FLOATS, LAYER_FLOATS, maxGroundLayers, packLand } from "./terrain-rules.js";
-import { distantStack, type TerrainDistance } from "./terrain-distance.js";
+import { cachedMasks, distantStack, type TerrainDistance } from "./terrain-distance.js";
 
 // Ground materials by slope and height, as the terrain shader reads them (weathering.ts). The numbers live in a uniform
 // block, not in uniforms: the ground already uses about 190 of the 224 a phone or a headset has to offer. The block holds
@@ -64,6 +64,16 @@ export const landHeadGLSL = `
 // The default and fixed-offset paths use exactly the same arithmetic,
 // order and early-out thresholds. Only the world count is specialized.
 // Artist edits still replace the data in the same uniform block.
+const accumulate=`
+          if(w>.002){
+            left-=w;
+            w*=share;
+            vec4 f=forgeLand[at+5];
+            oGround+=w*c.rgb*(f.x+dot(noiseA,forgeLand[at+3])+dot(noiseB,forgeLand[at+4])+f.w*bed.r);
+            bump+=w*f.y;
+            rippled+=w*forgeLand[at+4].w;
+            if(w>most){most=w;mostSlot=f.z;}
+          }`;
 const shadeLayer=`
           // packLand gives the base all remaining coverage. Open bounds
           // (+/-1e4) saturate even at maximum breakup and fade.
@@ -86,15 +96,7 @@ const shadeLayer=`
             if(b.w>0.)w=max(w,smoothstep(b.w-.23,b.w+.24,exposure));
             w*=left;
           }
-          if(w>.002){
-            left-=w;
-            w*=share;
-            vec4 f=forgeLand[at+5];
-            oGround+=w*c.rgb*(f.x+dot(noiseA,forgeLand[at+3])+dot(noiseB,forgeLand[at+4])+f.w*bed.r);
-            bump+=w*f.y;
-            rippled+=w*forgeLand[at+4].w;
-            if(w>most){most=w;mostSlot=f.z;}
-          }`;
+${accumulate}`;
 const dynamicArea=`
         int layers=int(forgeLand[0][area]);
         int at=1+area*${maxGroundLayers * row};
@@ -105,7 +107,10 @@ const dynamicArea=`
           at+=${row};
         }`;
 
-function layerStack(n:number){
+// A cached slope mask replaces only the selection rule. The same
+// thresholds and grain, relief and ripple contributions apply at every
+// distance. Baking borrows the sampler, so keep the live world loop.
+function layerStack(n:number, cached=false){
   if(!n)return `
       for(int pass=0;pass<2;pass++){
         float share=pass==0?1.-landW:landW;
@@ -118,15 +123,30 @@ function layerStack(n:number){
   const steps=Array.from({length:n},(_,i)=>`
         if(left>=.004){
           const int i=${i},at=${1+i*row};
-          ${shadeLayer}
+          ${cached ? `
+          vec4 c=forgeLand[at+2];
+          float w=left;
+          ${i+1<n ? "w*=masks["+i+"];" : ""}
+          ${accumulate}` : shadeLayer}
         }`).join("");
-  return `
+  const world=`
       if(1.-landW>=.004){
         float share=1.-landW;
         const int layers=${n};
         float left=1.;
+        ${cached ? cachedMasks : ""}
         ${steps}
-      }
+      }`;
+  const base=cached ? `
+      if(forgeDistant){
+        ${world}
+      }else if(1.-landW>=.004){
+        float share=1.-landW;
+        int area=0;
+        ${dynamicArea}
+      }` : world;
+  return `
+      ${base}
       if(landW>=.004){
         float share=landW;
         int area=landSet;
@@ -138,8 +158,8 @@ function layerStack(n:number){
  * One area's layers, from the top down until the pixel is covered. Two or three of eight are usually worked out, and
  * none of it reads a texture. Uses the noise and pattern names weathering.ts has at that place.
  */
-export function landSource(worldLayers:number,distant=false){
-  const stack=layerStack(worldLayers);
+export function landSource(worldLayers:number,distant=false, cached=false){
+  const stack=layerStack(worldLayers,cached);
   return `
       float grain=bed.g+seam.g-1.;
       float chip=smoothstep(.05,.22,abs(bed.r-seam.r));
@@ -179,7 +199,7 @@ export function landSource(worldLayers:number,distant=false){
       }
       oGround=vec3(0.);
       float bump=0.,rippled=0.,most=0.,mostSlot=-1.;
-      ${distant?distantStack(stack):stack}
+      ${distant&&!cached?distantStack(stack):stack}
       oGround*=1.-.19*exposure;
       oHeight=closeUp*(grainHeight*.005+(seam.r-.5)*.009+(bed.b-.5)*.018*bump+wave*rippled*.022)*terrainCoverage;
       oSlope=1.-smoothstep(forgeSlopes.x,forgeSlopes.y,vUp+fleck*forgeEdges);
