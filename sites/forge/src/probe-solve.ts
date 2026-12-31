@@ -2,6 +2,7 @@
 // about Y into each box's own frame, including hinges and openings represented by separate wall pieces.
 import { toPlan } from "./voxel/frame.js";
 import { contains } from "./voxel/outline.js";
+import { renderDefaults } from "./render-defaults.js";
 import { roomSkyLight } from "./room-sky.js";
 import type { Box, RGB } from "./probe-grid.js";
 import { across, high, sites, slabs, sight, bytes, byteOf, columnOf, siteAt, stepOf, wallSize, type Light, type ProbeAnswer, type ProbeJob, type ProbeRoom, type Source } from "./probe-field.js";
@@ -142,6 +143,25 @@ export function lampReaches(trace: ReturnType<typeof probeTracer>, l: { x: numbe
   return !trace(l.x, l.y, l.z, -dx / far, -dy / far, -dz / far, far - 2 * epsilon).box;
 }
 
+// Only lamps can vary between uses. Snapshot values rather than references:
+// the worker can receive another grid or a different pane on any job.
+function skyKey({ probes: f, light }: ProbeJob) {
+  const { day, glass } = light;
+  if (!day) return;
+  const key = [f.pitch, ...f.near, ...f.far, ...light.sun, ...light.axis, ...light.sky, ...light.terrain,
+    ...day.horizon, ...day.zenith, ...day.soil];
+  if (glass) key.push(glass.scale, glass.lead, glass.seed, glass.strength, ...glass.tint, ...glass.planes);
+  return key.every(Number.isFinite) ? key : undefined;
+}
+
+// One grid pair only. Independent of the output buffer transferred to the page.
+// Allocate the 308 KiB payload only on the first eligible indoor sample.
+class SkyCache {
+  readonly valid = new Uint8Array(2 * sites);
+  readonly heights = new Float32Array(2 * sites);
+  readonly values = new Float32Array(2 * sites * 18);
+}
+
 /** Keeps what it reckoned: a grid that goes along with somebody asks only for the places it hasn't had. */
 export class ProbeSolver {
   private boxes: Box[] = [];
@@ -150,6 +170,9 @@ export class ProbeSolver {
   private lit = "";
   private kept = [new Map<number, Kept>(), new Map<number, Kept>()];
   private pitch = 0;
+  private sky?: SkyCache;
+  private key?: number[];
+  constructor(private readonly options: Pick<typeof renderDefaults, "giPacking" | "skyReuse"> = renderDefaults) {}
 
   private walls(list: Float32Array) {
     this.boxes = [];
@@ -162,6 +185,13 @@ export class ProbeSolver {
     if (job.walls) { this.walls(job.walls); this.rooms = job.rooms; }
     if (job.walls || lit !== this.lit || f.pitch !== this.pitch) for (const k of this.kept) k.clear();
     this.lit = lit; this.pitch = f.pitch;
+    if (this.options.skyReuse) {
+      const next = skyKey(job), last = this.key;
+      if (!next) this.sky = undefined;
+      else if (job.walls || job.rooms || !last || next.length !== last.length || next.some((n,i) => !Object.is(n,last[i])))
+        this.sky?.valid.fill(0);
+      this.key = next;
+    }
     const data = new Uint8Array(bytes);
     let live = 0, fresh = 0;
     for (let level = 0; level < 2; level++) {
@@ -172,9 +202,17 @@ export class ProbeSolver {
         const [x, y, z] = siteAt(f, level, i), ground = job.heights[columnOf(level, i)]!;
         const key = ((Math.round(x / p - .5) + 4096) * 8192 + Math.round(z / p - .5) + 4096) * 8192 + Math.round(y / p - .5) + 4096;
         let site = kept.get(key);
-        if (!site || !Object.is(site.ground, ground)) { site = { ground, bytes: this.site(x, y, z, p, ground, light, lamps) }; fresh++; }
+        if (!site || !Object.is(site.ground, ground)) { site = { ground, bytes: this.site(x, y, z, p, ground, light, lamps, level * sites + i) }; fresh++; }
         now.set(key, site);
-        for (let lobe = 0; lobe < slabs; lobe++) data.set(site.bytes.subarray(4 * lobe, 4 * lobe + 4), byteOf(level, lobe, i));
+        if (this.options.giPacking) {
+          // Four explicit bytes per slab, including sight. No temporary
+          // view for each of 28,672 copies, no alignment or endian assumption.
+          const from = site.bytes;
+          for (let lobe = 0; lobe < slabs; lobe++) {
+            const a = 4 * lobe, b = byteOf(level, lobe, i);
+            data[b] = from[a]!; data[b+1] = from[a+1]!; data[b+2] = from[a+2]!; data[b+3] = from[a+3]!;
+          }
+        } else for (let lobe = 0; lobe < slabs; lobe++) data.set(site.bytes.subarray(4 * lobe, 4 * lobe + 4), byteOf(level, lobe, i));
         if (site.bytes[24]! + site.bytes[25]!) live++;
       }
       // A step back and forth asks for the same again. Far more than two grids' worth is never kept.
@@ -195,7 +233,8 @@ export class ProbeSolver {
     }
   }
 
-  private site(x: number, y: number, z: number, pitch: number, ground: number, light: Light, lamps: readonly Source[]) {
+  private site(x: number, y: number, z: number, pitch: number, ground: number, light: Light, lamps: readonly Source[], slot: number) {
+    if (this.sky && !Object.is(this.sky.heights[slot], ground)) this.sky.valid[slot] = 0;
     const out = new Uint8Array(4 * slabs), { trace, boxes } = this;
     if (boxes.some(b => inside(b, x, y, z))) return out;
     // Under the land: a cellar or a bunker has a ceiling between itself and the soil. Without one the place is buried.
@@ -244,16 +283,27 @@ export class ProbeSolver {
     });
     // Under a roof the world's own light from the sky is taken away, all but a trace (shade.ts). What the windows let in is counted here:
     // the sky and the land seen from this place, and what the walls throw back of them. The same as in a room's own field and in its finished light.
-    const day = new Float32Array(18);
+    let day: Float32Array = new Float32Array(18), start = 0;
     // A lintel, balcony or gutter can block the vertical ray outdoors too.
     // Restore sky only where the room took it away in the first place.
     if (light.day && !under && trace(x, y, z, 0, 1, 0, beyond).box &&
         (!this.rooms || this.rooms.some(room => inRoom(room, x, y, z)))) {
-      roomSkyLight(light.day, trace, day, 1, glass)(x, y, z, 0);
+      const cache = this.key && (this.sky ??= new SkyCache());
+      if (cache?.valid[slot]) {
+        day = cache.values;
+        start = 18 * slot;
+      } else {
+        roomSkyLight(light.day, trace, day, 1, glass)(x, y, z, 0);
+        if (cache) {
+          cache.values.set(day, 18 * slot);
+          cache.heights[slot] = ground;
+          cache.valid[slot] = 1;
+        }
+      }
     }
     const again = 1 / (1 - Math.min(.6, shut));
     for (let i = 0; i < 6; i++) {
-      for (let c = 0; c < 3; c++) out[4 * i + c] = Math.round(255 * Math.sqrt(Math.min(1, again * sums[4 * i + c]! / whole[i]! + day[3 * i + c]!)));
+      for (let c = 0; c < 3; c++) out[4 * i + c] = Math.round(255 * Math.sqrt(Math.min(1, again * sums[4 * i + c]! / whole[i]! + day[start + 3 * i + c]!)));
       out[4 * i + 3] = Math.round(255 * Math.min(1, sums[4 * i + 3]! / whole[i]!));
     }
     // How far it sees along each axis, for whoever asks what stands between a wall and this place.

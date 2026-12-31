@@ -148,6 +148,7 @@ const surface = `
     // Render that stayed behind on some bricks and in the joints.
     float left=texture(fineSheet,vec3(dmgAt*1.7+id.xy,1.)).b+texture(fineSheet,vec3(dmgAt*4.1,1.)).b*.5;
     if(closeSheets)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.26,.215)*vDmgTone.a,.10+.62*smoothstep(.70,.93,left+.10*id.w));
+    ${CloseUp.depthScale ? "if(dmgJoints>0. && closeParts.w>=2.)diffuseColor.rgb*=closeJointLight(.009*joint*dmgJoints*vDmgAmount);" : ""}
   }
   // The torn face between two depths stands so steeply that its place on the wall hardly changes from top to bottom, and a picture laid on
   // by that place would be drawn out in stripes. It is folded up flat instead, by how deep it is and which way it looks.

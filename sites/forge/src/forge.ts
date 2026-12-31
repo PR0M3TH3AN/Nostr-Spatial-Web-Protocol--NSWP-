@@ -6352,6 +6352,7 @@ export class Forge {
     if (blank) this.group.visible = false;
     // Known before the first picture too: behind the stars of an arrival nothing of the world is drawn yet.
     this.renderer ??= this.kit.drawnWith?.renderer ?? null;
+    this.renderer?.domElement?.addEventListener("webglcontextrestored", () => this.terrainBatches.contextRestored());
     this.camera ??= this.kit.drawnWith?.camera ?? null;
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;

@@ -7,7 +7,8 @@
  */
 import { groundAhead } from "./ahead.js";
 import { landscapeBounds } from "./strokes.js";
-import { border,heightsAhead,hillGrid,volumeField,type Tile } from "./residency.js";
+import { border,GridTopology,heightsAhead,hillGrid,volumeField,type Tile } from "./residency.js";
+import { renderDefaults } from "../render-defaults.js";
 import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
@@ -73,6 +74,7 @@ export interface MeshAnswer {
 }
 
 const fields = new BrushCache(), surfaces = new KeptHeights();
+const topology=renderDefaults.baseTopology?new GridTopology():undefined;
 // Five minutes without a change to the ground, and the memory goes back.
 const REST = 300000;
 let rest: ReturnType<typeof setTimeout> | undefined;
@@ -247,7 +249,7 @@ async function make(job: number, recipe: Recipe, key: string, field: Field, dige
     // Coarse profiles use the same signed brush operations. Caves stay exact.
     const f = tile?.surface ? undefined : cellMm===recipe.grid.cellMm ? field(chunk) : tile?.volume ? volumeField(recipe,tile,tile.cy) : undefined;
     const t1 = performance.now();
-    const m = !f && tile ? hillGrid(recipe,tile,visit ? undefined : heights()) : !digest && f?.crosses ? meshChunk(f, cellMm,true,tile?.volume ? recipe.boundsMm : undefined) : null;
+    const m = !f && tile ? hillGrid(recipe,tile,visit ? undefined : heights(),topology) : !digest && f?.crosses ? meshChunk(f, cellMm,true,tile?.volume ? recipe.boundsMm : undefined) : null;
 
     let mesh: MeshAnswer["mesh"] = null;
     const transfer: Transferable[] = [];

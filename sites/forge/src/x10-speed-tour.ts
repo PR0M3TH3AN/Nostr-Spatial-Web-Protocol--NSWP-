@@ -1,4 +1,5 @@
 declare const __x10Try: boolean;
+import { frameProfile } from "./frame-profile.js";
 import { x10Try } from "./address.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { closedAt, parts, whatItCosts, type CostTurn } from "./room-costs-plan.js";
@@ -30,7 +31,9 @@ export function sumOf(spot: CostSpot, turns: CostTurn[], note = ""): Result {
     top.part === "furniture" ? "Furniture" : (parts as Record<string,string>)[top.part];
   const graphics = gpu === undefined ? "graphics time unavailable" : gpu.toFixed(1) + " ms graphics";
   // An unsettled pass can give a rate, but cannot name a reliable winner.
-  return { spot, turns, fps, gpu, line: [spot.name, fps.toFixed(1) + " fps", graphics, note || dearest].join(" · ") };
+  const tail = frameProfile(full);
+  const spikes = tail ? " · p95 " + tail.p95.toFixed(0) + " ms · p99 " + tail.p99.toFixed(0) + " ms" : "";
+  return { spot, turns, fps, gpu, ...(tail ? {tail} : {}), line: [spot.name, fps.toFixed(1) + " fps", graphics, note || dearest].join(" · ") + spikes };
 }
 
 const putOn = "Paused: put the headset on";

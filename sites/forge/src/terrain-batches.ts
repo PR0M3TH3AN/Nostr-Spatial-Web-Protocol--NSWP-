@@ -4,6 +4,7 @@ import * as T from "three";
 import { firstIndex, endIndex, bandIndices } from "./triangle-bands.js";
 import { wireBand } from "./editor-preview.js";
 import { TerrainMesh } from "./visibility.js";
+import { renderDefaults } from "./render-defaults.js";
 import { FarLand } from "./land-far.js";
 import { parseKey } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
@@ -97,8 +98,8 @@ function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
   };
 }
 
-type Member = { mesh:T.Mesh; start:number; count:number; base:number };
-type Packet = { mesh:T.Mesh; indices:Uint16Array; selected:number; bytes:number };
+type Member = { mesh:T.Mesh; source:T.BufferGeometry; index:T.BufferAttribute; version:number; start:number; count:number; base:number };
+type Packet = { mesh:T.Mesh; index:T.BufferAttribute; indices:Uint16Array; version:number; ready:boolean; reset:boolean; selected:number; bytes:number };
 type Cluster = { members:Member[]; packet?:Packet; bound:number; scratch:number };
 const maxPatches = 24; // one bit per patch
 const maxBytes = 5 * 1024 * 1024;
@@ -174,31 +175,42 @@ function pack(members:Member[], remap:Uint16Array) {
   mesh.frustumCulled=false; // individual boxes tested against both eyes below
   mesh.matrixAutoUpdate=false;
   mesh.matrixWorldAutoUpdate=false;
-  return {mesh,indices,selected:(1<<members.length)-1,bytes:vertices*33+indices.byteLength};
+  const index=g.index!;
+  const packet={mesh,index,indices,version:index.version,ready:false,reset:false,selected:(1<<members.length)-1,bytes:vertices*33+indices.byteLength};
+  // Three clears ranges after bufferSubData, but not after the first
+  // bufferData (including a restored context). Both acknowledge the data.
+  index.onUpload(()=>{index.clearUpdateRanges();packet.ready=true;});
+  return packet;
 }
 
 // Rebuild the index prefix only when a whole patch enters or leaves view.
 // Reuse all upload buffers when the visible bit set stays the same.
-function select(packet:Packet, members:Member[], mask:number, remap:Uint16Array) {
-  if(mask===packet.selected)return;
-  const changed=packet.selected^mask;
-  packet.selected=mask;
-  const g=packet.mesh.geometry, index=g.index!;
+function updateIndices(packet:Packet, members:Member[], remap:Uint16Array, prefix:number, start:number, end:number) {
+  const {index}=packet;
   let to=0;
   for(let i=0;i<members.length;i++){
-    if(mask & (1<<i)) {
-      // Until the first changed bit, the previous prefix is still valid.
-      if(changed & ((2<<i)-1))writeIndices(members[i],remap,packet.indices,to);
+    if(packet.selected & (1<<i)) {
+      if(to>=prefix)writeIndices(members[i],remap,packet.indices,to);
       to+=members[i].count;
     }
   }
   index.clearUpdateRanges();
-  index.addUpdateRange(0,to);
+  index.addUpdateRange(start,end-start);
   index.needsUpdate=true;
-  g.setDrawRange(0,to);
+  packet.version=index.version;
 }
 
 export class TerrainBatches {
+  suffix=renderDefaults.terrainSuffix;
+  // Requested bytes, not driver timings. Each quartile counts changes
+  // by the unchanged fraction of the new visible index stream.
+  readonly uploads={changes:0,quartiles:[0,0,0,0],prefixBytes:0,rangeBytes:0,initialBytes:0};
+  contextRestored(){
+    for(const {packet} of this.groups.values())if(packet){
+      packet.ready=false;
+      packet.reset=true;
+    }
+  }
   readonly far=new FarLand();
   private readonly hidden:T.Mesh[]=[];
   private readonly drawn:T.Mesh[]=[];
@@ -260,7 +272,7 @@ export class TerrainBatches {
       if(!group)groups.set(cell+"/"+part,group={members:[],bound:0,scratch:0});
       group.bound+=bound;
       group.scratch=Math.max(group.scratch,vertices);
-      group.members.push({mesh,start:g.drawRange.start,count:g.drawRange.count,base:0});
+      group.members.push({mesh,source:g,index:g.index!,version:g.index!.version,start:g.drawRange.start,count:g.drawRange.count,base:0});
     }
     // Keep both additions below 15% of the original chunk buffers. Small
     // scenes can spend up to one frame's upload allowance instead.
@@ -274,7 +286,8 @@ export class TerrainBatches {
       scratch=Math.max(scratch,group.scratch);
       const prior=old.get(key);
       if(!prior?.packet || prior.members.length!==group.members.length)continue;
-      if(prior.members.every(({mesh,start,count},i)=>group.members[i].mesh===mesh&&group.members[i].start===start&&group.members[i].count===count)){
+      if(prior.members.every(({mesh,source,index,version,start,count},i)=>group.members[i].mesh===mesh&&
+        mesh.geometry===source&&source.index===index&&index.version===version&&group.members[i].start===start&&group.members[i].count===count)){
         groups.set(key,prior);
         old.delete(key);
       }
@@ -296,6 +309,9 @@ export class TerrainBatches {
 
   begin(group:T.Group,view?:T.Frustum|T.FrustumArray,eyes?:T.ArrayCamera) {
     this.stats.groups=this.stats.savedCalls=0;
+    const u=this.uploads;
+    u.changes=u.prefixBytes=u.rangeBytes=u.initialBytes=0;
+    u.quartiles.fill(0);
     if(this.dirty || !view)return;
     let created=0;
     const reclaim=this.pressure;
@@ -304,14 +320,19 @@ export class TerrainBatches {
     for(const cluster of this.groups.values()){
       const {members}=cluster;
       let packet=cluster.packet;
+      if(packet&&(packet.mesh.geometry.index!==packet.index||packet.index.array!==packet.indices||
+          packet.index.version!==packet.version)){
+        this.drop(cluster);
+        packet=undefined;
+      }
       if(!packet){
         if(this.stats.bytes-this.far.bytes+cluster.bound>this.limit){this.pressure=true;continue;}
         if(created+cluster.bound>perFrame || (created && performance.now()-start>1))continue;
       }
-      let mask=0, visible=0;
+      let mask=0, visible=0, count=0;
       for(let i=0;i<members.length;i++){
         const m=members[i].mesh;
-        if(m.visible && m.intersectsFrustum(view)){mask|=1<<i; visible++;}
+        if(m.visible && m.intersectsFrustum(view)){mask|=1<<i; visible++; count+=members[i].count;}
       }
       if(visible<2){
         // Reclaim unseen packets on the normal visibility pass so a turn
@@ -319,6 +340,7 @@ export class TerrainBatches {
         if(reclaim && packet)this.drop(cluster);
         continue;
       }
+      const fresh=!packet;
       if(!packet){
         // Only an actual upload displaces distant cuts. A packet behind
         // the viewer or beyond this frame's upload budget claims nothing.
@@ -327,13 +349,47 @@ export class TerrainBatches {
         group.add(packet.mesh);
         this.stats.bytes+=packet.bytes;
         created+=packet.bytes;
-      }else if(mask!==packet.selected){
-        // A sudden turn can expose many previously cached packets. Keep
-        // uploads bounded and use the source draws until each prefix fits.
-        if(created+packet.indices.byteLength>perFrame || (created && performance.now()-start>1))continue;
-        created+=packet.indices.byteLength;
+        u.initialBytes+=packet.bytes;
       }
-      select(packet,members,mask,this.remap);
+      const changed=mask^packet.selected;
+      // Charge a request on admission. A packet hidden downstream for
+      // many frames must not consume the creation budget on every frame.
+      if(changed||packet.reset){
+        const pending=packet.index.updateRanges[0];
+        // Members retain packing order. All selected bits before the
+        // lowest change already occupy identical slots on the CPU.
+        let prefix=0;
+        for(let bits=mask&((changed&-changed)-1);bits;bits&=bits-1)
+          prefix+=members[31-Math.clz32(bits&-bits)].count;
+        const rewrite=changed!==0&&(!this.suffix||prefix<count);
+        let lo=rewrite?(this.suffix?prefix:0):count,hi=count;
+        if(this.suffix&&pending){
+          lo=rewrite?Math.min(lo,pending.start):pending.start;
+          hi=rewrite?Math.max(hi,pending.start+pending.count):pending.start+pending.count;
+        }
+        // Until a real upload initializes the buffer the whole allocation
+        // is owed. Never admit a change, then discover it exceeds budget.
+        const bytes=packet.reset?packet.bytes:!this.suffix?packet.indices.byteLength:
+          packet.ready?(hi-lo)*2:packet.bytes;
+        if(!fresh){
+          if(created+bytes>perFrame || (created && performance.now()-start>1))continue;
+          created+=bytes;
+          if(!packet.ready)u.initialBytes+=packet.bytes;
+          else{
+            u.rangeBytes+=(hi-lo)*2;
+            u.prefixBytes+=count*2;
+            if(changed){
+              u.changes++;
+              u.quartiles[Math.min(3,Math.floor(4*prefix/count))]++;
+            }
+          }
+        }
+        packet.reset=false;
+        packet.selected=mask;
+        packet.mesh.geometry.setDrawRange(0,count);
+        // Trimming the tail alone leaves any unsent range untouched.
+        if(rewrite)updateIndices(packet,members,this.remap,prefix,lo,hi);
+      }
       packet.mesh.matrixWorld.copy(group.matrixWorld);
       packet.mesh.visible=true;
       this.drawn.push(packet.mesh);

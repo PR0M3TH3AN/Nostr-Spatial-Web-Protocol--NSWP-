@@ -335,7 +335,10 @@ export class LightingProbes {
     if (overview) eye.y = (b.soil?.(eye.x * 1000, eye.z * 1000) || 0) / 1000 + pitch;
     const f = fieldAt(eye.x, eye.y, eye.z, pitch), had = this.ready;
     // A step to the next place asks at once. Whether anything else has changed is looked at now and then.
-    const moved = !had || had.job.probes.pitch !== pitch || [...had.job.probes.near, ...had.job.probes.far].some((v, i) => v !== [...f.near, ...f.far][i]);
+    const previous = had?.job.probes;
+    const moved = !previous || previous.pitch !== pitch ||
+      previous.near[0] !== f.near[0] || previous.near[1] !== f.near[1] || previous.near[2] !== f.near[2] ||
+      previous.far[0] !== f.far[0] || previous.far[1] !== f.far[1] || previous.far[2] !== f.far[2];
     const other = !had || had.state !== b.state || had.land !== b.terrainRevision || had.at !== meshes || this.step !== p.lightStep;
     if (!this.pause && !this.pending && !this.collect && (moved || other || now >= this.next)) {
       this.next = now + 450;

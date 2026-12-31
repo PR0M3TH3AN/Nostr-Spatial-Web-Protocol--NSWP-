@@ -14,6 +14,7 @@ import { goesByItself, has, heldBack, keep, kept, ranAs, send, sendAlone, type R
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
 import { visit } from "./x10-visit.js";
+import { X10Bench } from "./x10-bench.js";
 import { X10Looks } from "./x10-looks.js";
 import { X10Tour, tourSection } from "./x10-speed-tour.js";
 import { shortOrder, type CostSpot, type X10Map } from "./x10-spots.js";
@@ -305,8 +306,9 @@ const HOW = "Stand still and keep looking at the desk. Parts of the room go away
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
 export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = pageAddress()!.search) {
   const room = new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close));
+  let bench:X10Bench|undefined;
   const page = costPage(kit, forge), quick = /^\?tour=guard&costs=short\b/.test(search);
-  const hurry = () => quick && !(forge.inXR && sessionOf(true) === "xr"), timing = () => mood.timing || close.timing;
+  const hurry = () => quick && !(forge.inXR && sessionOf(true) === "xr"), timing = () => mood.timing || close.timing || !!bench?.running;
   let looks: X10Looks | undefined;
   const costs: RoomCosts = new RoomCosts(kit, forge, room, () => timing() || !!looks?.running || softer.running, page, () => hurry() ? short : pace);
   // The tour owns the rig even between rooms, when no CostRun is listening.
@@ -318,10 +320,13 @@ export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, cl
   const rows = costs.rows(/&costs=/.test(search));
   rows.splice(rows.findIndex(r => r.section === SECTION), 0, ...softer.first());
   if (typeof __x10Try !== "undefined" && __x10Try) {
+    bench = new X10Bench(kit,forge,room,page,()=>mood.timing || close.timing || !!looks?.running || costs.running || tour.running || softer.running ||
+      !forge.ready || forge.transitioning || !forge.group.visible || !!forge.sceneFrame || !!forge.benchmarkFrame || !!forge.standingTest || !!kit.crossingActive?.(),()=>hurry()?short:pace);
+    forge.group.userData.x10Bench=bench;
     looks = new X10Looks(kit.controls, close, mood, room, page, () => timing() || costs.running || tour.running || softer.running ||
       !forge.ready || forge.transitioning || !forge.group.visible || !!forge.sceneFrame || !!forge.benchmarkFrame || !!forge.standingTest || !!kit.crossingActive?.());
   }
-  kit.controls.add(...(looks?.rows() ?? []), ...rows, ...tour.rows(), ...softer.rows());
+  kit.controls.add(...(looks?.rows() ?? []), ...rows, ...tour.rows(), ...softer.rows(), ...(bench?.rows() ?? []));
   forge.group.userData.softer = softer;
   forge.group.userData.x10Tour = tour;
   // Where a trial and a list of tests that start by themselves find it: start(), stop(), and a promise for the end.

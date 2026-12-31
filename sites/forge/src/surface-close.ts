@@ -15,14 +15,15 @@ import { pixelWork } from "./pixel-work.js";
 // comparison. No texture slot of its own.
 const f = (n: number) => n.toFixed(4);
 
+import { renderDefaults } from "./render-defaults.js";
 declare const __x10Try: boolean;
-const x10 = typeof __x10Try !== "undefined" && __x10Try;
+const adjustableDepth = renderDefaults.reliefDepth !== 1 || (typeof __x10Try !== "undefined" && __x10Try);
 
 // Reuse the fourth component of an existing vector. The room controls and
 // comparison trials can still replace the original three strengths together.
 function strengths() {
-  if (!x10) return { value: [1, 1, 1] };
-  let parts = [1, 1, 1, 1];
+  if (!adjustableDepth) return { value: [1, 1, 1] };
+  let parts = [1, 1, 1, renderDefaults.reliefDepth];
   return {
     get value() { return parts; },
     set value(next: number[]) { parts = next.length === 3 ? [...next, parts[3]!] : next; },
@@ -33,15 +34,18 @@ export type ClosePart = "micro" | "depth" | "lean";
 export class CloseUp {
   /** Whether walls are built with any of it (FineWalls.closeUp). In every world, from the start: no level and no address asks for it. */
   on = true;
-  /** X10 only. Both programs keep the same inputs while the visitor compares the two looks. */
-  static readonly depthScale = x10 ? "*closeParts.w" : "";
-  set enhanced(on: boolean) { if (x10) this.uniforms.closeParts.value[3] = on ? 1.4 : 1; }
-  get enhanced() { return x10 && this.uniforms.closeParts.value[3]! > 1; }
+  /** Both programs keep the same inputs while the visitor compares the two looks. */
+  static readonly depthScale = adjustableDepth ? "*closeParts.w" : "";
+  set enhanced(on: boolean) { this.parallax = on ? 1.4 : 1; }
+  get enhanced() { return this.parallax > 1; }
+  set parallax(depth: 1 | 1.4 | 2 | 3) { if (adjustableDepth) this.uniforms.closeParts.value[3] = depth; }
+  get parallax(): number { return adjustableDepth ? this.uniforms.closeParts.value[3]! : 1; }
+  get reachScale() { return this.parallax === 3 ? 1.5 : this.parallax === 2 ? 1.25 : 1; }
   /** All of it, in the kind this device draws. A room's own switches (close-room-stop.ts) change it, and it comes back when one leaves. */
   open(lean: boolean) {
     this.uniforms.closeParts.value = [1, 1, 1];
     this.uniforms.closeCheap.value = lean;
-    this.reach = lean ? .75 : 1;
+    this.reach = (lean ? .75 : 1) * this.reachScale;
   }
   readonly uniforms = {
     /** How strong each part is: micro, depth, lean. */
@@ -102,14 +106,15 @@ float closeBrickEdge(vec2 p,out float id){
 }
 vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
   float id,edge=closeBrickEdge(p,id),h=0.,side=0.;
-  ${x10 ? `float deep=.009*closeParts.w;
+  ${adjustableDepth ? `float deep=.009*closeParts.w;
   // The flat center has neither a joint nor a slope. Stay above the mortar and
   // skip the three other edge evaluations, keeping the same brick number.
   if(edge<=-.005){slope=vec2(0.);return vec4(p,0.,id);}` : "const float deep=.009;"}
   // Seen flat, from further away, there is no way down to follow.
   if(edge>0. && dot(s,s)>0.){
     float was=edge;
-    float step1=closeCheap?.5:.2;
+    // Keep the steps short in a deeper joint even on the headset.
+    float step1=closeCheap${adjustableDepth ? " && closeParts.w<2." : ""}?.5:.2;
     for(float i=1.;i*step1<1.01;i++){
       float now=closeBrickEdge(p+s*deep*i*step1,id);
       // Back to where between the two steps it went in.
@@ -162,10 +167,16 @@ void closeTrowel(vec2 p,float point,float near,inout vec4 grain,inout vec2 slope
 }
 `;
   static readonly pars = `
-uniform ${x10 ? "vec4" : "vec3"} closeParts;
+uniform ${adjustableDepth ? "vec4" : "vec3"} closeParts;
 uniform vec4 closeRange;
 uniform bool closeSheets;
-float closeLean=0.;
+${adjustableDepth ? `// A long mortar groove sees less of the sky as its depth increases.
+ // For a slot with a 5 mm half width its visible fraction is cos(atan(depth/.005)).
+float closeJointLight(float depth){
+  float ratio=depth*closeParts.w/.005;
+  return 1.-.2*(closeParts.w-1.)*(1.-inversesqrt(1.+ratio*ratio));
+}
+` : ""}float closeLean=0.;
 // Laid on when the room's light has been bent to fit the screen, so that a bright wall keeps its relief: the grain's own tone, and how
 // much more or less than a flat wall it gets from the lamps.
 float closeTone=1.,closeGain=1.;
@@ -251,7 +262,7 @@ ${CloseUp.solids}${CloseUp.trowel}`;
 
   /** Inside the fine sheet's own read, where the kind of material is known. */
   static readonly sample = `
-    if(closeSheets){${x10 ? `
+    if(closeSheets){${adjustableDepth ? `
       // The rounded masonry lip already fades with fineClose. Add only the
       // extra height, leaving broad material normals and imported maps alone.
       if(blocks || (panels && surfaceKind<6.))fineSlope+=fineEdge*gain*(closeParts.w-1.);` : ""}
@@ -289,12 +300,12 @@ ${CloseUp.solids}${CloseUp.trowel}`;
           grown=.8+.4*sin(on.x*3.1+fineOffset.x*30.)*sin(on.y*17.+on.x*1.3);
         }
         float slice=(blocks || brick) ? ${closeSlice("brick")}. : (wood ? ${closeSlice("boards")}. : (plaster ? ${closeSlice("plaster")}. : kind+${closeSlice("wood")}.));
-        ${x10 ? `// At zero grain strength wide splits and trowel strokes can still show.
+        ${adjustableDepth ? `// At zero grain strength wide splits and trowel strokes can still show.
         // Their own reads use explicit gradients, as does this one.
         vec4 grain=vec4(0.);
         if(near>0.){
           grain=` : "vec4 grain="}textureGrad(fineSheet,vec3((turn*on)*per,slice),(turn*grainX)*per,(turn*grainY)*per);
-        grain=(grain-128./255.)*(255./127.)*near*grown*(.75+.35*clamp(abs(micro.b)*2.,0.,1.));${x10 ? "\n        }" : ""}
+        grain=(grain-128./255.)*(255./127.)*near*grown*(.75+.35*clamp(abs(micro.b)*2.,0.,1.));${adjustableDepth ? "\n        }" : ""}
         if(wood){
           // The same strokes three times as large, for the long splits and wide pores one sees from a step away: there the fine ones are too small.
           vec2 wide=per*.31;
@@ -310,7 +321,7 @@ ${CloseUp.solids}${CloseUp.trowel}`;
         }
         // Along a board the sheet is drawn longer, so what rises there rises more gently.
         if(wood)grain.r*=${f(boardSpan[1] / boardSpan[0])};
-        vec2 slope=grain.rg*turn*1.05;${x10 ? "\n        if(brick || blocks || (poured && styleId<6. && surfaceKind<8. && plasterSlot[fineSlot]<-.5))slope*=closeParts.w;" : ""}
+        vec2 slope=grain.rg*turn*1.05;${adjustableDepth ? "\n        if(brick || blocks || (poured && styleId<6. && surfaceKind<8. && plasterSlot[fineSlot]<-.5))slope*=closeParts.w;" : ""}
         if(plaster)closeTrowel(fineUV,point,broad,grain,slope);
         closeTone=1.+grain.b*.62;
         if(wood && abs(endAt)<.02){
@@ -330,6 +341,10 @@ ${CloseUp.solids}${CloseUp.trowel}`;
         fineSlope+=slope;
       }
     }
+    ${adjustableDepth ? `if(brick && closeParts.w>=2. && closeSheets){
+      float depth=.0016*closeMortar.x*closeParts.y*fineWeight*(1.-smoothstep(closeRange.z,closeRange.w,closeFar));
+      closeTone*=closeJointLight(depth);
+    }` : ""}
     fineSlope+=closeSlope;
 `;
 

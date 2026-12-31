@@ -1,10 +1,11 @@
+import { renderDefaults } from "./render-defaults.js";
 import { waterTurns } from "./landscape.js";
 import {slots} from "./environment.js";
 import {pavements,streets} from "./road-data.js";
 import {CoatingShader,layerGLSL} from "./coating-shader.js";
 import {banks} from "./environment.js";
 import {highland,stones,soils,covers,mineralColors} from "./geology.js";
-import {LandLayers,landGLSL,landHeadGLSL} from "./terrain-shader.js";
+import {LandLayers,landGLSL,landHeadGLSL,landSource} from "./terrain-shader.js";
 import * as T from "three";
 import { waters, cliffAngle, regionPaint, type Paint } from "./catalog.js";
 
@@ -90,6 +91,13 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     soil = new T.Color();
   const terrainPressure={value:0};
   const land=new LandLayers();
+  let direct=renderDefaults.landFast;
+  const layout=()=>direct?land.worldLayers:0;
+  const setLand=(p:Paint)=>{
+    const before=layout();
+    land.set(p);
+    if(layout()!==before)mat.needsUpdate=true;
+  };
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const regions={value:null as T.DataTexture|null},regionOn={value:false},regionWidth={value:64};
   // Shared with GroundBaker, which fills the textures and flips the switches.
@@ -213,8 +221,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       }`;
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
-  mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5");
+  mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
+    (layout()?"-layers-"+layout():"");
   mat.onBeforeCompile = (shader, renderer) => {
+    const count=layout();
     prepare(shader, renderer);
     // Share coatNoise so the probe volume costs no extra terrain sampler slot.
     coating.bind(shader,weatherTile());
@@ -329,14 +339,16 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       float oSlope,oHeight,oShade,oStack,oRipples;
       int oSlot;
       // The maker's own list of materials by slope and height, or the four rules of every world without one.
-      if(forgeLandOn){
+      ${count?`{
+        ${landSource(count)}
+      }`:`if(forgeLandOn){
         ${landGLSL}
       }else{
         ${groundGLSL}
         ${regionGLSL}
         oGround=groundColor;oCover=cover;oEarth=earth;oStrata=strata;oSand=sand;
         oSlope=slope;oHeight=forgeHeight;oShade=forgeShade;oStack=stackWeight;oRipples=ripples;oSlot=coatSlot;
-      }
+      }`}
       vec3 groundColor=oGround,cover=oCover,earth=oEarth,strata=oStrata,sand=oSand;
       float slope=oSlope,forgeHeight=oHeight,forgeShade=oShade,stackWeight=oStack,ripples=oRipples;
       int coatSlot=oSlot;
@@ -529,12 +541,17 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(forgeBakeOut)gl_FragColor=vec4(forgeAlbedo,1.);`);
 
   };
-  return Object.assign(mat, {
+  const material=Object.assign(mat, {
     coating,terrainPressure,bake,
     /** The map and the pigments the ground is painted from, for the picture of it on the water. */
     pigments:<Pigments>{layers:map,painted:enabled,edges,slopes:limits,kind,climate,shore:shoreColor,grass,rock,soil,bedrock:geological,sediment,carpet,sand:beach},
     /** Only the ground materials by slope and height: what a slider in the terrain editor moves. Saves and compiles nothing. */
-    land(p:Paint){land.set(p);},
+    land:setLand,
+    landFast(on:boolean){
+      const before=layout();
+      direct=on;
+      if(layout()!==before)mat.needsUpdate=true;
+    },
     roads(texture:T.DataTexture|null){
       if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;
       roads.value=texture;roadOn.value=!!texture;
@@ -568,9 +585,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       if(f?.accent?.color!==undefined)accent.setHex(f.accent.color);
       // A set left undefined shades as the world, so a stray stroke changes nothing.
       sets.forEach((set,i)=>groundSet(regionPaint(p,i+1),set));
-      land.set(p);
+      setLand(p);
     },
   });
+  return Object.defineProperty(material,"landFastEnabled",{get:()=>direct}) as typeof material & {readonly landFastEnabled:boolean};
 }
 
 // The uniforms of one ground layering: kinds, snow and moisture, colours,

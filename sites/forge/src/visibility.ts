@@ -1,3 +1,5 @@
+import { publishSlots } from "./instance-updates.js";
+import { renderDefaults } from "./render-defaults.js";
 import { viewCentre } from "./editor-eye.js";
 import * as T from "three";
 import { onScreen } from "./level-blend.js";
@@ -7,6 +9,8 @@ export const perPlant = ["forgeFade", "forgeLevel"] as const;
 // Test both eyes once. The light's shadow pass and all gameplay still have
 // the complete batch. Only the colour draw uses the visible prefix.
 export class ViewInstances extends T.InstancedMesh {
+  instanceRanges=renderDefaults.instanceRanges;
+  private lastChanged=0;
   private selected = -1;
   private original = -1;
   /** Used again at every look, so that walking leaves nothing behind to clear away. */
@@ -103,6 +107,7 @@ export class ViewInstances extends T.InstancedMesh {
     return slot;
   }
   private exchange(a:number,b:number,own:readonly T.InstancedBufferAttribute[]) {
+    if(this.instanceRanges)this.lastChanged=Math.max(this.lastChanged,a+1,b+1);
     if(this.struck){
       const x=this.struck.get(a),y=this.struck.get(b);
       if(x||y){
@@ -179,6 +184,7 @@ export class ViewInstances extends T.InstancedMesh {
     const own = this.own;
     own.length = 0;
     for (const name of perPlant) { const attr = g.getAttribute(name) as T.InstancedBufferAttribute | undefined; if (attr) own.push(attr); }
+    this.lastChanged=0;
     let end = this.count, first = end;
     for (let i=0; i<end;) {
       if (this.inView(i, scale, view)) { i++; continue; }
@@ -191,10 +197,11 @@ export class ViewInstances extends T.InstancedMesh {
     }
     if(this.nearFirst && camera && end>1)first=Math.min(first,this.order(end,camera,own));
     if (first < this.count) {
-      upload(this.instanceMatrix, this.count);
+      const send=this.instanceRanges?publishSlots:upload;
+      send(this.instanceMatrix,this.count,first,this.lastChanged);
       this.boundVersion = this.instanceMatrix.version;
-      if (this.instanceColor) upload(this.instanceColor, this.count);
-      for (const attr of own) upload(attr, this.count);
+      if (this.instanceColor) send(this.instanceColor,this.count,first,this.lastChanged);
+      for (const attr of own) send(attr,this.count,first,this.lastChanged);
     }
     return this.selected = end;
   }

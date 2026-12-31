@@ -23,7 +23,7 @@ try {
   page.setDefaultTimeout(110000);
   page.on("pageerror", e=>errors.push(e.message));
   page.on("console", m=>{if(m.type()==="error" || /GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push(m.text().slice(0,300));});
-  await page.goto(origin+"/x10/");
+  await page.goto(origin+"/x10/"+(process.argv[4]==="--bench"?"?costs=short":""));
   await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"] && window.__forge.theForge().group.userData.costs);
   await page.evaluate(()=>{ window.__xr.position.set(0,1.6,0); window.__nswpTest.controls.run("vr"); });
   await page.waitForFunction(()=>{
@@ -39,6 +39,12 @@ try {
   assert.equal(hardware.views.length,2);
   if(process.argv[4]==="--looks"){
     await (await import("./forge-x10-looks.mjs")).compareLooks(page,out);
+    assert.deepEqual(errors,[]);
+  } else if(process.argv[4]==="--pixels"){
+    await (await import("./forge-x10-bench.mjs")).compareShaders(page,out);
+    assert.deepEqual(errors,[]);
+  } else if(process.argv[4]==="--bench"){
+    await (await import("./forge-x10-bench.mjs")).bench(page,out);
     assert.deepEqual(errors,[]);
   } else await tour();
 

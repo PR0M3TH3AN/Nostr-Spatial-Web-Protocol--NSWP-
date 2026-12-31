@@ -1,4 +1,5 @@
 import * as T from "three";
+import {finishMirrorFace} from "./mirror-depth.js";
 import { beforeTorch } from "./torch-shines.js";
 import { without } from "./light-programs.js";
 import type { Blockout } from "./blockout.js";
@@ -221,6 +222,7 @@ export class RoomCapture {
         renderer.setRenderTarget(this.raw,this.cursor);
         renderer.clear();
         renderer.render(this.scene,this.camera.children[this.cursor++] as T.Camera);
+        finishMirrorFace(renderer,this.raw,this.cursor-1);
       }else{
         // This target can now be reused. The displayed cube stays live.
         u.roomJoin.value=false;

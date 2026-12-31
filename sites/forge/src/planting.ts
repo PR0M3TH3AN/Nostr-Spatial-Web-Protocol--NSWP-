@@ -1,3 +1,5 @@
+import { renderDefaults } from "./render-defaults.js";
+import { OpaqueCrowns } from "./opaque-crowns.js";
 import { flora, isGrown, isLow, tallness } from "./flora.js";
 import { glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
 import { clumps, growClump, type ClumpName } from "./clump-recipe.js";
@@ -282,6 +284,20 @@ function* standing(trunks:Iterable<Instance>){
 export class Planting {
   readonly batches = new Map<string, T.InstancedMesh>();
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true });
+  private ranged=renderDefaults.instanceRanges;
+  get instanceRanges(){return this.ranged;}
+  set instanceRanges(on:boolean){
+    if(this.ranged===on)return;
+    this.ranged=on;
+    for(const mesh of this.batches.values())if(mesh instanceof ViewInstances)mesh.instanceRanges=on;
+  }
+  readonly crowns: OpaqueCrowns;
+  get opaqueCrowns() { return this.crowns.enabled; }
+  set opaqueCrowns(on:boolean) {
+    if(on===this.crowns.enabled)return;
+    this.crowns.enabled=on;
+    for(const mesh of this.batches.values())this.crowns.select(mesh);
+  }
   private instances: Instance[] = [];
   private readonly closeTrees: Instance[] = [];
   private readonly closeCover: Instance[] = [];
@@ -1100,7 +1116,7 @@ export class Planting {
     if(initialEye) {this.head.copy(initialEye); this.viewed=true;}
     border(coverNear,Infinity,this.borders[Edge.Low]);
     border(coverMiddle,Infinity,this.borders[Edge.LowFar]);
-    const prepare = (shader:T.WebGLProgramParametersWithUniforms, blades=false) => {
+    const prepare = (shader:T.WebGLProgramParametersWithUniforms, blades=false, solid=false) => {
       blendUniforms(shader.uniforms,...this.eyes);
       shader.uniforms.forgeCoverFade=this.coverFade;
       shader.uniforms.forgeFadeClock=this.fadeClock;
@@ -1123,10 +1139,11 @@ export class Planting {
         `);
       // Complementary coverage, opaque depth writes and no sorted alpha pass.
       shader.fragmentShader=woodPars+shader.fragmentShader.replace("#include <lights_fragment_begin>",blades?bladeLighting:leafLighting);
-      if (blades) return;
+      if (blades || solid) return;
       shader.fragmentShader=blendFragmentPars+shader.fragmentShader.replace("#include <clipping_planes_fragment>","#include <clipping_planes_fragment>\n"+blendFragment);
     };
     this.material.onBeforeCompile=shader=>prepare(shader);
+    this.crowns = new OpaqueCrowns(this.material,shader=>prepare(shader,false,true));
     this.grass = new Grass(shader=>prepare(shader,true));
     if (plantStart) this.grass.on = this.modern;
   }
@@ -1354,6 +1371,7 @@ export class Planting {
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
       const batch = mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
       // A whole tree's leaves cover what is behind them. At most a few dozen trees are whole at a time.
+      batch.instanceRanges=this.ranged;
       batch.nearFirst = p.trunk>0 && detail===2 && !far;
       mesh.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(3*mesh.instanceMatrix.count),3));
       mesh.geometry.setAttribute("forgeLevel",new T.InstancedBufferAttribute(new Float32Array(3*mesh.instanceMatrix.count),3));
@@ -1411,6 +1429,7 @@ export class Planting {
         }
         continue;
       }
+      if(this.opaqueCrowns)this.crowns.select(mesh);
       this.send(mesh.instanceMatrix,mesh.count);
       this.send(mesh.instanceColor!,mesh.count);
       for(const name of perPlant)this.send(mesh.geometry.getAttribute(name) as T.InstancedBufferAttribute,mesh.count);

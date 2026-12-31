@@ -16,6 +16,7 @@ const BINDING = 0;
 export class LandLayers {
   readonly on = { value: false };
   private data = new Float32Array(LAND_FLOATS);
+  get worldLayers(){return this.on.value?this.data[0]:0;}
   private gl?: WebGL2RenderingContext;
   /** Called as the material's program is made, and again after a lost context. */
   bind(renderer?: Pick<T.WebGLRenderer, "getContext">) {
@@ -57,11 +58,86 @@ export const landHeadGLSL = `
         return up<0.?180.-d:d;
       }
 `;
+// The default and fixed-offset paths use exactly the same arithmetic,
+// order and early-out thresholds. Only the world count is specialized.
+// Artist edits still replace the data in the same uniform block.
+const shadeLayer=`
+          // packLand gives the base all remaining coverage. Open bounds
+          // (+/-1e4) saturate even at maximum breakup and fade.
+          vec4 c=forgeLand[at+2];
+          float w=left;
+          if(i+1<layers){
+            vec4 a=forgeLand[at],b=forgeLand[at+1];
+            float ragged=edgeNoise*c.w;
+            vec2 k=vec2(1.);
+            if(b.x>-1e4||b.y<1e4)
+              k.y=clamp(min(p.y+ragged*(8.+2./b.z)-b.x,b.y-p.y-ragged*(8.+2./b.z))*b.z+.5,0.,1.);
+            if(k.y>0.&&(a.x>-1e4||a.y<1e4)){
+              float deg=forgeDegrees(clamp(vUp+ragged,-1.,1.));
+              k.x=clamp(min(deg-a.x,a.y-deg)*a.z+.5,0.,1.);
+            }
+            k*=k*(3.-2.*k);
+            w=k.x*k.y;
+            if(a.w<1.)w*=clamp((a.w-patches)*5.+a.w,0.,1.);
+            // Wear can still expose rock outside either band.
+            if(b.w>0.)w=max(w,smoothstep(b.w-.23,b.w+.24,exposure));
+            w*=left;
+          }
+          if(w>.002){
+            left-=w;
+            w*=share;
+            vec4 f=forgeLand[at+5];
+            oGround+=w*c.rgb*(f.x+dot(noiseA,forgeLand[at+3])+dot(noiseB,forgeLand[at+4])+f.w*bed.r);
+            bump+=w*f.y;
+            rippled+=w*forgeLand[at+4].w;
+            if(w>most){most=w;mostSlot=f.z;}
+          }`;
+const dynamicArea=`
+        int layers=int(forgeLand[0][area]);
+        int at=1+area*${maxGroundLayers * row};
+        float left=1.;
+        for(int i=0;i<${maxGroundLayers};i++){
+          if(i>=layers||left<.004)break;
+          ${shadeLayer}
+          at+=${row};
+        }`;
+
+function layerStack(n:number){
+  if(!n)return `
+      for(int pass=0;pass<2;pass++){
+        float share=pass==0?1.-landW:landW;
+        if(share<.004)continue;
+        int area=pass==0?0:landSet;
+        ${dynamicArea}
+      }`;
+  // The first pass always uses area zero. Unroll it so the GPU can
+  // address each row directly, including the unconditional bottom.
+  const steps=Array.from({length:n},(_,i)=>`
+        if(left>=.004){
+          const int i=${i},at=${1+i*row};
+          ${shadeLayer}
+        }`).join("");
+  return `
+      if(1.-landW>=.004){
+        float share=1.-landW;
+        const int layers=${n};
+        float left=1.;
+        ${steps}
+      }
+      if(landW>=.004){
+        float share=landW;
+        int area=landSet;
+        ${dynamicArea}
+      }`;
+}
+
 /**
  * One area's layers, from the top down until the pixel is covered. Two or three of eight are usually worked out, and
  * none of it reads a texture. Uses the noise and pattern names weathering.ts has at that place.
  */
-export const landGLSL = `
+export function landSource(worldLayers:number){
+  const stack=layerStack(worldLayers);
+  return `
       float grain=bed.g+seam.g-1.;
       float chip=smoothstep(.05,.22,abs(bed.r-seam.r));
       float ridges=smoothstep(.25,.85,seam.a);
@@ -100,48 +176,7 @@ export const landGLSL = `
       }
       oGround=vec3(0.);
       float bump=0.,rippled=0.,most=0.,mostSlot=-1.;
-      for(int pass=0;pass<2;pass++){
-        float share=pass==0?1.-landW:landW;
-        if(share<.004)continue;
-        int area=pass==0?0:landSet;
-        int layers=int(forgeLand[0][area]);
-        int at=1+area*${maxGroundLayers * row};
-        float left=1.;
-        for(int i=0;i<${maxGroundLayers};i++){
-          if(i>=layers||left<.004)break;
-          // packLand gives the base all remaining coverage. Open bounds
-          // (+/-1e4) saturate even at maximum breakup and fade.
-          vec4 c=forgeLand[at+2];
-          float w=left;
-          if(i+1<layers){
-            vec4 a=forgeLand[at],b=forgeLand[at+1];
-            float ragged=edgeNoise*c.w;
-            vec2 k=vec2(1.);
-            if(b.x>-1e4||b.y<1e4)
-              k.y=clamp(min(p.y+ragged*(8.+2./b.z)-b.x,b.y-p.y-ragged*(8.+2./b.z))*b.z+.5,0.,1.);
-            if(k.y>0.&&(a.x>-1e4||a.y<1e4)){
-              float deg=forgeDegrees(clamp(vUp+ragged,-1.,1.));
-              k.x=clamp(min(deg-a.x,a.y-deg)*a.z+.5,0.,1.);
-            }
-            k*=k*(3.-2.*k);
-            w=k.x*k.y;
-            if(a.w<1.)w*=clamp((a.w-patches)*5.+a.w,0.,1.);
-            // Wear can still expose rock outside either band.
-            if(b.w>0.)w=max(w,smoothstep(b.w-.23,b.w+.24,exposure));
-            w*=left;
-          }
-          if(w>.002){
-            left-=w;
-            w*=share;
-            vec4 f=forgeLand[at+5];
-            oGround+=w*c.rgb*(f.x+dot(noiseA,forgeLand[at+3])+dot(noiseB,forgeLand[at+4])+f.w*bed.r);
-            bump+=w*f.y;
-            rippled+=w*forgeLand[at+4].w;
-            if(w>most){most=w;mostSlot=f.z;}
-          }
-          at+=${row};
-        }
-      }
+      ${stack}
       oGround*=1.-.19*exposure;
       oHeight=closeUp*(grainHeight*.005+(seam.r-.5)*.009+(bed.b-.5)*.018*bump+wave*rippled*.022)*terrainCoverage;
       oSlope=1.-smoothstep(forgeSlopes.x,forgeSlopes.y,vUp+fleck*forgeEdges);
@@ -160,3 +195,5 @@ export const landGLSL = `
         oStrata=mix(forgeBedrock,forgeRock,.19)*(.6+.3*chip+.3*grain+.2*ridges);
       }
 `;
+}
+export const landGLSL=landSource(0);

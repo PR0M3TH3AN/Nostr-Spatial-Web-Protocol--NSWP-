@@ -55,7 +55,8 @@ export class HeadsetClock {
 export const lasts = (planned: number, kinds: number, p: Pace = pace) => planned * (p.settleMs + p.countMs + 400) + kinds * p.warmMs;
 
 export type CostEnd<N extends string = Away> = { turns: CostTurn<N>[]; /** The whole order, in turns. */ order: N[]; /** Why it ended early, in words, or nothing. */ why: string; /** Local only, never a field in a report. */ stillChanging?: string; /** Parts for which other shaders had to be made: all of them were, before the first turn. */ made: N[]; overlap: boolean | null };
-type Counting = { from: number; last: number; frames: number; longest: number; work: number; worked: number; draws: number; triangles: number; programs: number | null; load: ReturnType<CostPage["load"]> };
+import { recordIntervals } from "./frame-profile.js";
+type Counting = { gaps?: number[]; from: number; last: number; frames: number; longest: number; work: number; worked: number; draws: number; triangles: number; programs: number | null; load: ReturnType<CostPage["load"]> };
 
 export type RunRoom<N extends string> = Pick<CostRoom, "ready" | "waitingFor" | "inPlace" | "lend"> & { away(what: N | "full"): void };
 
@@ -99,6 +100,7 @@ export class MeasuredRun<N extends string> {
     this.done = new Promise((finished) => { this.finished = finished; });
     this.xr = page.inXR(); this.picture = page.picture(); this.interruptions = page.interruptions();
   }
+  get countingFrames() { return this.phase==="count" && this.running; }
   get at() { return this.turns.length; }
   get running() { return !this.over; }
   start() {
@@ -255,6 +257,7 @@ export class MeasuredRun<N extends string> {
     const c = this.count!, gap = now - c.last;
     // As good as gone for a while: BitPulse takes no such turn either.
     if (gap > longestMs) return this.spoil(now);
+    if (typeof __x10Try !== "undefined" && __x10Try) (c.gaps ??= []).push(gap);
     c.last = now; c.frames++; c.longest = Math.max(c.longest, gap); c.draws += draws; c.triangles += triangles;
     if (Number.isFinite(work)) { c.work += work; c.worked++; }
     if (!this.stillChanging) {
@@ -281,6 +284,7 @@ export class MeasuredRun<N extends string> {
       cpuMs: c.worked ? c.work / c.worked : null, draws: c.draws / c.frames, triangles: c.triangles / c.frames, programs: c.programs,
       ...(said?.drawn && { drawn: said.drawn }),
     });
+    if (c.gaps) recordIntervals(this.turns[this.turns.length-1]!, c.gaps);
     this.afterTurn();
     if (this.alreadyHeld) this.delay += Math.max(0, c.from - this.turnStart! - this.p.settleMs - 250);
     this.turnStart = undefined;

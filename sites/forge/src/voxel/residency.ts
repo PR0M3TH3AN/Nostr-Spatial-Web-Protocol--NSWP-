@@ -264,15 +264,40 @@ export function* heightsAhead(r:Recipe,p:Patch,keep:KeptHeights):Generator<undef
   }
 }
 
-export function hillGrid(r:Recipe,p:Patch,keep?:KeptHeights):ChunkMesh {
+// Only the base uint16 grid has this winding. Border stitching moves
+// vertices and normals, but never changes connectivity. Neither a volume
+// mesh nor an attribute-dependent simplified cut can use this table.
+type Cells=NonNullable<Patch["cells"]>|32;
+function gridIndices(cells:Cells){
+  const n=cells+1,indices=new Uint16Array(cells*cells*6);
+  let k=0;
+  for(let z=0;z<cells;z++)for(let x=0;x<cells;x++){
+    const i=z*n+x;
+    indices[k++]=i; indices[k++]=i+n; indices[k++]=i+1;
+    indices[k++]=i+1; indices[k++]=i+n; indices[k++]=i+n+1;
+  }
+  return indices;
+}
+export class GridTopology {
+  private readonly patterns=new Map<Cells,Uint16Array>();
+  copy(cells:Cells){
+    if(cells!==8&&cells!==16&&cells!==32)return gridIndices(cells);
+    let pattern=this.patterns.get(cells);
+    if(!pattern)this.patterns.set(cells,pattern=gridIndices(cells));
+    // A base-only result transfers its index buffer to the main thread.
+    // Never return, transfer or detach a worker-owned template.
+    return pattern.slice();
+  }
+}
+
+export function hillGrid(r:Recipe,p:Patch,keep?:KeptHeights,topology?:GridTopology):ChunkMesh {
   const cells=p.cells??32, step=p.span/cells, n=cells+1, stride=n+2;
   const sampleHeight=profileHeight(r,p.x,p.z,p.span,keep);
   const h=new Float64Array(stride*stride);
   for(let z=-1;z<=n;z++) for(let x=-1;x<=n;x++)
     h[(z+1)*stride+x+1]=sampleHeight((p.x+x*step)*1000,(p.z+z*step)*1000);
   const positions=new Float32Array(n*n*3), normals=new Float32Array(n*n*3);
-  const relief=new Uint8Array(n*n*2), indices=new Uint16Array(cells*cells*6);
-  let k=0;
+  const relief=new Uint8Array(n*n*2),indices=topology?topology.copy(cells):gridIndices(cells);
   for(let z=0;z<n;z++) for(let x=0;x<n;x++){
     const i=z*n+x,j=(z+1)*stride+x+1;
     positions[3*i]=p.x+step*x;
@@ -287,10 +312,6 @@ export function hillGrid(r:Recipe,p:Patch,keep?:KeptHeights):ChunkMesh {
     const curve=(h[j-1]+h[j+1]+h[j-stride]+h[j+stride]-4*h[j])*.25/(step*len);
     relief[i*2]=Math.round(255*Math.max(0,Math.min(1,curve*1.35)));
     relief[i*2+1]=Math.round(255*Math.max(0,Math.min(1,(.24+curve)*dy/len)));
-    if(x<cells && z<cells){
-      indices[k++]=i; indices[k++]=i+n; indices[k++]=i+1;
-      indices[k++]=i+1; indices[k++]=i+n; indices[k++]=i+n+1;
-    }
   }
   const m={positions,normals,indices,relief,wear:new Uint8Array(n*n),key:[p.x/p.span,0,p.z/p.span].join()};
   border(r,p,m,sampleHeight);

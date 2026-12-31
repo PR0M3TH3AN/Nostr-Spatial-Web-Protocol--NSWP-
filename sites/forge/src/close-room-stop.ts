@@ -1,3 +1,4 @@
+import { renderDefaults } from "./render-defaults.js";
 // "Close-up detail" in the guard room's tour stop: the switches in Travel, and a timed run through the parts for a headset. On
 // when one arrives with the room's finished light, as the evening is (quest-stops.ts).
 import type { UiAction } from "nswp-sdk/ui";
@@ -21,7 +22,9 @@ import { chooseThings, lean } from "./things-choice.js";
 import { WetFloor, wetModes, type WetMode } from "./wet-floor.js";
 
 export type CloseSetup = {
-  /** Stronger relief for the X10 visual comparison. */ enhanced?: boolean;
+  /** X10 compares the original (false) and 1.4× (true) with deeper relief.
+   * Keep all four in one setting so timed tours borrow and restore them together. */
+  enhanced?: boolean | 2 | 3;
   /** Half-millimetre grain on the walls. */ grain: boolean;
   /** Holes in the concrete and joints between bricks that one can look into. */ depth: boolean;
   /** The relief is shaded by where the lamps are. */ relief: boolean;
@@ -86,11 +89,12 @@ export class CloseRoom {
       (s.mirror !== "full" || (probe.uniforms.roomAuto.value && probe.uniforms.roomMix.value >= 1));
   }
   apply(s: CloseSetup) {
-    const { close } = this.b.coatings.fine!, rooms = this.b.coatings.shade.rooms, far = s.distance / 100;
+    const { close } = this.b.coatings.fine!, rooms = this.b.coatings.shade.rooms;
+    close.parallax = s.enhanced === 2 || s.enhanced === 3 ? s.enhanced : s.enhanced === undefined ? renderDefaults.reliefDepth : s.enhanced ? 1.4 : 1;
+    const far = s.distance / 100 * close.reachScale;
     this.b.coatings.fine!.closeUp((this.b.coatings.fine!.kept = s.grain || s.depth || s.relief));
     close.set("micro", +s.grain); close.set("depth", +s.depth); close.set("lean", +s.relief);
     close.uniforms.closeCheap.value = s.cheaper;
-    close.enhanced = !!s.enhanced;
     this.b.coatings.shade.programs.touch();
     if (rooms.place?.ready && this.lampsOf !== rooms.place.mood) {
       this.lampsOf = rooms.place.mood;

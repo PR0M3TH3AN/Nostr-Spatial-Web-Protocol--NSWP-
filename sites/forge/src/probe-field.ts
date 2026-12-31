@@ -2,6 +2,8 @@
 // lobes, one a direction, and how far it can see along the axes. Both lie one behind the other in one picture, as a room's own field
 // does (room-radiance.ts). Every place lies on a lattice that stands still in the world, so a grid that goes along with somebody
 // says the same of the same spot as before.
+import { x10Try } from "./address.js";
+import { renderDefaults } from "./render-defaults.js";
 import type { Point as PlanPoint } from "./voxel/outline.js";
 import type { Frame } from "./voxel/frame.js";
 import type { RoomSky } from "./room-depth.js";
@@ -80,7 +82,15 @@ export function carryOver(old: Field, was: Uint8Array, next: Field, data: Uint8A
 
 // Comes after air-volume.ts's part. Weigh the eight places around a spot by how near they are and whether they see it, and share out what is left. So a wall's far side
 // says nothing, and no whole cell goes out at once.
-export const probePars = `
+export function probeProgram(exactAxes:boolean){
+  // Squared components are nonnegative. Skip only a zero term, never
+  // approximate a direction or reassociate the three contributions.
+  // Both samplers use explicit level zero, even on a divergent edge.
+  const lobes=(read:string)=>["x","y","z"].map(axis=>{
+    const term=`${read},side.${axis})*axes.${axis}`;
+    return exactAxes?`(axes.${axis}>0.?${term}:vec4(0.))`:term;
+  }).join("+");
+  return `
 uniform vec4 fgProbeNear,fgProbeFar,fgProbeEye;
 // near: a spot this near to a wall, in steps, is still on this side of it. Without it every corner had a dark seam, as wide as the sight was rounded.
 vec3 fgProbeWeight(ivec4 b,vec3 delta,vec3 offset,float near){
@@ -102,7 +112,7 @@ vec4 fgProbeField(vec3 p,vec3 n,vec4 grid,int page,out float share){
   ivec4 first=ivec4(round(fgProbeAt(cell,page*${slabs}+6)*255.));
   vec4 sum=vec4(0.);
   if(first.y>=128){
-    sum=fgProbeSmooth(g,side.x)*axes.x+fgProbeSmooth(g,side.y)*axes.y+fgProbeSmooth(g,side.z)*axes.z;
+    sum=${lobes("fgProbeSmooth(g")};
     share=1.;
   }else{
     for(int i=0;i<8;i++){
@@ -111,7 +121,7 @@ vec4 fgProbeField(vec3 p,vec3 n,vec4 grid,int page,out float share){
       float weight=w.x*w.y*w.z;
       if(weight<=0.)continue;
       share+=weight;
-      sum+=weight*(fgProbeAt(site,side.x)*axes.x+fgProbeAt(site,side.y)*axes.y+fgProbeAt(site,side.z)*axes.z);
+      sum+=weight*(${lobes("fgProbeAt(site")});
     }
     sum/=max(share,.0001);
     share=smoothstep(0.,.12,share);
@@ -135,6 +145,13 @@ vec4 fgProbeLight(vec3 p,vec3 n){
   return mix(seen,fine,near);
 }
 `;
+}
+// Select once before the first material compiles. No extra texture,
+// per-draw uniform or alternate program in the normal path.
+export let probePars=probeProgram(renderDefaults.probeAxes||x10Try&&typeof location!=="undefined"&&
+  new URLSearchParams(location.search).get("probeAxes")==="exact");
+export function selectProbeAxes(exactAxes:boolean){probePars=probeProgram(exactAxes);}
+
 /** `p` and `n`: a spot a hand's breadth off the surface, and the way it faces, in recipe metres. */
 export const probeChunk = (p: string, n: string, spill: string, finished = false) => `
 if(fgProbeEye.w>0.${finished ? " && !(fgPlaceHit && fgPlaceK<8 && fgRoomFade>=1. && fgProbeEye.w==1.)" : ""}){

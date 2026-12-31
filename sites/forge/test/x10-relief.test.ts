@@ -50,7 +50,21 @@ it("changes X10 parallax on the live wall and damage programs without changing t
       expect(material.customProgramCacheKey()).toBe(key);
       expect(material.version).toBe(version);
     }
-    expect(fine.pars + fine.coordinates + fine.sample).toBe(source);
+    for (const [strength, scale] of [[2,1.25],[3,1.5],[1.4,1],[1,1]] as const) {
+      close.parallax = strength;
+      expect(close.reachScale).toBe(scale);
+      expect(parts.value).toEqual([.5, 1, 1, strength]);
+      expect(fine.pars + fine.coordinates + fine.sample).toBe(source);
+      for (const {shader,material,key,version} of both) {
+        expect(shader.fragmentShader).toContain("if(dmgJoints>0. && closeParts.w>=2.)diffuseColor.rgb*=closeJointLight(");
+        expect(shader.uniforms.closeParts!.value[3]).toBe(strength);
+        expect(material.customProgramCacheKey()).toBe(key);
+        expect(material.version).toBe(version);
+      }
+    }
+    expect(fine.sample).toContain("brick && closeParts.w>=2.");
+    expect(fine.pars).toContain("closeCheap && closeParts.w<2.");
+    expect(fine.pars).toContain("1.-inversesqrt(1.+ratio*ratio)");
     close.enhanced = false;
     expect(parts.value).toEqual([.5, 1, 1, 1]);
     expect(close.uniforms.closeCheap.value).toBe(true);
@@ -62,7 +76,10 @@ it("keeps the three original controls and shader inputs in other builds", async 
   const { CloseUp } = await import("../src/surface-close.js");
   const close = new CloseUp();
   close.enhanced = true;
+  close.parallax = 3;
   expect(close.enhanced).toBe(false);
+  expect(close.reachScale).toBe(1);
+  expect(CloseUp.pars + CloseUp.sample).not.toContain("closeJointLight");
   expect(close.uniforms.closeParts.value).toEqual([1, 1, 1]);
   expect(CloseUp.pars).toContain("uniform vec3 closeParts;");
   expect(CloseUp.pars + CloseUp.sample + CloseUp.relief).not.toContain("closeParts.w");

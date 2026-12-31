@@ -1,4 +1,5 @@
 import * as T from "three";
+import {finishMirrorFace} from "./mirror-depth.js";
 import {mirrorOn,mirrorThings,surroundInputs} from "./mirror-light.js";
 import {surfaceShader} from "./surround-light.js";
 import { without } from "./light-programs.js";
@@ -164,6 +165,7 @@ export class LocalReflection {
       renderer.setRenderTarget(j.target, j.face);
       renderer.clear();
       renderer.render(this.scene, j.camera.children[j.face] as T.Camera);
+      finishMirrorFace(renderer,j.target,j.face);
       this.faces++;
       if (++j.face === 6) {
         const s = this.site;
