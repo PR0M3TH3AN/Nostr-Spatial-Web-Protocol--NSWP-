@@ -177,8 +177,19 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
           b.apply({...prior,blocks});b.viewer(f.localEye);
         }
         draw(false); draw(true);
+        // A wall just cut is a new drawing: what a ridge hides and what the light does are worked out again, a little a picture.
+        if (once && name === "cut") {
+          const list = () => JSON.stringify(draw(false, true).ids), kept = captures.length;
+          for (let last, same = 0, n = 0; same < 6 && n < 120; n++) { const now = list(); same = now === last ? same + 1 : 0; last = now; }
+          captures.length = kept;
+          draw(true);
+        }
         const before = draw(false, true), after = draw(true, true), repeat = draw(false, true);
-        if ((!once && !outside && !land && before.ids !== after.ids) || before.ids !== repeat.ids) throw Error("Different draw lists");
+        if ((!once && !outside && !land && before.ids !== after.ids) || before.ids !== repeat.ids) {
+          const [x, y, z] = [before, after, repeat].map(d => JSON.parse(d.ids));
+          const only = (p, q) => p.map((list, i) => list.filter(e => !q[i].some(o => String(o) === String(e))).slice(0, 8));
+          throw Error("Different draw lists " + JSON.stringify({ name, lengths: [x, y, z].map(l => l.map(e => e.length)), gone: only(x, z), come: only(z, x) }));
+        }
         const saved = before.lengths.map((n, i) => n - after.lengths[i]);
         if (saved.some(n => n < 0)) throw Error("Longer fragment source");
         const views = r.xr.getCamera().cameras.map(c => c.viewport.toArray());
@@ -280,7 +291,10 @@ try {
     let pair;
     for (let attempt = 0; attempt < 3; attempt++) {
       await page.waitForTimeout(2000);
-      pair = await page.evaluate(name => window.compare(name),name);
+      // Which land a ridge hides is worked out a third of a millisecond a picture. While that goes on, even the two
+      // reference pictures draw different lists: look again, and fail only if it never comes to rest.
+      try { pair = await page.evaluate(name => window.compare(name),name); }
+      catch (e) { if (attempt === 2 || !/Different draw lists/.test(e.message)) throw e; console.log(name, "still settling"); continue; }
       if (pair.results.every(r => !r.unstable)) break;
     }
     console.log(name, land ? JSON.stringify(pair) : pair);

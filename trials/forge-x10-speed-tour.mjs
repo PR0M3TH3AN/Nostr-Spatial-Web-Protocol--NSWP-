@@ -75,7 +75,17 @@ try {
   });
   // Turned well past a quarter turn with the stick first: every place must still be seen as planned, and the stick be as it was after.
   if (vr) { await ev(() => { window.__forge.theForge().kit.drawnWith.camera.parent.rotation.y -= 1.4; }); await page.waitForTimeout(300); }
-  const before = await state();
+  // The feet ease onto the floor: the place counts once they stand, before the tour and after it.
+  const settled = async () => {
+    for (let last, same = 0, until = Date.now() + 15000;;) {
+      const now = await state(), text = JSON.stringify(now.place);
+      if ((same = text === last ? same + 1 : 0) === 4) return now;
+      assert.ok(Date.now() < until, "Never stood still: " + text);
+      last = text;
+      await page.waitForTimeout(150);
+    }
+  };
+  const before = await settled();
   await ev(() => { if (!window.__nswpTest.controls.run("fg-x10-speed")) throw Error("Could not start from Travel"); });
   if (vr && part === "1") {
     // Keep the first finished reading and retry the interrupted second turn.
@@ -145,7 +155,7 @@ try {
     await page.waitForTimeout(75);
   }
   await page.waitForTimeout(350);
-  assert.deepEqual(await state(),before);
+  assert.deepEqual(await settled(),before);
   for (const [id,order] of orders) for (const name of order) assert.ok(seen.has(id+"-"+name),id+" missing "+name);
   const pieces = sent.filter(b=>b.v===16);
   writeFileSync(prefix+".json",JSON.stringify({report,pieces,errors},null,2));
