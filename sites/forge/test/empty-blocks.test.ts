@@ -1,9 +1,12 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { crowded } from "../src/crowded.js";
 import { BrushCache, chunkField, fieldReader } from "../src/voxel/field.js";
 import { meshChunk } from "../src/voxel/mc.js";
 import { newRecipe, type Recipe, type Stroke } from "../src/voxel/recipe.js";
 import { activeFocus, previewTiles, solid, tilePlan, type Tile } from "../src/voxel/residency.js";
+
+// Real work, counted out in full: 6 to 8 s on the desktop with nothing wrong. The limit is only there for a hang.
+vi.setConfig({ testTimeout: 60000 });
 
 function press(r: Recipe, tiles: Map<string,Tile>, s: Stroke) {
   const wanted = new Map<string,Tile>(), over = new Map<string,string>();

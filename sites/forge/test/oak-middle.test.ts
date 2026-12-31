@@ -1,4 +1,4 @@
-import {expect,it} from "vitest";
+import {expect,it,vi} from "vitest";
 import {Vector3} from "three";
 import {leafQuads,plainLeaves,trueLeaves,type Twigs} from "../src/leaf-size.js";
 import {oldPlants,shapeOf} from "../src/old-plants.js";
@@ -6,6 +6,9 @@ import {takePictures,sides} from "../src/plant-card.js";
 import {packGrown,readGrown} from "../src/stand-pack.js";
 import type {Shape} from "../src/tree-middle.js";
 import {finishPlant,growPlant} from "../src/tree-worker.js";
+
+// Real work, counted out in full: 6 to 8 s on the desktop with nothing wrong. The limit is only there for a hang.
+vi.setConfig({ testTimeout: 60000 });
 
 // Look along a face, as when walking round the oak. A shoot still needs breadth
 // there, all the way to its tip, or a whole row of twigs becomes one dark line.

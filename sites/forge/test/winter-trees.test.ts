@@ -5,6 +5,9 @@ import { growth, type Garden, type Growth } from "../src/growth.js";
 import { openPlant } from "../src/tree-files.js";
 import { buildPlant, maxTriangles } from "../src/tree-worker.js";
 
+// Real work, counted out in full: 6 to 8 s on the desktop with nothing wrong. The limit is only there for a hang.
+vi.setConfig({ testTimeout: 60000 });
+
 const forms: Record<string, [kind: "treeA" | "plantA", Growth]> = {
   dormant: ["treeA", { model: 0, seed: 214, height: 169, bare: 100, gnarled: 21, limbs: 12, divisions: 4 }],
   snapped: ["treeA", { model: 0, seed: 421, height: 66, brokenTop: 72, bare: 100, gnarled: 46, stubs: 4, stubLength: 12 }],
