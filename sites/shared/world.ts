@@ -346,6 +346,8 @@ export interface WorldHandle {
   xrNumber?(id:string,slot:number): ((meters:number,phase:"drag"|"release"|"cancel")=>boolean)|undefined;
   /** What they stand on is being changed: no walk goes on meanwhile. The view, a crouch and the closer look stay theirs. */
   holdsStep?(): boolean;
+  /** Pause artificial motion and door crossings for a stationary measurement. */
+  standingTest?(): boolean;
   /** Opt in only while authoring, never in a playable world. */
   xrEditor?(): "overview" | "tool" | "idle" | undefined;
   /** In a headset, a stick turns something they hold just now: it doesn't turn or move them as well. */
@@ -3709,6 +3711,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     guard("the crossing", () => crossing.update(t, dt));
     guard("walking", () => {
       camera.getWorldPosition(head);
+      if (handle.standingTest?.()) { stroll.stop(); keys.clear(); movedFrom.copy(rig.position); doorWalk.reset(); return; }
       // Steps are made from how far the visitor was moved, not from how their head sways.
       // And not while they are in the air.
       if (state.ready && !jump.airborne && !brisk!.body.airborne) sounds.moved(hypot(rig.position.x - movedFrom.x, rig.position.z - movedFrom.z));
@@ -3728,6 +3731,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       }
     });
     guard("seats", () => {
+      if (handle.standingTest?.()) return;
       // Walking to a seat: each leg of the way in turn, then seated. Given up where a leg was stopped short of its end
       // (a wall, a crowd), and put aside by a walk of their own.
       const g = sitting.going;
@@ -3911,7 +3915,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       menus.hide();
       guard("walking and looking", () => {
         // Game controls have the visitor's movement when they are on, and aim from the middle of the view.
-        const activeFps = fps!.update(dt);
+        const activeFps = !handle.standingTest?.() && fps!.update(dt);
         if (stepHeld(handle, () => { stroll.stop(); keys.clear(); }, dragLook, dt)) {
           // An editor is at work.
         } else if (activeFps) {
@@ -4039,7 +4043,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     });
     if (wormhole) guard("door plane", () => {
       // Reconcile the final rig and gates after the last hall change and before either eye draws.
-      const allowed = !!state.ready && !state.leaving && !sitting.going && !sitting.place && crossing.state === "none";
+      const allowed = !!state.ready && !handle.standingTest?.() && !state.leaving && !sitting.going && !sitting.place && crossing.state === "none";
       if (putByHeadset) { putByHeadset--; doorWalk.reset(); }
       const { decision, index, active, surfaces: apertures } = doorWalk.update(surfaces, camera, renderer, rig, dt, allowed, handle.doorPanels?.());
       if (active >= 0 && active < surfaces.length) {

@@ -215,7 +215,7 @@ export class OneAir {
     }else if(name==="forge-spray"){
       v=v.replace("gl_Position = projectionMatrix*eye;", "forgePath(eye.xyz*mat3(viewMatrix)); gl_Position = projectionMatrix*eye;");
     }else{
-      v=v.replace("gl_Position=projectionMatrix*viewMatrix*world;", "forgePath(world.xyz-cameraPosition); gl_Position=projectionMatrix*viewMatrix*world;");
+      v=v.replace("gl_Position=projectionMatrix*(viewMatrix*world);", "forgePath(world.xyz-cameraPosition); gl_Position=projectionMatrix*(viewMatrix*world);");
       f=f.replace("vec3 light=ambientTint;","sky=forgeSkyAir(sky,r); vec3 light=ambientTint;")
         .replace("vec3 bed=vec3(.11,.12,.1)*light;","vec3 bed=forgeSurfaceAir(vec3(.11,.12,.1)*light);");
     }
@@ -234,6 +234,7 @@ export class OneAir {
       finish="gl_FragColor.rgb=wetSurface(gl_FragColor.rgb,vForgePath.xyz,"+rough+","+(soil?"1.":"0.")+","+pane+");\n";
     }else s.uniforms.rainPatch=this.rain.uniforms.rainPatch;
     const share=receiver&&this.rain.mirror&&f.includes("uniform samplerCube roomCube,bankA;");
+    if(name==="forge-water"||name==="forge-ocean")finish="if(!roof)";
     s.fragmentShader=surfaceGLSL+(share?"\n#define FG_WET_SURROUND\n":"")+(receiver?wetGLSL:"")+f.replace(tone,finish+"gl_FragColor.rgb=forgeSurfaceAir(gl_FragColor.rgb);\n"+tone)+
       (receiver?wetLampsGLSL(!name && f.includes("#include <lights_pars_begin>")):"");
   }

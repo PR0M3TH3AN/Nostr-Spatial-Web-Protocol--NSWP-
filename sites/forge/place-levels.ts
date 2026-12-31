@@ -1,6 +1,7 @@
 // Every world of ours and whether its rooms have their finished light: for the command that makes it (bake-place.ts), for the build, which
 // stops where one is missing or was made for other walls, and for the test (place-levels.test.ts). The list is the tour's own, which Dev
 // Worlds has its doors from, and each drawing comes from the stop's own `load`, so a new world is in it by itself.
+import "./place-switches.js";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { placeHead } from "./src/place-file.js";
@@ -12,15 +13,15 @@ export const withoutLight: Readonly<Record<string, string>> = {
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url)), json = (path: string) => JSON.parse(readFileSync(here(path), "utf8")) as unknown;
 /** As the rooms' build makes them (quest-rooms.mjs). */
-async function fitted(place: "cabin" | "bunker" | "lantern") {
+async function fitted(place: "cabin" | "guard" | "lantern") {
   const { roomFittings, faceCuts } = await import("./src/new-kinds.js"), was = [roomFittings.open, faceCuts.open] as const;
   roomFittings.open = faceCuts.open = true;
-  try { return place === "lantern" ? await (await import("./wayfarer.mjs")).wayfarer() : await (await import("./src/preview-levels.js")).previewLevel(place); }
+  try { return place === "guard" ? await (await import("./guard-quarters.js")).guardQuarters() : place === "lantern" ? await (await import("./wayfarer.mjs")).wayfarer() : await (await import("./src/preview-levels.js")).previewLevel(place); }
   finally { [roomFittings.open, faceCuts.open] = was; }
 }
 /** The drawings that the build writes for its pages (build.mjs), by their address. */
 const written: Record<string, () => unknown> = {
-  "/tour-guard.json": () => fitted("bunker"), "/tour-lantern.json": () => fitted("lantern"), "/tour-cabin.json": () => fitted("cabin"),
+  "/tour-guard.json": () => fitted("guard"), "/tour-lantern.json": () => fitted("lantern"), "/tour-cabin.json": () => fitted("cabin"),
   "/pump-house.json": async () => (await import("./src/pump.js")).pumpHouse(), "/pump-dusk.json": async () => (await import("./src/pump.js")).pumpHouse(true),
   "/orchard.json": async () => (await import("./orchard.mjs")).orchard(), "/split-falls.json": async () => (await import("./split-falls.mjs")).splitFalls(),
   "/oak-grove.json": async () => (await import("./grove.mjs")).grove(), "/woodland.json": async () => (await import("./woodland.mjs")).woodland(),

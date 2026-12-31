@@ -10,6 +10,7 @@ import type { Ran } from "./ran.js";
 import { goesWhere, shareSwitch, sharing } from "./share-tests.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
+import { guardMap } from "./x10-spots.js";
 import { drawnNow, pictureNow, rateBefore, type Drawn } from "./speed-report.js";
 import { vrOf } from "./added-load.js";
 import type { RoomOpening, Taken } from "./room-opening.js";
@@ -64,7 +65,7 @@ export function roomReport(o: { test: RoomTest; beside: Beside; lamps: LampLight
     load: null as Load | null,
     session: o.session,
     build,
-    map: "guard" as const,
+    map: guardMap,
     hz,
     refreshSource: hz === null ? null : o.hzSource ?? ("session" as const),
     ...(settingsTaken.send && o.settings && { settings: o.settings }),

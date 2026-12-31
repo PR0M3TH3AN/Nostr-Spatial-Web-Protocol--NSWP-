@@ -15,8 +15,11 @@ export const maxDraft = furniture ? 48000 : 12000;
 
 // Playback rebuilds the checked mesh at each detail level. Editor limits
 // above stay unchanged while the new reader rolls out.
-export const readFurniture = libraryEnabled || furniture;
-export const readVersions = libraryEnabled ? 32 : 8;
+// Every tour ships the Guard drawing, including builds without the Library.
+// Read its large models in the page and workers without unlocking the editor.
+const manyModels = libraryEnabled || (typeof __questTour !== "undefined" && __questTour);
+export const readFurniture = manyModels || furniture;
+export const readVersions = manyModels ? 32 : 8;
 /** Our own furniture as the build wrote it down, only with --library-furniture. Nothing else as large can be placed. */
 declare const __libraryShelf: { id: string; hash: string; title: string; tags: string }[];
 export const onShelf = libraryEnabled && typeof __libraryShelf !== "undefined" ? __libraryShelf : [];

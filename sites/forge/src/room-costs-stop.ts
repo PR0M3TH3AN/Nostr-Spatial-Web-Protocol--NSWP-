@@ -1,3 +1,4 @@
+declare const __x10Try: boolean;
 // "What this room costs" in Travel: one press, and each part of the room goes away in turn and comes back. The list stands in a
 // tab of its own afterwards, and in a headset the figures go to BitPulse in pieces while it runs. Any tour stop can offer it
 // with a room of its own (CostRoom); the guard quarters do (quest-stops.ts).
@@ -12,13 +13,17 @@ import { HeadsetLoad, tellsLoad } from "./headset-load.js";
 import { goesByItself, has, heldBack, keep, kept, ranAs, send, sendAlone, type Result } from "./outbox.js";
 import type { AtmosphereStop } from "./room-atmosphere-stop.js";
 import { CostRun, lasts, pace, type CostEnd, type CostPage, type Pace } from "./room-costs.js";
-import { freshHex, roomCosts, tellsChanges, type RunHead } from "./room-costs-body.js";
+import { visit } from "./x10-visit.js";
+import { X10Tour, tourSection } from "./x10-speed-tour.js";
+import { shortOrder, type CostSpot, type X10Map } from "./x10-spots.js";
+import { freshHex, roomCosts, tellsTour, tellsChanges, type RunHead } from "./room-costs-body.js";
 import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
 import { wallsRead } from "./pixel-work.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
 import { guardOpening } from "./room-opening.js";
+import { SofterEdges, softerPace } from "./softer-edges.js";
 import { goesWhere, shareSwitch, sharing, told } from "./share-tests.js";
-import { drawnNow, pictureSaid, rateBefore } from "./speed-report.js";
+import { drawnNow, pictureAndEdges, rateBefore } from "./speed-report.js";
 import { clock } from "./standing.js";
 import { sessionOf } from "./test-readout.js";
 
@@ -66,14 +71,55 @@ export function costPage(kit: WorldKit, forge: Forge): CostPage {
       if (!forge.inXR || !tellsLoad()) return undefined;
       const load = new HeadsetLoad();
       load.start();
-      const told = words ? pictureSaid() : null;
-      return { end: async () => ({ load: await load.end(), overlap: vrOf(load.vr)?.overlapFrames ?? null, told: await told }) };
+      const said = words ? pictureAndEdges() : null;
+      return { end: async () => ({ load: await load.end(), overlap: vrOf(load.vr)?.overlapFrames ?? null, ...(await said) }) };
     },
   };
 }
 
 export class RoomCosts {
   run?: CostRun;
+  tour?: X10Tour;
+  attachTour(room: GuardCosts) {
+    const { kit, forge, page } = this, c = kit.controls;
+    let trip: ReturnType<typeof visit> | undefined;
+    this.tour = new X10Tour({
+      page, say: message => c.say(message),
+      busy: () => this.running || this.busy() || !forge.ready || forge.transitioning || !forge.group.visible ||
+        !!forge.sceneFrame || !!forge.benchmarkFrame || !!forge.standingTest || !!kit.crossingActive?.() || !kit.drawnWith?.camera.parent,
+      begin: () => {
+        trip = visit(kit, forge);
+        page.hold(true);
+        room.lend(true);
+        if (typeof __x10Try !== "undefined" && __x10Try && this.tour?.bare) return c.say("The room turns gray for a few seconds at a time. That is the test. " + this.tourSharing());
+        c.say("Measuring all of X10. " + this.tourSharing());
+      },
+      move: (s, clock) => trip!.move(s, clock),
+      measure: s => { room.spot = s; return this.measure(false, s); },
+      stop: () => {
+        const closed = this.run?.running ? this.run.closed : undefined;
+        this.stop();
+        return closed;
+      },
+      restore: () => {
+        trip?.restore(); trip = undefined;
+        room.away("full"); room.spot = undefined;
+        room.lend(false); page.hold(false);
+        this.sequence = undefined;
+      },
+      refresh: () => c.add(),
+      finish: why => {
+        c.add();
+        if (why) c.say(why);
+        else { c.say(this.tour!.slowest); c.signal("show:" + tourSection); }
+      },
+      sharing: () => this.tourSharing(),
+    });
+    return this.tour;
+  }
+  private tourSharing() {
+    return tellsTour && this.forge.inXR && goesByItself() ? "Results go to BitPulse while the tour runs." : "Tour results stay here.";
+  }
   /** The last run's lines, or none. */
   list: string[] = [];
   private ends: string[] = [];
@@ -91,6 +137,7 @@ export class RoomCosts {
     this.read();
   }
   get running() { return !!this.run?.running; }
+  get measured() { return this.last?.at ?? 0; }
   private get rate() { return rateBefore(this.kit.editorXR?.(), sessionOf(this.forge.inXR)); }
   private get hz() { return this.rate.hz; }
   /** What a stopped run left, if the same room of the same build is still there to go on with, seen the same way. */
@@ -110,19 +157,35 @@ export class RoomCosts {
   takes(sequence: readonly Part[] = this.all) { return minutes(lasts(turnsOf(sequence).length, new Set(sequence).size + 2, this.p())); }
   /** Begins, and answers how it ended. `goOn`: only what a stopped run left, with the full rooms around it. */
   start(goOn = false): Promise<CostEnd> | undefined {
+    if (!this.tour?.running) return this.measure(goOn);
+    return;
+  }
+  private measure(goOn: boolean, spot?: CostSpot): Promise<CostEnd> | undefined {
     const c = this.kit.controls, { forge } = this;
     if (this.running) return this.run!.done;
     if (!forge.ready || forge.transitioning || forge.sceneFrame || forge.benchmarkFrame || !forge.group.visible || this.busy()) { c.say("Wait until the room is open, and stop any other test first."); return; }
     this.sequence = undefined;
-    const sequence = goOn ? [...this.left] : this.all, earlier = goOn ? this.last?.turns ?? [] : [];
-    if (!sequence.length) return;
-    const xr = this.kit.editorXR?.(), session = sessionOf(forge.inXR), run = (this.run = new CostRun(this.room, this.page, sequence, () => this.turn(run), this.p()));
-    this.results = []; this.unstored = []; this.sentTurns = 0; this.head = undefined; this.list = []; this.ends = [];
+    const sequence = spot ? thereAndBack(this.room.parts()) : goOn ? [...this.left] : this.all, earlier = goOn ? this.last?.turns ?? [] : [];
+    if (!sequence.length && !spot) return;
+    const xr = this.kit.editorXR?.(), session = sessionOf(forge.inXR), run = (this.run = new CostRun(this.room, this.page, sequence, () => this.turn(run, spot), this.p(), !!spot, spot && shortOrder(spot), spot && this.tour?.clock));
+    const prior = { results: this.results, unstored: this.unstored };
+    this.results = []; this.unstored = []; this.sentTurns = 0; this.head = undefined;
+    if (!spot) { this.list = []; this.ends = []; }
     const fresh: Last = (this.fresh = { at: Date.now(), map: this.room.map, build: runningBuild() ?? null, choices: this.room.choices(), session, picture: this.page.picture(), hz: this.hz, left: sequence, turns: [...earlier, []], why: "" });
-    if (forge.inXR && (session === "xr" || session === "xr-emulated")) {
-      this.head = { run: freshHex(), planned: run.order.length, map: this.room.map, whole: this.room.whole(), changed: this.room.changed?.(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, ...this.rate };
+    if ((!spot || tellsTour) && forge.inXR && (session === "xr" || session === "xr-emulated")) {
+      this.head = { run: freshHex(), planned: run.order.length, map: spot ? ("x10-" + spot.id) as X10Map : this.room.map, whole: this.room.whole(), changed: this.room.changed?.(), lamps: this.room.lamps(), picture: drawnNow(xr), overlap: null, ran: ranAs(session), session, ...this.rate };
     }
     const timer = setInterval(() => run.watch(), 500), done = run.start();
+    if (spot) {
+      return done.then(end => {
+        clearInterval(timer);
+        if (this.run === run) {
+          void sendAlone([...this.results].reverse(), () => c.add(), this.unstored);
+          this.results = prior.results; this.unstored = prior.unstored;
+        }
+        return end;
+      });
+    }
     void done.then((end) => { clearInterval(timer); return this.end(run, end); });
     c.add();
     c.say("Measuring this room as it opens, " + this.takes(sequence) + ". " + HOW + (this.head && goesByItself() ? " Its result goes to BitPulse." : ""));
@@ -130,17 +193,24 @@ export class RoomCosts {
   }
   stop() { this.run?.stop(); }
   /** Another turn is closed. With a full room at its end, what came since the last piece goes. */
-  private turn(run: CostRun) {
+  private turn(run: CostRun, spot?: CostSpot) {
     this.kit.controls.add();
     const closed = closedAt(run.order, run.at);
     if (closed !== run.at) return;
-    const last = (this.last = this.fresh!);
-    last.turns[last.turns.length - 1] = [...run.closed];
-    last.left = leftAfter(run.order, closed);
-    this.write();
+    if (!spot) {
+      const last = (this.last = this.fresh!);
+      last.turns[last.turns.length - 1] = [...run.closed];
+      last.left = leftAfter(run.order, closed);
+      this.write();
+    }
     const { head } = this;
     if (!head) return;
-    if (!this.results.length) { head.overlap = run.overlap; head.picture = { ...head.picture, ...run.told }; }
+    if (spot) {
+      head.lamps = this.room.lamps();
+      // The first piece fixes the plan, even if a later pass ends early.
+      if (!this.sentTurns) head.planned = run.order.length;
+    }
+    if (!this.results.length) { head.overlap = run.overlap; head.picture = { ...head.picture, ...run.told }; head.drawing = run.drawing; }
     // Something left as the person has it stays said for the rest of the run.
     if (head.settings !== "partly") head.settings = this.room.settings?.();
     const body = roomCosts(head, this.sentTurns, run.turns.slice(this.sentTurns, closed));
@@ -183,6 +253,7 @@ export class RoomCosts {
   private press(bar: boolean, goOn = false) {
     const { untold } = this;
     if (untold) told.now();
+    if (this.tour?.running) return;
     if (!untold || !bar) return void this.start(goOn);
     this.kit.controls.signal("show:" + SECTION);
     this.kit.controls.say("Read first what is sent and where. Then press Start.");
@@ -201,18 +272,18 @@ export class RoomCosts {
   progress() { return `${this.run!.at + 1} of ${this.run!.order.length}`; }
   /** `arrived`: they came by the address that is for this, so the button is at hand at once. */
   rows(arrived = false): UiAction[] {
-    const going = () => this.running, busy = () => going() || this.busy(), press = (bar: boolean) => () => { if (going()) this.stop(); else this.press(bar); }, begin = press(false);
+    const going = () => this.running && !this.tour?.running, busy = () => !!this.tour?.running || going() || this.busy(), press = (bar: boolean) => () => { if (going()) this.stop(); else this.press(bar); }, begin = press(false);
     const line = (id: string, label: () => string, hidden: () => boolean): UiAction => ({ id: "fg-costs-" + id, section: SECTION, kind: "line", label, hidden, act() {} });
     const none = () => going() || !this.list.length, start = () => (going() ? "Stop measuring · " + this.progress() : "What this room costs · " + this.takes());
     const goOn = (id: string, section: string): UiAction => ({ id: "fg-costs-" + id, section, label: () => "Go on where it stopped · " + this.takes(this.left), hidden: () => busy() || !this.left.length, act: () => this.press(false, true) });
     return [
       { id: "fg-costs-how", section: "travel", kind: "line", label: HOW, hidden: busy, act() {} },
       { id: "fg-costs-goes", section: "travel", kind: "line", label: () => this.goes(), hidden: busy, act() {} },
-      { id: "fg-costs", section: "travel", label: start, hidden: () => this.busy() && !going(), act: begin },
+      { id: "fg-costs", section: "travel", label: start, hidden: () => busy() && !going(), act: begin },
       goOn("go-on", "travel"),
       { id: "fg-costs-see", section: "travel", label: "See what this room costs", careful: false, hidden: none, act: () => this.kit.controls.signal("show:" + SECTION) },
-      ...(arrived ? [{ id: "fg-costs-now", section: SECTION, hotbar: true, lead: true, icon: "vr", short: () => (going() ? "Stop" : "Start"), label: start, hidden: () => this.busy() && !going(), act: press(true) } satisfies UiAction] : []),
-      ...(arrived ? [] : [{ id: "fg-costs-again", section: SECTION, label: () => (going() || !this.list.length ? start() : "Measure again · " + this.takes()), hidden: () => this.busy() && !going(), act: begin } satisfies UiAction]),
+      ...(arrived ? [{ id: "fg-costs-now", section: SECTION, hotbar: true, lead: true, icon: "vr", short: () => (going() ? "Stop" : "Start"), label: start, hidden: () => busy() && !going(), act: press(true) } satisfies UiAction] : []),
+      ...(arrived ? [] : [{ id: "fg-costs-again", section: SECTION, label: () => (going() || !this.list.length ? start() : "Measure again · " + this.takes()), hidden: () => busy() && !going(), act: begin } satisfies UiAction]),
       line("how-here", () => HOW, busy),
       line("goes-here", () => this.goes(), busy),
       shareSwitch(this.kit, "fg-costs-share", SECTION, busy),
@@ -232,10 +303,21 @@ const HOW = "Stand still and keep looking at the desk. Parts of the room go away
 /** Ours alone: turns of a second for a trial, never in a real headset, whose figures count. */
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
 export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = pageAddress()!.search) {
-  const quick = /^\?tour=guard&costs=short\b/.test(search), costs = new RoomCosts(kit, forge, new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close)), () => mood.timing || close.timing, undefined,
-    () => (quick && !(forge.inXR && sessionOf(true) === "xr") ? short : pace));
+  const room = new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close));
+  const page = costPage(kit, forge), quick = /^\?tour=guard&costs=short\b/.test(search);
+  const hurry = () => quick && !(forge.inXR && sessionOf(true) === "xr"), timing = () => mood.timing || close.timing;
+  const costs: RoomCosts = new RoomCosts(kit, forge, room, () => timing() || softer.running, page, () => hurry() ? short : pace);
+  // The tour owns the rig even between rooms, when no CostRun is listening.
+  const softer: SofterEdges = new SofterEdges(kit, forge, room, page, () => timing() || costs.running || !!costs.tour?.running,
+    () => hurry() ? { ...short, countMs: 3000 } : softerPace, () => costs.measured);
   kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });
-  kit.controls.add(...costs.rows(/&costs=/.test(search)));
+  const tour = costs.attachTour(room);
+  kit.controls.addSection?.({ id: tourSection, label: "X10 speed test", icon: "vr" });
+  const rows = costs.rows(/&costs=/.test(search));
+  rows.splice(rows.findIndex(r => r.section === SECTION), 0, ...softer.first());
+  kit.controls.add(...rows, ...tour.rows(), ...softer.rows());
+  forge.group.userData.softer = softer;
+  forge.group.userData.x10Tour = tour;
   // Where a trial and a list of tests that start by themselves find it: start(), stop(), and a promise for the end.
   forge.group.userData.costs = costs;
   return costs;

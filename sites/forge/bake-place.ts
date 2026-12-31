@@ -5,6 +5,7 @@
 // Run it with --missing after a change to a place, its lamps or its furniture. After a change to the way light is worked out, name the
 // levels: the keys don't know of that. The page checks that the light was made of the place it has (place-open.ts). How long each took and how large it is
 // goes into places/index.json.
+import "./place-switches.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";

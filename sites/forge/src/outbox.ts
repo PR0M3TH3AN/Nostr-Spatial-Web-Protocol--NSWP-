@@ -1,3 +1,4 @@
+import { x10Try } from "./address.js";
 import { speedTests } from "./speed-flag.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { arrivesUnseen } from "nswp-sdk/menu";
@@ -6,7 +7,8 @@ import type { Load } from "./headset-load.js";
 import { assumed, inBitBrowser, namedQuest, quests, whatRan, type Quest } from "./ran.js";
 import { asksNotToBeTracked, sharing } from "./share-tests.js";
 import type { HouseReport } from "./house-report.js";
-import type { RoomCostsReport } from "./room-costs-body.js";
+import { softerMap, type SofterReport } from "./softer-edges-body.js";
+import { tellsTour, type RoomCostsReport } from "./room-costs-body.js";
 import type { RoomReport } from "./room-timings.js";
 import type { CrowdedReport, SculptReport } from "./sculpt-report.js";
 import type { CostReport, OrderReport, ShadowReport, SizeReport, SpeedReport, StepsReport } from "./speed-report.js";
@@ -19,7 +21,7 @@ import { post, speedMaps } from "./stress-share.js";
 export type State = "asks" | "off" | "sending" | "sent" | "unconfirmed" | "limit" | "closed" | "refused";
 export type Result = {
   /** The added-load test's (v 5) is never kept here. */
-  body: SpeedReport | StepsReport | SculptReport | CrowdedReport | OrderReport | SizeReport | CostReport | HouseReport | ShadowReport | RoomReport | RoomCostsReport;
+  body: SpeedReport | StepsReport | SculptReport | CrowdedReport | OrderReport | SizeReport | CostReport | HouseReport | ShadowReport | RoomReport | RoomCostsReport | SofterReport;
   /** It goes to the address for the tests' own results. Missing on one that an older Forge kept: that may have reached the other address already. */
   own?: true;
   /** How hard the headset worked, kept beside the body by an older Forge that waited for the headset's name. */
@@ -46,6 +48,7 @@ const why: Record<State, string> = {
 const answers: Record<number, State> = { 204: "sent", 400: "refused", 413: "refused", 415: "refused", 429: "limit", 503: "closed", 507: "closed" };
 const KEPT = "forge:unsent-tests", QUEST = "forge:speed-quest", SENT = "forge:speed-sent", most = speedTests ? 16 : 5, largest = 4096;
 /** "What this room costs" goes in up to ten pieces. They have room of their own: neither they nor the others push each other out. */
+const isTour = (r: Result) => r.body.v === 16 && typeof r.body.map === "string" && r.body.map.startsWith("x10-");
 const pieces = 10, isPiece = (r: Result) => r.body.v === 16;
 const newest = (all: Result[]) => { let piece = 0, other = 0; return all.filter((r) => (isPiece(r) ? ++piece <= pieces : ++other <= most)); };
 
@@ -64,6 +67,7 @@ const fits = (r: Result) => {
     b?.v === 11 && r.own === true && !!b.without && !!b.with && Array.isArray(b.pieces) ||
     b?.v === 12 && r.own === true && Array.isArray(b.shadowPages) && Array.isArray(b.shadowSteps) ||
     b?.v === 13 && r.own === true && !!b.heapSmall && !!b.heapLarge && !!b.riverLarge ||
+    b?.v === 17 && r.own === true && b.test === "softer-edges" && softerMap(b.map) && Array.isArray(b.steps) ||
     (b?.v === 15 || b?.v === 16) && r.own === true && Array.isArray(b.turns)) &&
     b.project === "forge" && /^[0-9a-f]{32}$/.test(b.nonce) && /^[0-9a-f]{32}$/.test(b.build) && !!b.ran && Object.hasOwn(why, r.state) && JSON.stringify(b).length <= largest;
 };
@@ -71,7 +75,7 @@ const fits = (r: Result) => {
 // available for retry even if the whole next route is recorded offline.
 // A rollback still shows five rows. Never truncate an existing larger queue.
 const retained = (results: Result[], prior: Result[]) =>
-  speedTests || prior.filter(r => !isPiece(r)).length > most ? results : newest(results);
+  speedTests || results.some(isTour) || prior.filter(r => !isPiece(r)).length > most ? results : newest(results);
 /** What this browser keeps, the newest first. */
 export function kept() {
   const now = read(KEPT);
@@ -134,6 +138,7 @@ export function atHome() {
 }
 /** Why nothing goes from this page, whatever the switch says: "" where it may. The collector itself takes a report whatever the browser asks, so this page decides, for a press as well. */
 export function heldBack() {
+  if (x10Try && !sharing.on) return "Sharing test results is off.";
   if (asksNotToBeTracked()) return "Your browser asks not to be tracked, so nothing is sent.";
   if (unseen()) return "This visit isn't counted, so nothing is sent from it.";
   if (!atHome()) return "Nothing is sent from inside another site. Open the Forge by itself or through BitPortal.";
@@ -152,6 +157,7 @@ function whole(r: Result) {
 }
 /** One try: by the test's end, by itself on a later arrival (sendKept), or by a press. */
 export async function send(r: Result, changed: () => void) {
+  if (!tellsTour && isTour(r)) return r.state;
   const { nonce } = r.body;
   if (arrived.has(nonce)) r.state = "sent";
   if (going.has(nonce) || r.state === "sent" || !mayPost()) return r.state;
@@ -194,7 +200,7 @@ export function status(r: Result) {
 }
 /** Whether it has been on its way before, so that a press sends it again. */
 export const wasTried = (r: Result) => !!r.tried || !!r.again || !["asks", "off", "unconfirmed"].includes(r.state);
-export const canSend = (r: Result) => !has(r) && !going.has(r.body.nonce) && mayPost();
+export const canSend = (r: Result) => (tellsTour || !isTour(r)) && !has(r) && !going.has(r.body.nonce) && mayPost();
 /**
  * One after another, the oldest first, and no further when BitPulse isn't answering. Each is looked up again when its turn comes: one that was
  * removed or that mustn't go any more is left out. The last one tried.
@@ -231,7 +237,7 @@ export function outboxRows(kit: WorldKit, id: string, section: string, hidden: (
     { id: id + "-headset", section, label: () => "Headset · " + quests[personsQuest() ?? assumed], hidden: () => hidden() || !unnamed(), act() { nextQuest(personsQuest() ?? assumed); changed(); } },
     ...Array.from({ length: most + pieces }, (_, i) => line("-kept-" + i, () => {
       const r = kept()[i];
-      return (r.body.v === 7 ? "Sculpting" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : r.body.v === 11 ? "A house going up" : r.body.v === 12 ? "Sun shadows" : r.body.v === 13 ? "Sculpting, crowded map" : r.body.v === 15 ? (r.body.test === "room-parts" ? "Guard room, each part" : "Guard room, each effect") : r.body.v === 16 ? "What this room costs, from turn " + (r.body.first + 1) : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
+      return (r.body.v === 7 ? "Sculpting" : r.body.v === 8 ? "Drawing order" : r.body.v === 9 ? "Smaller picture" : r.body.v === 10 ? "What costs what" : r.body.v === 11 ? "A house going up" : r.body.v === 12 ? "Sun shadows" : r.body.v === 13 ? "Sculpting, crowded map" : r.body.v === 15 ? (r.body.test === "room-parts" ? "Guard room, each part" : "Guard room, each effect") : r.body.v === 17 ? "Compare softer edges" : r.body.v === 16 ? "What this room costs, from turn " + (r.body.first + 1) : speedMaps[r.body.map]) + " · " + r.body.ran.day + " · build " + r.body.build.slice(0, 8) + ". " + status(r).replace(/^Done\. /, "");
     }, () => !kept()[i])),
     {
       id: id + "-send", section, tone: "primary", hidden: () => none() || !sendable().length,

@@ -1,19 +1,25 @@
+declare const __x10Try: boolean;
 // "What this room costs": in which order the parts of a room are taken away, and what the figures say. No page and no room in
 // here (room-costs.ts runs it, room-costs-switches.ts takes the parts away).
 
+import type { TurnDrawn } from "./drawn-by.js";
+
 /** What can be away, by the names that BitPulse knows. It turns away a piece with any other name. */
 export const parts = {
+  plants: "Plants", land: "Land", water: "Water",
   grain: "Fine grain", joints: "Holes and brick joints", relief: "Relief shading", damage: "Wall damage", reflections: "Wet floor and glaze",
   "window-light": "Window light", "tube-light": "Tube light", spotlight: "Spotlight", dust: "Dust",
   marks: "Painted marks", "contact-shadows": "Contact shadows", furniture: "Furniture and the rifle, without their shadows", "small-pieces": "Pipes and other small pieces", outside: "Land, sky and plants",
   "close-up": "All close-up detail", evening: "All of the evening", nothing: "Everything drawn",
 } as const;
-export type Part = keyof typeof parts;
+if (typeof __x10Try !== "undefined" && __x10Try) Object.assign(parts,{plain:"Materials and lighting","side-pictures":"Other views","walls-once":"Visible walls"});
+export type Part = keyof typeof parts | "plain" | "side-pictures" | "walls-once";
 export type Away = Part | "full";
 /** One turn: what was away, and what the page counted. `gpuMs` and `MHz` only where a browser tells them. */
-export type CostTurn = {
-  name: Away; frames: number; seconds: number; longestMs: number; gpuMs: number | null; MHz: number | null; readings: number;
+export type CostTurn<N extends string = Away> = {
+  name: N; frames: number; seconds: number; longestMs: number; gpuMs: number | null; MHz: number | null; readings: number;
   cpuMs: number | null; draws: number | null; triangles: number | null; programs: number | null;
+  /** Per-turn picture diagnostics for Compare softer edges. */ drawn?: TurnDrawn;
 };
 
 /** Each part twice, there and back, so that a headset that warms up touches all alike. */
@@ -103,7 +109,7 @@ const holds: Record<Said["holds"], string> = {
 /** What stands in the menu: a line for each part, and one sentence on what holds it back. */
 export function costLines(said: Said) {
   return {
-    list: said.costs.map((c) => `${parts[c.part]} · ${Math.max(0, c.ms).toFixed(1)} ms · ${Math.max(0, Math.round(c.percent))}%`),
+    list: said.costs.map((c) => `${(parts as Record<Part,string>)[c.part]} · ${Math.max(0, c.ms).toFixed(1)} ms · ${Math.max(0, Math.round(c.percent))}%`),
     ends: [holds[said.holds], ...(said.uneven ? [UNEVEN] : []), ...(said.speed ? ["The headset's speed may have changed during the run."] : []), ...(said.by === "frame" ? ["This browser doesn't tell graphics time, so this is the time from one picture to the next. A screen's own rate can hide small costs."] : [])],
   };
 }

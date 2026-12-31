@@ -729,6 +729,10 @@ export class Planting {
   private readonly ends=new Float64Array(edges);
   private follow=1;
   private gliding=false;
+  get changing() {
+    return this.gliding || !!this.late.size || this.generated.taking || this.cards.taking ||
+      !!this.generated.arrived.size || !!this.cards.arrived.size || this.grass.pending;
+  }
   private glide(edge:Edge,to:number){
     const at=this.ends[edge],next=at+(to-at)*this.follow;
     // Fewer triangles for each hold at once, more come softly.

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { reflectedWindow } from "./water-windows.js";
 import type {Blockout} from "./blockout.js";
 import type {Bank,BankCamera,Disc} from "./mirror-capture.js";
 import type {surroundInputs} from "./mirror-light.js";
@@ -38,6 +39,9 @@ export class PlaneMirror {
   private vp=[new T.Matrix4(),new T.Matrix4()];
   private cached?:Bank;
   private previousReuse=false;
+  private held?:Bank;
+  private until=0;
+  private windows?:T.Box2[];
   reused=false;
   skips=0;
   unseen=0;
@@ -52,6 +56,8 @@ export class PlaneMirror {
   private fade=0;
   private switching=false;
   enabled=true;
+  inside?:()=>import("./room-view.js").RoomView|undefined;
+  flooded=true;
   /** Errors in a row, and when it may try again. A minute without one, and earlier ones no longer count. */
   private errors=0;
   private again=0;
@@ -132,7 +138,7 @@ export class PlaneMirror {
   /** Gives the picture's memory back. The next water gets a new one. */
   release(){
     this.clear();
-    this.cached=this.active=undefined;this.fade=0;
+    this.held=this.cached=this.active=undefined;this.fade=0;
     this.target.setSize(1,1);this.target.dispose();this.u.bankPlane.value=null;
   }
   dispose(){
@@ -141,7 +147,7 @@ export class PlaneMirror {
   }
   // At scene.onBeforeRender Three has just installed the current XR
   // matrices. A one-shot job cannot be replayed by a second render.
-  schedule(r:T.WebGLRenderer,choose:Bank|((visible:Visible)=>Bank|undefined),camera:BankCamera,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>){
+  schedule(r:T.WebGLRenderer,choose:Bank|((visible:Visible)=>Bank|undefined),camera:BankCamera,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,recipe?:import("./voxel/recipe.js").Recipe,prepare?:(bank:Bank)=>void){
     if(!this.restore){
       let root:T.Object3D=model;
       while(root.parent)root=root.parent;
@@ -180,6 +186,19 @@ export class PlaneMirror {
         const bank=typeof choose==="function"?choose(this.visible):choose;
         if(!bank||!this.visible(bank)){this.unseen++;this.cached=undefined;this.count=0;return;}
         const area=bank.surface!;
+        // Keep selection and fades live. On the first glimpse through an opening
+        // take a new picture, even if the camera has barely moved.
+        let water=area.id===-2 && this.measure!=="reference" ? this.inside?.()?.mirrorWindows(model,eyes,b,bank,recipe) : undefined;
+        if(water){
+          if(water.pieces.some(p=>p.length)){
+            this.held=bank;this.until=start+100;
+          }else if(this.held===bank && start<this.until){
+            water=undefined; // Briefly keep drawing across an edge.
+          }else{
+            this.unseen++;this.cached=undefined;this.count=0;return;
+          }
+        }
+        prepare?.(bank);
         const viewport=(eyes[0] as T.PerspectiveCamera).viewport;
         r.getDrawingBufferSize(this.size);
         const xr=r.xr.isPresenting;
@@ -201,6 +220,10 @@ export class PlaneMirror {
             for(let j=0;j<16;j++)if(Math.abs(vp.elements[j]-prior[j])>.00025){reuse=false;break;}
           }
         }
+        const windows=water?.pieces.map((p,i)=>reflectedWindow(p,water!.rise,this.vp[i],this.eyes[i],w,h));
+        // A door can open while both cameras stand still.
+        if(reuse && this.windows && (!windows || windows.some((box,i)=>!box.isEmpty() &&
+          (!this.windows![i] || this.windows![i].isEmpty() || !this.windows![i].containsBox(box)))))reuse=false;
         this.previousReuse=this.reused=reuse;
         if(reuse){
           // Keep the exact projection and both eye positions from the photo.
@@ -215,7 +238,11 @@ export class PlaneMirror {
           u.bankPlaneVP.value[i].copy(this.vp[i]);
           u.bankPlaneEyes.value[i].setFromMatrixPosition(eyes[i].matrixWorld);
         }
-        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,this.eyes.slice(0,this.count),bank,b,model,ground,this.measure!=="reference"));
+        const reflected=this.eyes.slice(0,this.count),cull=this.measure!=="reference";
+        const omit=cull?this.inside?.()?.mirrorObjects?.(reflected,b,level,recipe):undefined;
+        const keep=cull&&this.flooded&&area.id===-2?this.inside?.()?.floodedLand?.(reflected,b,level):undefined;
+        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,reflected,bank,b,model,ground,cull,windows,omit,keep));
+        this.windows=windows;
         this.cached=bank;
         this.frames++;
         u.bankPlane.value=this.target.texture;

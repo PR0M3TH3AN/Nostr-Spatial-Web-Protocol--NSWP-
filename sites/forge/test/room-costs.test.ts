@@ -1,4 +1,6 @@
 // "What this room costs": the order of its turns, the pieces that go, what a stop or somebody leaving does, and going on after a crash.
+import { drawingOf } from "../src/drawn-by.js";
+import "../place-switches.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Color, type Object3D } from "three";
 import { closeCheaper, closeRows, CloseRoom, CloseStop } from "../src/close-room-stop.js";
@@ -230,12 +232,13 @@ it("says the rate our own browser asks for where the headset doesn't tell it, th
 
 it("asks the browser about the picture with its turns until it answers, and every piece says it", async () => {
   const s = stage(), plain = s.page.load, asked: boolean[] = [];
-  s.page.load = (words) => { const nth = asked.push(words), own = plain(words)!; return { end: async () => ({ ...(await own.end()), told: words && nth > 2 ? { samples: 4, resolve: "copy", backend: "opengles" } : null }) }; };
+  s.page.load = (words) => { const nth = asked.push(words), own = plain(words)!; return { end: async () => ({ ...(await own.end()), told: words && nth > 2 ? { samples: 4, resolve: "copy", backend: "opengles" } : null, drawing: words && nth > 2 ? { foveation: 3, foveationDriver: 3, foveationTest: 24, pointTest: 210 } : null }) }; };
   const w = stop(s, true, 72, false, { baseLayer: {} }), end = w.costs.start()!;
   await w.s.until(() => !w.costs.running); await end; await soon();
   expect(asked.slice(0, 5)).toEqual([true, true, true, false, false]);
   expect(sent()).toHaveLength(8);
   expect(new Set(sent().map((b) => JSON.stringify(b.picture)))).toEqual(new Set([JSON.stringify([1680, 1760, 4, "base", "copy", true])]));
+  expect(new Set(sent().map((b) => JSON.stringify(b.drawing)))).toEqual(new Set([JSON.stringify({ foveation: 3, foveationDriver: 3, foveationTest: 24, pointTest: 210 })]));
 });
 
 it("leaves the rate open in a browser that doesn't say", async () => {
@@ -670,8 +673,9 @@ async function measured(test: "costs" | "parts" | "effects", changed: boolean, s
     choices = JSON.parse(stored.get("forge:room-costs") ?? "{}").choices; list = costs.list;
   } else {
     const it = test === "parts" ? w.close : w.mood;
-    let now = performance.now(), n = 0;
     it.time();
+    // Integer ticks keep 50 ms steps exact across floating-point exponent boundaries.
+    let now = Math.ceil(performance.now()), n = 0;
     while (it.timing && n++ < 20000) { w.mood.frame(now += 50); w.close.frame(now); look(); await Promise.resolve(); if (n >= stopAt) it.time(); }
     await soon();
     list = it.lines.map((l) => l.replace(/[\d.]+ (?=frames)/, ""));
@@ -742,4 +746,35 @@ it("sends which parts were changed only in a build that may, and leaves out what
   expect(body(["grain", "evening"], true)).toMatchObject({ room: "changed", changed: ["grain", "evening"] });
   expect(body([], true)).toMatchObject({ room: "whole", changed: [] });
   expect("changed" in body(undefined, true)).toBe(false);
+});
+
+it("keeps X10 maps and parts local without the flag and rejects unknown pairs even with it",()=>{
+  const tour={...head(),map:"x10-road" as const};
+  const row=turn("plants");
+  expect(roomCosts(tour,0,[row])).toBeUndefined();
+  expect(roomCosts(head(),0,[row])).toBeUndefined();
+  expect(roomCosts(tour,0,[row],undefined,false,true)).toMatchObject({map:"x10-road",v:16});
+  expect(roomCosts(tour,0,[turn("water")],undefined,false,true)).toBeUndefined();
+  expect(roomCosts({...tour,map:"x10-other" as never},0,[turn("full")],undefined,false,true)).toBeUndefined();
+});
+
+it("keeps every tour piece offline and a rollback never retries one or blocks older results", async () => {
+  const ordinary = roomCosts(head(),0,[turn("full")])!;
+  const store = (body: typeof ordinary) => keep({own:true,body,load:null,state:"unconfirmed"});
+  expect(store(ordinary)).toBe(true);
+  for(let i=0;i<18;i++) {
+    const body = roomCosts({...head(),map:"x10-road"},0,[turn("full"),turn("plants")],undefined,false,true)!;
+    expect(store(body)).toBe(true);
+  }
+  expect(kept()).toHaveLength(19);
+  await sendKept(()=>{});
+  expect(sent().map(r=>r.map)).toEqual(["guard"]);
+  expect(kept()).toHaveLength(18);
+});
+
+it("reads how sharp the edges are drawn, and nothing that can't be right", () => {
+  expect(drawingOf({ foveation: 3, foveationDriver: 3, foveationTest: 24, pointTest: 210, gpuMs: 4061 })).toEqual({ foveation: 3, foveationDriver: 3, foveationTest: 24, pointTest: 210 });
+  expect(drawingOf({ foveation: "refused", foveationDriver: 9, foveationTest: -1, pointTest: 0 })).toEqual({ foveation: "refused", foveationDriver: null, foveationTest: null, pointTest: null });
+  expect(drawingOf({ gpuMs: 4061 })).toBeNull();
+  expect(drawingOf(null)).toBeNull();
 });

@@ -96,6 +96,23 @@ function seaBank(b:Blockout,eye:T.Vector3,level:number):Bank|undefined{
     surface:{id:-1,x:cx,z:cz,radius:22,river:false,reach}};
 }
 
+// Water that lies still at the level of the whole map has no sheet of its own: it is drawn as a pond is, and mirrors as one.
+// Only where the ground really is under it, so a flooded cellar doesn't mirror from beneath the hill.
+export function stillBank(level:number,span:number,eye:T.Vector3,waterLevel:(x:number,z:number)=>number):Bank|undefined{
+  if(Math.abs(eye.y-level)>13)return;
+  const cx=4*Math.round(eye.x/4),cz=4*Math.round(eye.z/4),reach:Disc[]=[];
+  let x=cx,z=cz,closest=Infinity;
+  for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+    if(i*i+j*j>25)continue;
+    const u=cx+4*i,v=cz+4*j;
+    if(Math.max(Math.abs(u),Math.abs(v))>span*.5||Math.abs(waterLevel(u*1000,v*1000)/1000-level)>.001)continue;
+    reach.push({x:u,z:v,radius:2.84});
+    const d=Math.hypot(eye.x-u,eye.z-v);
+    if(d<closest){closest=d;x=u;z=v;}
+  }
+  if(reach.length)return {x,z,y:level+.09,radius:2.84,surface:{id:-2,x:cx,z:cz,radius:22,river:false,reach}};
+}
+
 // Compare nearby authored features once after an edit, never each face.
 // A tall building can be seen over the top of a much nearer bank.
 export function bankStamp(r:Recipe,at:Bank){
@@ -191,6 +208,8 @@ export class Surroundings {
   /** Seconds in a world without any water. */
   private dry=0;
   get showing(){return this.shore;}
+  holdMirror = false;
+  get mirrorReady() { return !this.enabled || !this.shore || !!this.waterRoom.value || !this.plane?.enabled || !!this.plane.count; }
   show(on:boolean){
     if(!this.plane||on===this.shore)return;
     this.shore=on;
@@ -218,7 +237,9 @@ export class Surroundings {
     this.show(true);
   }
   get bytes(){return bankBytes(this.side)*(this.photos.length+Number(!!this.scratch));}
-  get busy(){return !!this.request||this.wanted.some(w=>!this.saved(w));}
+  // step() cannot take a face while disabled or after failure. Keep the wanted
+  // bank for re-enabling, but don't wait for it or copy the terrain every frame.
+  get busy(){return this.enabled&&!this.failed&&(!!this.request||this.wanted.some(w=>!this.saved(w)));}
   get status(){return {faces:this.faces,published:this.published,bytes:this.bytes,side:this.side,
     busy:this.busy,settled:this.quiet>=.16,error:this.failed,maxFaceMs:this.maxFaceMs,photos:this.photos.map(p=>p.from),wanted:this.wanted.map(w=>w.from)};}
   private saved(w:Wanted){return this.photos.find(p=>same(p.from,w.from)&&p.stamp===w.stamp);}
@@ -247,7 +268,7 @@ export class Surroundings {
     const changed=r!==this.revision;
     if(changed){this.places=bankPlaces(r);this.revision=r;}
     const wet=b.atmosphere.rain.enabled;
-    const level=this.plane&&b.water.rollingLevel;
+    const rolls=this.plane&&b.water.rollingLevel,level=rolls??(this.plane&&b.water.stillLevel);
     const shore=b.water.coast,version=shore.texture.version,mask=shore.reach.texture.version;
     const steady=level===this.seaLevel&&(level===undefined||
       (this.shoreVersion===version&&this.reachVersion===mask&&shore.reach.turn.value>=1));
@@ -270,7 +291,7 @@ export class Surroundings {
     this.shoreVersion=version;
     this.reachVersion=mask;
     if(level!==undefined){
-      const sea=seaBank(b,eye,level);
+      const sea=rolls!==undefined?seaBank(b,eye,level):stillBank(level,b.halfExtent/500,eye,(x,z)=>b.water.waterLevel(x,z));
       if(sea)this.pools.push(sea);
     }
     if(!calm)return;
@@ -390,17 +411,15 @@ export class Surroundings {
       plane.release();
       if(!mirrorThings){this.camera?.dispose();this.camera=undefined;}
     }
-    if(!this.enabled||!this.shore||!revision||!plane?.enabled||!b.water.visible||b.water.submerged||this.waterRoom.value||!this.pools.length)return;
+    if(this.holdMirror||!this.enabled||!this.shore||!revision||!plane?.enabled||!b.water.visible||b.water.submerged||this.waterRoom.value||!this.pools.length)return;
     this.camera??=new BankCamera();
-    plane.schedule(renderer,visible=>{
-      const pool=plane.select(this.pools,eye,dt,visible);
+    plane.schedule(renderer,visible=>plane.select(this.pools,eye,dt,visible),this.camera,b,model,ground,revision,pool=>{
       if(pool&&pool.surface!.id!==-1&&this.supportsFor!==pool){
         const a=pool.surface!;
         this.u.bankSupports.value=bankWalls(revision,{x:a.x,y:pool.y,z:a.z,radius:a.radius});
         this.supportsFor=pool;
       }
-      return pool;
-    },this.camera,b,model,ground);
+    });
   }
   step(renderer:T.WebGLRenderer,ground:Iterable<T.Mesh>,recipe:Recipe,eye:T.Vector3,dt:number,blocked:boolean){
     if(!this.shore&&!mirrorThings)return;
@@ -436,7 +455,7 @@ export class Surroundings {
     this.groundPicture(b,eye,room);
     this.waterRoom.value=this.film?.rainHalf.value.y?this.film.rainBank.value:null;
     // Only snapshot the iterator when the material cube also needs a face.
-    if(!this.failed&&(this.request||this.busy))ground=Array.from(ground);
+    if(this.busy)ground=Array.from(ground);
     this.reflect(renderer,ground,eye,dt);
     // A stored photograph is taken once, so it waits for every tree's picture.
     if(!this.enabled||this.failed||b.planting.cards.taking||b.planting.generated.taking)return;

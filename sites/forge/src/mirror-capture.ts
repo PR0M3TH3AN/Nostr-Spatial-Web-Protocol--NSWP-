@@ -1,6 +1,7 @@
 import * as T from "three";
 import type {Blockout} from "./blockout.js";
 import {cardPars,cardVertex} from "./plant-card-draw.js";
+import {MirrorRoom,roomShader,type Receiver} from "./mirror-room.js";
 import {MirrorGround} from "./mirror-ground.js";
 import {mirrorAirGLSL,mirrorAirVertex} from "./sky-horizon.js";
 import {woodVertex} from "./wood-shade.js";
@@ -13,14 +14,25 @@ export type Bank=Disc&{y:number;surface?:Disc&{id:number;river:boolean;reach?:Di
 // Multiply by height instead of dividing at the horizon. The last term
 // bounds the change in that distance anywhere inside the sphere.
 export function reachesWater(eye:T.Vector3,bounds:T.Sphere,bank:Bank){
-  const area=bank.surface!;
-  return through(eye,bounds,bank,area)&&(!area.reach||area.reach.some(d=>through(eye,bounds,bank,d)));
+  return intersectsWater(eye,bounds,bank,[]);
 }
-function through(eye:T.Vector3,bounds:T.Sphere,bank:Bank,area:Disc){
+// Per eye, per capture. The projected radius multiplier depends only on
+// the disc and the eye. Preserve the exact arithmetic at grazing angles.
+function intersectsWater(eye:T.Vector3,bounds:T.Sphere,bank:Bank,scales:number[]){
+  const area=bank.surface!;
+  if(!through(eye,bounds,bank,area,scales,0))return false;
+  if(!area.reach)return true;
+  for(let i=0;i<area.reach.length;i++){
+    if(through(eye,bounds,bank,area.reach[i],scales,i+1))return true;
+  }
+  return false;
+}
+function through(eye:T.Vector3,bounds:T.Sphere,bank:Bank,area:Disc,scales:number[],i:number){
   const h=bank.y-.09-eye.y,dx=area.x-eye.x,dz=area.z-eye.z;
   const p=bounds.center,r=area.radius+.65,y=p.y-eye.y;
   const x=h*(p.x-eye.x)-dx*y,z=h*(p.z-eye.z)-dz*y;
-  return Math.hypot(x,z)<=r*y+bounds.radius*Math.hypot(h,Math.hypot(dx,dz)+r);
+  const scale=scales[i]??=Math.hypot(h,Math.hypot(dx,dz)+r);
+  return Math.hypot(x,z)<=r*y+bounds.radius*scale;
 }
 export const bankBytes=(side:number)=>6*(side*side*4+(4*side*side-1)/3*4); // depth + RGBA8 mip pyramid
 export function bankTarget(side:number){
@@ -32,7 +44,7 @@ export function bankTarget(side:number){
 }
 
 // The same instance matrices, tree pictures and triangles as the scene.
-// No material hooks, shadows, fog, sky, water or visitors. Keep linear
+// No scene material hooks, sky, water or visitors. Keep linear
 // colour premultiplied by coverage. Clear sky to transparent black so
 // bilinear and mip filtering soften the silhouette and colour together.
 /** "tree": a design of the plant library, with bark and twigs in one picture (leaf-size.ts). */
@@ -84,17 +96,38 @@ const landInk=`
         }
         return ink*(1.-landKind.y*worn.y);
       }`;
-function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
+// Clipping the wall below the waterline opens a view under it to distant
+// terrain. Clip that view before generating the atlas mipmaps. Interpolate
+// the intersection in homogeneous coordinates, separately for each eye.
+const floodedVertex=`
+uniform float waterLevel;
+varying vec3 crossing;
+vec3 roomCrossing(vec3 p,vec3 eye,float level){
+  vec3 d=p-eye;
+  return vec3(eye.xz*d.y+d.xz*(level-eye.y),d.y);
+}
+void forgeWay(vec3 p,vec3 eye){crossing=roomCrossing(p,eye,waterLevel);}
+`;
+const floodedFragment=`
+uniform float waterLevel;
+uniform vec4 bankRoom;
+varying vec3 crossing;
+float wallCover(float gap,float pixel){
+  return smoothstep(0.,max(.000001,pixel),gap);
+}
+`;
+function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean,flooded:boolean,room?:ReturnType<typeof roomShader>){
   const card=kind==="card",tree=kind==="tree",map=card||tree||kind==="leaf",land=kind==="land";
   return new T.ShaderMaterial({
     uniforms:{...light,dye:{value:new T.Color()},picture:{value:null}},
     side:T.DoubleSide,
     vertexShader:`
-      ${stereo?"uniform mat4 pairVP[2]; uniform vec3 pairEye[2]; varying float insideEye;":""}
+      ${stereo?"uniform mat4 otherProjection,otherView; uniform vec3 pairEye[2]; varying float insideEye;":""}
       uniform vec3 toward,skyward,day,over,under,dye;
       uniform float woodPower,crownPower;
       uniform vec3 rainDamp; // where the rain has made things wet, and how much
-      ${mirrorAirVertex}
+      ${room?.vertexPars??""}
+      ${flooded?floodedVertex:mirrorAirVertex}
       ${woodVertex}
       varying float height;
       ${land?"attribute vec4 wear; varying vec3 site; varying vec2 worn;":""}
@@ -136,7 +169,9 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
         float facing=dot(n,skyward),open=(1.-.72*dark)*(1.-.959*crown)*(1.-.15*crown);
         radiance=ink*(mix(under,over,.5+.5*facing)*open+
           day*((1.-.82*dark)*(1.-crown)*max(0.,dot(n,toward))));
-        vec3 place=(modelMatrix*q).xyz;
+        vec4 world=modelMatrix*q;
+        vec3 place=world.xyz;
+        ${room?.vertex??""}
         height=place.y;
         float damp=1.-.4*rainDamp.z*(1.-smoothstep(12.,15.5,distance(place.xz,rainDamp.xy)));
         radiance*=damp;
@@ -148,10 +183,11 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
         ${stereo?`
         // Each adjacent pair of instances is one object, seen from
         // the two current eyes. Clip the inner edge of each viewport.
-        vec4 clip=pairVP[eyeIndex]*(modelMatrix*q);
+        vec4 clip=projectionMatrix*(viewMatrix*world);
+        if(eyeIndex==1)clip=otherProjection*(otherView*world);
         float side=eyeIndex==0?-1.:1.;
         insideEye=clip.w+side*clip.x;
-        gl_Position=vec4(.5*(clip.x+side*clip.w),clip.yzw);`:"gl_Position=projectionMatrix*modelViewMatrix*q;"}
+        gl_Position=vec4(.5*(clip.x+side*clip.w),clip.yzw);`:"gl_Position=projectionMatrix*(viewMatrix*world);"}
       }`,
     fragmentShader:`
       varying float height;
@@ -162,10 +198,14 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
       varying vec2 vMapUv;
       uniform sampler2D picture;
       uniform float clipLevel;
-      ${mirrorAirGLSL}
+      ${room?.fragmentPars??""}
+      ${flooded?floodedFragment:mirrorAirGLSL}
       ${stereo?"varying float insideEye;":""}
       ${land?landInk:""}
       void main(){
+        ${flooded?`vec2 inset=min(crossing.xy-bankRoom.xy*crossing.z,bankRoom.zw*crossing.z-crossing.xy);
+        float gap=min(inset.x,inset.y),wallFade=wallCover(gap,fwidth(gap));
+        if(gap<=0.)discard;`:""}
         if(height<clipLevel${stereo?"||insideEye<0.":""})discard;
         vec3 c=radiance;
         ${tree?"vec4 diffuseColor=vec4(1.);"+leafFragment.replace("textureGrad(map,","textureGrad(picture,")+"vec4 tex=diffuseColor; if(tex.a<.4)discard;":map?"vec4 tex=texture2D(picture,vMapUv); if(tex.a<.4)discard;":""}
@@ -175,11 +215,13 @@ function paint(kind:Surface,light:Record<string,T.IUniform>,stereo:boolean){
         #endif
         ${map?"c*=tex.rgb;":""}
         ${land?"c*=groundInk();":""}
-        c=forgeMirrorAir(c);
+        ${room?.fragment??""}
+        ${flooded?"":"c=forgeMirrorAir(c);"}
         // A nearly horizontal strip of soil on the far side of a wave
         // can project over the entire horizon. Fade only the bottom of
         // terrain into the clear background, never a post or stone.
         ${land?"float cover=smoothstep(.003,.14,height-clipLevel); gl_FragColor=vec4(c*cover,cover);":"gl_FragColor=vec4(c,1.);"}
+        ${flooded?"gl_FragColor*=wallFade;":""}
       }`,
   });
 }
@@ -195,7 +237,7 @@ const airKeys=["airBase","airSun","airBreak","airShower","airLayer","airAxes","a
 const airless=()=>({airBase:{value:new T.Color()},airSun:{value:new T.Color()},airBreak:{value:new T.Color()},airShower:{value:new T.Vector2()},
   airLayer:{value:new T.Vector4(0,0,0,1)},airAxes:{value:new T.Vector4()},airBed:{value:new T.Vector4()},airCentre:{value:new T.Vector2()},
   airHeights:{value:new T.Matrix4()},airEye:{value:new T.Vector3()}});
-type Source=T.Material & {color?:T.Color;map?:T.Texture;bankCard?:Record<string,T.IUniform>};
+type Source=T.Material & {color?:T.Color;emissive?:T.Color;emissiveIntensity?:number;map?:T.Texture;bankCard?:Record<string,T.IUniform>};
 
 export class BankCamera {
   private scene=new T.Scene();
@@ -205,6 +247,8 @@ export class BankCamera {
   private ground=new MirrorGround();
   private stereo=false;
   private aperture?:Bank;
+  private windows?:T.Box2[];
+  private readonly scales:number[][]=[[],[]];
   private aired=false;
   private dusk=new T.Color();
   private inverse=new T.Matrix4();
@@ -213,10 +257,13 @@ export class BankCamera {
   private used=new Set<T.Mesh>();
   private frusta=[new T.Frustum(),new T.Frustum()];
   private bounds=new T.Sphere();
+  private room=new MirrorRoom();
+  private indoor?:"live"|"finished";
+  private vp=new T.Matrix4();
   private light={
-    pairVP:{value:[new T.Matrix4(),new T.Matrix4()]},
+    otherProjection:{value:new T.Matrix4()},otherView:{value:new T.Matrix4()},
     pairEye:{value:[new T.Vector3(),new T.Vector3()]},
-    clipLevel:{value:-1e6},
+    clipLevel:{value:-1e6},bankRoom:{value:new T.Vector4()},
     toward:{value:new T.Vector3()},skyward:{value:new T.Vector3(0,1,0)},day:{value:new T.Color()},over:{value:new T.Color()},under:{value:new T.Color()},
     woodPower:{value:0},crownPower:{value:0},rainDamp:{value:new T.Vector3()},waterLevel:{value:0},plainAir:{value:new T.Vector4()},
     ...airless(),
@@ -237,31 +284,42 @@ export class BankCamera {
     for(const m of this.pairs.values())this.drop(m);
     this.pairs.clear();this.used.clear();
   }
-  // Two eyes read a plant's own numbers at half the pace as well. Everything else in its shape stays the scene's.
-  private twin(of:T.BufferGeometry){
-    const g=new T.BufferGeometry(),fade=of.getAttribute("forgeFade") as T.InstancedBufferAttribute;
+  // Both eyes need the same face finish and paint, just as for a plant's fade.
+  private twin(of:T.BufferGeometry,lanes:string[]){
+    const g=new T.BufferGeometry();
     g.index=of.index;g.morphAttributes=of.morphAttributes;g.morphTargetsRelative=of.morphTargetsRelative;
-    g.attributes={...of.attributes,forgeFade:new T.InstancedBufferAttribute(fade.array,fade.itemSize,fade.normalized,2)};
+    g.attributes={...of.attributes};
+    for(const key of lanes){
+      const a=of.attributes[key] as T.InstancedBufferAttribute;
+      g.setAttribute(key,new T.InstancedBufferAttribute(a.array,a.itemSize,a.normalized,2));
+    }
+    g.userData.lanes=lanes;
     g.userData.of=of;
     return g;
   }
   private drop(pair:T.InstancedMesh){
     const g=pair.geometry;
     // Never the buffers it shares with the scene.
-    if(g.userData.of){g.index=null;g.attributes={forgeFade:g.attributes.forgeFade};g.dispose();}
+    if(g.userData.of){g.index=null;g.attributes=Object.fromEntries(g.userData.lanes.map((k:string)=>[k,g.attributes[k]]));g.dispose();}
     pair.dispose();
   }
-  private include(o:T.Mesh,kind:Surface,model:T.Group){
+  private omit?: (mesh:T.Mesh,terrain:boolean)=>boolean;
+  private include(o:T.Mesh,kind:Surface,model:T.Group,b?:Blockout,receiver?:Receiver){
     const source=(Array.isArray(o.material)?o.material[0]:o.material) as Source;
     if(!source?.visible||!o.visible||!o.geometry.drawRange.count)return;
     const instances=o instanceof T.InstancedMesh;
     if(instances&&!o.count)return;
     const colors=!!o.geometry.attributes.color;
-    const plant=planted(o),fade=plant?o.geometry.getAttribute("forgeFade") as T.InstancedBufferAttribute:undefined;
-    const id=kind+(colors?"+":"")+(plant?" plant":"")+(this.stereo?" pair":"");
+    const plant=planted(o),way=receiver&&this.indoor;
+    const finish=!!way&&o.geometry.hasAttribute("finishKind");
+    const skins=finish&&!!b?.skins.on&&o.geometry.hasAttribute(receiver==="wall"?"skinUp":"skinRow");
+    const lanes=plant?["forgeFade"]:finish&&instances?skins?["finishKind","skinUp","skinDown"]:["finishKind"]:[];
+    const id=kind+(colors?"+":"")+(plant?" plant":"")+(this.stereo?" pair":"")+(this.indoor?" flooded":"")+
+      (way?way+receiver+(finish?" finish":"")+(skins?" paint":""):"");
     let material=this.materials.get(id);
     if(!material){
-      material=paint(kind,this.light,this.stereo);
+      material=paint(kind,this.light,this.stereo,!!this.indoor,way&&roomShader(way,receiver!,finish,skins));
+      if(way)Object.assign(material.uniforms,this.room.bind(b!,model));
       material.vertexColors=colors;
       if(plant)material.defines.PLANT=1;
       this.materials.set(id,material);
@@ -269,12 +327,14 @@ export class BankCamera {
     let copy=this.stereo?this.pairs.get(o):this.copies.get(o);
     if(this.stereo&&instances&&copy instanceof T.InstancedMesh&&
         (copy.instanceMatrix.array!==o.instanceMatrix.array||copy.instanceColor?.array!==o.instanceColor?.array||
-          (copy.geometry.userData.of??copy.geometry)!==o.geometry||fade&&copy.geometry.attributes.forgeFade?.array!==fade.array)){
+          (copy.geometry.userData.of??copy.geometry)!==o.geometry||
+          (copy.geometry.userData.lanes?.length??0)!==lanes.length||
+          lanes.some(k=>copy!.geometry.attributes[k]?.array!==o.geometry.attributes[k].array))){
       this.drop(copy);this.pairs.delete(o);copy=undefined;
     }
     if(!copy){
       if(this.stereo){
-        const pair=new T.InstancedMesh(fade?this.twin(o.geometry):o.geometry,material,1);
+        const pair=new T.InstancedMesh(lanes.length?this.twin(o.geometry,lanes):o.geometry,material,1);
         // A private divisor of two leaves the original batch untouched.
         // Share its CPU arrays, including any reordering by visibility.
         const twice=(a:T.InstancedBufferAttribute)=>new T.InstancedBufferAttribute(a.array,a.itemSize,a.normalized,2);
@@ -289,18 +349,30 @@ export class BankCamera {
       copy.onBeforeRender=(_r,_s,_c,_g,m)=>{
         const source=(Array.isArray(o.material)?o.material[0]:o.material) as Source;
         const shader=m as T.ShaderMaterial,u=shader.uniforms;
-        if(source.color)u.dye.value.copy(source.color);
-        else u.dye.value.setScalar(1);
-        u.picture.value=source.map??null;
+        // Three uploads shared lighting and eye matrices on material
+        // changes. Only force another upload for changed per-copy inputs.
+        const dye=u.dye.value as T.Color,picture=source.map??null,glow=u.mirrorGlow?.value as T.Color|undefined;
+        const lit=glow&&source.emissive?source.emissiveIntensity??1:0,e=source.emissive;
+        const changed=(source.color?!dye.equals(source.color):dye.r!==1||dye.g!==1||dye.b!==1)||
+          !!glow&&(glow.r!==(lit?e!.r*lit:0)||glow.g!==(lit?e!.g*lit:0)||glow.b!==(lit?e!.b*lit:0));
+        if(!changed && u.picture.value===picture && !source.bankCard)return;
+        if(source.color)dye.copy(source.color);
+        else dye.setScalar(1);
+        if(glow){
+          if(lit)glow.copy(e!).multiplyScalar(lit);
+          else glow.setScalar(0);
+        }
+        u.picture.value=picture;
         if(source.bankCard)Object.assign(u,source.bankCard);
         shader.uniformsNeedUpdate=true;
       };
       if(!this.stereo)this.copies.set(o,copy);
     }
-    if(this.stereo&&fade){
+    if(this.stereo&&lanes.length){
       copy.geometry.drawRange=o.geometry.drawRange;
       copy.geometry.boundingSphere=o.geometry.boundingSphere;
-      (copy.geometry.attributes.forgeFade as T.InstancedBufferAttribute).version=fade.version;
+      for(const k of lanes)(copy.geometry.attributes[k] as T.InstancedBufferAttribute).version=
+        (o.geometry.attributes[k] as T.InstancedBufferAttribute).version;
     }else copy.geometry=o.geometry;
     copy.material=material;
     const morph=o.geometry.morphAttributes.position;
@@ -337,8 +409,8 @@ export class BankCamera {
       if(!owner.boundingSphere)owner.computeBoundingSphere();
       this.bounds.copy(owner.boundingSphere!).applyMatrix4(copy.matrixWorld);
       if(this.bounds.center.y+this.bounds.radius<this.light.clipLevel.value||
-        !this.frusta.some((f,i)=>(!i||this.stereo)&&f.intersectsSphere(this.bounds)&&
-          (!this.aperture||reachesWater(this.light.pairEye.value[i],this.bounds,this.aperture))))return;
+        !this.frusta.some((f,i)=>(!i||this.stereo)&&!this.windows?.[i]?.isEmpty()&&f.intersectsSphere(this.bounds)&&
+          (!this.aperture||intersectsWater(this.light.pairEye.value[i],this.bounds,this.aperture,this.scales[i]))))return;
     }
     this.scene.children.push(copy);
   }
@@ -387,11 +459,13 @@ export class BankCamera {
     for(const m of ground){
       const box=m.geometry.boundingBox;
       if(box&&box.distanceToPoint(this.camera.position)>range)continue;
-      this.include(m,"land",model);
+      if(!this.omit?.(m,true))this.include(m,"land",model);
     }
-    for(const m of b.captureObjects())this.include(m,"solid",model);
+    for(const m of b.captureObjects())this.include(m,"solid",model,b,m instanceof T.InstancedMesh?"wall":"slab");
     for(const m of model.children)
-      if(m instanceof T.Mesh&&(m.name==="forge-crags"||m.name==="forge-chosen-rocks"||m.name.startsWith("forge-object-")))this.include(m,"solid",model);
+      if(m instanceof T.Mesh&&(m.name==="forge-crags"||m.name==="forge-chosen-rocks"||m.name.startsWith("forge-object-")))
+        if(!m.name.startsWith("forge-object-")||!this.omit?.(m,false))
+          this.include(m,"solid",model,b,m.name.startsWith("forge-object-")?"piece":undefined);
     for(const m of b.planting.batches.values()){
       if(m.userData.low)continue;
       const surface=m.material as Source;
@@ -429,7 +503,8 @@ export class BankCamera {
   }
   // Render both eyes into one atlas with paired instances. Every
   // object gets both asymmetric projections on this very frame.
-  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true){
+  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean,keepLand?:(box:T.Box3)=>boolean){
+    this.windows=windows;
     this.aperture=cull?bank:undefined;
     this.camera.position.set(bank.x,bank.y,bank.z);
     this.light.clipLevel.value=bank.y-.091;
@@ -437,12 +512,32 @@ export class BankCamera {
     this.aired=true;
     const tiles=this.ground.collect(ground,this.camera.position,this.light.clipLevel.value,b.coatings.shade);
     let calls=0,triangles=0;
+    this.omit=omit;
     this.stereo=eyes.length===2;
     try{
+      const roof=b.water.lamps.uniforms.waterRoof.value;
+      if(bank.surface?.id===-2&&roof.y>roof.x&&Math.abs(bank.y-.09-roof.x)<.001){
+        const {x,y,z,w}=b.water.lamps.uniforms.waterRoom.value,t=roof.z;
+        this.light.bankRoom.value.set(x+t,y+t,z-t,w-t);
+        this.indoor=this.room.prepare(b,model);
+        if(this.indoor&&keepLand)this.ground.trim(keepLand);
+      }
+      if(this.stereo){
+        this.light.otherProjection.value.copy(eyes[1].projectionMatrix);
+        this.light.otherView.value.copy(eyes[1].matrixWorldInverse);
+      }
       for(let i=0;i<eyes.length;i++){
-        const eye=eyes[i],vp=this.light.pairVP.value[i];
+        this.scales[i].length=0;
+        const eye=eyes[i],vp=this.vp;
         vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
         this.light.pairEye.value[i].setFromMatrixPosition(eye.matrixWorld);
+        // Narrow only object selection. Keep both texture projections,
+        // atlas size and every surviving draw exactly as they were.
+        const window=windows?.[i];
+        if(window&&!window.isEmpty()){
+          const {min,max}=window, x=max.x-min.x,z=max.y-min.y;
+          vp.premultiply(new T.Matrix4().makeScale(2/x,2/z,1).setPosition(-(min.x+max.x)/x,-(min.y+max.y)/z,0));
+        }
         this.frusta[i].setFromProjectionMatrix(vp);
       }
       this.draw(r,b,model,tiles,()=>{
@@ -453,7 +548,8 @@ export class BankCamera {
         calls=now.calls-before[0];triangles=now.triangles-before[1];
       });
     }finally{
-      this.stereo=this.aired=false;this.aperture=undefined;
+      if(this.indoor&&keepLand)this.ground.trim();
+      this.omit=undefined;this.stereo=this.aired=false;this.aperture=undefined;this.windows=undefined;this.indoor=undefined;
       for(const [source,pair] of this.pairs)if(!this.used.has(source)){
         this.drop(pair);this.pairs.delete(source);
       }

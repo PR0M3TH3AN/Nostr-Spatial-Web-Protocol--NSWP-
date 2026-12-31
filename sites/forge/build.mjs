@@ -1,4 +1,6 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
+import { x10Flag, banner, tourReaders } from "./x10-door.mjs";
+import { prepareX10 } from "./x10-beside.mjs";
 import { beside, folderAt } from "./beside.mjs";
 import { pageRules } from "./page-rules.mjs";
 import { devHeaders, devList, devPage, emptyRoom } from "./dev-page.mjs";
@@ -38,7 +40,12 @@ const trialFittings = preview || process.argv.includes("--fittings");
 const trialStore = trialFittings && process.argv.includes("--store");
 const trialCuts = trialFittings || process.argv.includes("--face-cuts");
 const paintedTrial = process.argv.includes("--painted-models");
-const tour = !preview && (process.argv.includes("--with-runner") || process.argv.includes("--quest-tour") || process.argv.includes("--speed-tests"));
+const x10 = x10Flag(process.argv);
+const surveyVan = process.argv.includes("--survey-van");
+const { tour, readSurveyVan } = tourReaders({
+  preview, runner: process.argv.includes("--with-runner"), quest: process.argv.includes("--quest-tour"),
+  speed: process.argv.includes("--speed-tests"), van: surveyVan || process.argv.includes("--read-survey-van"),
+});
 // A build to try the rifle in before its item is signed for good: `--rifle-to-try=https://<a preview>/<folder>/`. It stands beside what that
 // address has already, in a folder of its own (rifle-to-try.mjs). Never for the live Forge.
 const rifleAt = process.argv.find((a) => a.startsWith("--rifle-to-try="))?.slice("--rifle-to-try=".length);
@@ -48,7 +55,7 @@ if (rifleAt !== undefined && (!tour || !rifleFolder)) throw Error("--rifle-to-tr
 const actingAt = process.argv.find((a) => a.startsWith("--acting-try="))?.slice("--acting-try=".length), actingFolder = folderAt(actingAt);
 if (actingAt !== undefined && (!tour || !actingFolder)) throw Error("--acting-try needs --quest-tour, and https://<a preview>/<folder>/");
 const paintedModels = paintedTrial || tour;
-const out = paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : actingAt ? join(root, ".shots", "forge-acting-try", actingFolder) : rifleAt ? join(root, ".shots", "forge-rifle-to-try", rifleFolder) : join(dir, "dist");
+const out = x10 ? join(root, ".shots", "forge-x10-try", "x10") : paintedTrial ? join(root, ".shots", "forge-painted-models") : preview ? join(dir,"dist-preview") : trialCuts ? join(root, ".shots", "forge-cuts") : actingAt ? join(root, ".shots", "forge-acting-try", actingFolder) : rifleAt ? join(root, ".shots", "forge-rifle-to-try", rifleFolder) : join(dir, "dist");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 if (paintedModels) {
@@ -123,15 +130,15 @@ if (!preview && process.argv.includes("--with-runner")) {
   writeFileSync(join(out, "forge-runner.json"), sealed);
 } else writeFileSync(join(out, "forge-runner.json"), "null\n");
 const layers = process.argv.includes("--layers");
-const surveyVan = process.argv.includes("--survey-van"), readSurveyVan = surveyVan || process.argv.includes("--read-survey-van");
 if (readSurveyVan) cpSync(join(dir,"survey-van"),join(out,"survey-van"),{recursive:true});
 if (surveyVan) (await import("./store-pictures.mjs")).vanPicture(out);
 const common = {
+  ...(x10 ? {banner:{js:banner}} : {}),
   // Reflections of trees and shore on water. --water-mirror=off builds without them, for a comparison. Those in
   // walls, glass, metal and puddles are only in a build with --thing-mirrors.
   // Ripples round whoever wades, and sunlight on the bed: --water-ripples=off and --bed-light=off build without them.
-  define: { __forgeFar: JSON.stringify(process.argv.includes("--far")), __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")), __forgeStory: JSON.stringify(process.argv.includes("--story")), __actingTry: JSON.stringify(process.argv.includes("--acting") || !!actingAt), __actingAt: JSON.stringify(actingAt ?? ""),
-    __myModels: JSON.stringify(process.argv.includes("--my-models")), __forgeLibrary: JSON.stringify(process.argv.includes("--library")), __shapes: JSON.stringify(process.argv.includes("--shapes")), __freeShapes: JSON.stringify(process.argv.includes("--free-shapes")), __libraryShelf: JSON.stringify(libraryShelf),
+  define: { __questTour: JSON.stringify(tour), __x10Try: JSON.stringify(x10), __forgeFar: JSON.stringify(process.argv.includes("--far")), __farScenery: JSON.stringify(process.argv.includes("--far-scenery")), __forgeLayers: JSON.stringify(layers), __readSurveyVan: JSON.stringify(readSurveyVan), __surveyVan: JSON.stringify(surveyVan), __forgeCast: JSON.stringify(process.argv.includes("--cast")), __forgeStory: JSON.stringify(process.argv.includes("--story")), __actingTry: JSON.stringify(process.argv.includes("--acting") || !!actingAt), __actingAt: JSON.stringify(actingAt ?? ""),
+    __myModels: JSON.stringify(process.argv.includes("--my-models")), __forgeLibrary: JSON.stringify(x10 || process.argv.includes("--library")), __shapes: JSON.stringify(process.argv.includes("--shapes")), __freeShapes: JSON.stringify(process.argv.includes("--free-shapes")), __libraryShelf: JSON.stringify(libraryShelf),
     __libraryDestination: JSON.stringify(process.argv.includes("--library-destination")),
     __waterMirror: JSON.stringify(!process.argv.includes("--water-mirror=off")), __anyHeight: JSON.stringify(process.argv.includes("--any-height")),
     __bedLight: JSON.stringify(!process.argv.includes("--bed-light=off")), __waterRipples: JSON.stringify(!process.argv.includes("--water-ripples=off")), __thingMirrors: JSON.stringify(process.argv.includes("--thing-mirrors")) },
@@ -146,7 +153,7 @@ const common = {
 // in builds that did not explicitly request the fittings trial.
 if (tour) await build({...common,entryPoints:[join(dir,"src","layers-tour.ts")],
   define:{__forgeLayers:"true"},outfile:join(out,"tour-ground.js")});
-const vehicle = process.argv.includes("--fittings");
+const vehicle = !x10 && process.argv.includes("--fittings");
 if (vehicle) {
   await build({...common, entryPoints:["vehicle-page","vehicle-worker"].map(name=>join(dir,"src",name+".ts")),
     define:{__forgePreview:"false",__roomFittings:"true"},outdir:out});
@@ -188,7 +195,7 @@ const treeVersion = createHash("sha256").update(readFileSync(join(out,"tree-work
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
 const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
 // The dev world's doors, one list for its page (/dev/) and for the menu page in My Worlds. They lead to the tour's stops.
-const doors = tour && !shooting && !preview && !actingAt ? await devList({ dir, root, out, common, sites: config, world }) : null;
+const doors = !x10 && tour && !shooting && !preview && !actingAt ? await devList({ dir, root, out, common, sites: config, world }) : null;
 const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge-worker.js"))).digest("hex").slice(0, 16);
 await build({
   ...common,
@@ -201,14 +208,22 @@ await build({
       }));
     }
   }]} : {
-  plugins: process.argv.includes("--characters") && readdirSync(join(dir,"src")).includes("figure-index.ts")
-    ? [{name:"chrFigures", setup(b){ b.onResolve({filter:/^\.\/character-source\.js$/},()=>({path:join(dir,"src","figure-index.ts")})); }}] : [],
+  plugins: [
+    // Resolve the Travel entry only in the separate X10 bundle. Even a folded
+    // branch in the shared module can change minified names in the normal app.
+    ...(x10 ? [{name:"x10-engine", setup(b){
+      b.onResolve({filter:/^\.\/room-costs-stop\.js$/}, ({importer}) =>
+        importer === join(dir,"src","quest-stops.ts") ? {path:join(dir,"src","x10-engine-stop.ts")} : undefined);
+    }}] : []),
+    ...(process.argv.includes("--characters") && readdirSync(join(dir,"src")).includes("figure-index.ts")
+    ? [{name:"chrFigures", setup(b){ b.onResolve({filter:/^\.\/character-source\.js$/},()=>({path:join(dir,"src","figure-index.ts")})); }}] : []),
+  ],
   }),
-  define: { ...common.define, __plantStart:JSON.stringify(plantStart), __rifleToTry: JSON.stringify(rifleToTry), __speedExhibit: JSON.stringify(tour && process.argv.includes("--speed-tests") ? createHash("sha256").update(readFileSync(join(out,"speed-guard.json"))).digest("hex") : ""),
+  define: { ...common.define, ...(x10 ? { __engineSent: JSON.stringify(process.argv.includes("--engine-sent")) } : {}), __plantStart:JSON.stringify(plantStart), __rifleToTry: JSON.stringify(rifleToTry), __speedExhibit: JSON.stringify(tour && process.argv.includes("--speed-tests") ? createHash("sha256").update(readFileSync(join(out,"speed-guard.json"))).digest("hex") : ""),
     __openSkyTrial: JSON.stringify(process.argv.includes("--open-sky")),
     __speedTests: JSON.stringify(process.argv.includes("--speed-tests")),
     __finishedStreams: JSON.stringify(finishedStreams),
-    __finishedPlaces: JSON.stringify(tour ? readdirSync(join(dir,"places")).flatMap(f => f.endsWith("-built.light") && !f.startsWith("guard-") ? [f.slice(0,-12)] : []) : []), __studioSelect: JSON.stringify(process.argv.includes("--studio-select") && !preview), __buildMode: JSON.stringify(process.argv.includes("--build-mode")), __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __questTour: JSON.stringify(tour), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+    __finishedPlaces: JSON.stringify(tour ? readdirSync(join(dir,"places")).flatMap(f => f.endsWith("-built.light") && !f.startsWith("guard-") ? [f.slice(0,-12)] : []) : []), __studioSelect: JSON.stringify(process.argv.includes("--studio-select") && !preview), __buildMode: JSON.stringify(process.argv.includes("--build-mode")), __softerSent: JSON.stringify(process.argv.includes("--softer-sent")), __x10SpeedTour: JSON.stringify(process.argv.includes("--x10-speed-tour")), __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",
@@ -216,10 +231,10 @@ await build({
 // What has to stand before any piece of app.js begins (src/saving-door.ts).
 await build({ ...common, entryPoints: [join(dir, "src", "saving-door-page.ts")], outfile: join(out, "saving-door.js") });
 // The native keyboard entry window needs no editor code or microphone access.
-cpSync(join(dir, "src", "dictate.html"), join(out, "dictate.html"));
+if (!x10) cpSync(join(dir, "src", "dictate.html"), join(out, "dictate.html"));
 await build({ ...common, entryPoints: [join(dir, "src", "dictate.ts")], outfile: join(out, "dictate.js") });
 // "Empty room", a Quest test: one cube with the Forge's three.js and settings, and none of the Forge (src/empty-room.ts).
-await emptyRoom({ dir, out, common, list: doors });
+if (!x10) await emptyRoom({ dir, out, common, list: doors });
 // Only this opt-in build carries local character speech. These files are fetched on first use.
 const speech = "chimera/60ae9f9";
 const voiceDir = join(root,"packages/sdk/assets",speech);
@@ -259,7 +274,7 @@ writeFileSync(
 `,
 );
 // Live Studio and cast pictures, plus the standalone comparison.
-if (process.argv.includes("--far")) {
+if (!x10 && process.argv.includes("--far")) {
   await build({...common,entryPoints:["far-page","far-worker","far-live-worker"].map(name=>join(dir,"src",name+".ts")),outdir:out});
   cpSync(join(dir,"field-party-07"),join(out,"field-party-07"),{recursive:true,filter:path=>!path.includes("/near-")});
   const html=join(out,"index.html"),ordinary=vehicle?"vehicle-entry":"app";
@@ -321,7 +336,19 @@ const headers = [
     ],
   },
 ];
-if(preview){
+if (x10) {
+  headers.splice(1);
+  headers[0].source = "/(.*)";
+  // The speed test's results go to BitPulse, and this page asks no other site for anything.
+  const said = headers[0].headers.find((h) => h.key === "Content-Security-Policy"), reach = said.value.replace("connect-src ", "connect-src https://collect.relay.bitblocks.network ");
+  if (reach === said.value) throw Error("The page's rule has no connect-src");
+  said.value = reach;
+  headers.push(...keepForGood(out,"chunks",CHUNK), ...keepForGood(out,"walls",SHEETS));
+  const scoped = prepareX10(out,headers), html = join(out,"index.html");
+  writeFileSync(html,stampPage(readFileSync(html,"utf8"),KIT_VERSION,scoped));
+  stampBuild(readdirSync(out,{recursive:true}),n=>readFileSync(join(out,n)),(n,data)=>writeFileSync(join(out,n),data));
+  console.log("X10 visit built into " + out);
+} else if(preview){
   const {wayfarer}=await import("./wayfarer.mjs");
   const {recipeText}=await import("./src/voxel/recipe.ts");
   writeFileSync(join(out,"wayfarer.json"),recipeText(await wayfarer()));

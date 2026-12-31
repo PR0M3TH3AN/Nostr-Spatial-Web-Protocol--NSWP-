@@ -1,3 +1,4 @@
+import { WallBatch } from "./room-walls.js";
 import * as T from "three";
 import type {Block} from "./voxel/studio.js";
 import type { BoxPart } from "./voxel/architecture.js";
@@ -152,6 +153,15 @@ export class NearShapes{
   // Prime depth for the visitor before shading either opaque batch. Keep
   // colour order intact at coincident seams. Both batches use their current
   // instance data, including door motion and bevel changes on this frame.
+  private flat?:WallBatch;
+  private prime?:T.Object3D["onBeforeRender"];
+  // The separate ceiling caps precede the wall material. Start the same
+  // depth draws there so a lined ceiling needn't shade its hidden cap.
+  beforeCaps(cap:WallBatch|undefined,flat:WallBatch|undefined,edges:WallBatch|undefined){
+    this.flat=flat;
+    if(flat)flat.bevel=edges;
+    if(cap&&this.prime)cap.onBeforeRender=this.prime;
+  }
   private primed=false;
   primeRoomDepth(){
     const {boxes,mesh}=this, surface=boxes.material, bevel=mesh.material;
@@ -162,19 +172,32 @@ export class NearShapes{
     edgeProgram(rounded,true);
     const whole={start:0,count:Infinity,materialIndex:0};
     const before=surface.onBeforeRender;
-    surface.onBeforeRender=function(renderer,scene,camera,geometry,object,group){
-      before.call(this,renderer,scene,camera,geometry,object,group);
-      if(object!==boxes || this.wireframe || this.transparent || !this.depthWrite || scene.overrideMaterial)return;
+    const prime: T.Object3D["onBeforeRender"]=(renderer,scene,camera,_geometry,_material,group)=>{
+      const batch=this.flat;
+      if(!batch || batch.primedFor===camera || !batch.layers.test(camera.layers))return;
+      batch.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,batch.matrixWorld);
+      draw(renderer,scene,camera,batch,batch.bevel);
+      batch.primedFor=camera;
+    };
+    this.prime=prime;
+    const draw=(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,batch:T.InstancedMesh,edges?:T.InstancedMesh)=>{
+      if(surface.wireframe || surface.transparent || !surface.depthWrite || scene.overrideMaterial)return;
       const target=renderer.getRenderTarget() as {isXRRenderTarget?:boolean}|null;
       if(target && !target.isXRRenderTarget)return;
-      // Three has already prepared the box matrices for this eye. The
-      // close batch normally draws later, so prepare its view matrix here.
-      if(mesh.visible && mesh.count && mesh.layers.test(camera.layers) && mesh.parent===boxes.parent &&
-         mesh.material===bevel && bevel.visible && !bevel.wireframe && !bevel.transparent && bevel.depthWrite){
-        mesh.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld);
-        renderer.renderBufferDirect(camera,scene,mesh.geometry,rounded,mesh,whole);
+      if(edges?.visible && edges.count && edges.layers.test(camera.layers) && edges.parent===batch.parent &&
+         edges.material===bevel && bevel.visible && !bevel.wireframe && !bevel.transparent && bevel.depthWrite){
+        edges.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse,edges.matrixWorld);
+        renderer.renderBufferDirect(camera,scene,edges.geometry,rounded,edges,whole);
       }
-      if(boxes.count)renderer.renderBufferDirect(camera,scene,geometry,flat,boxes,whole);
+      if(batch.count)renderer.renderBufferDirect(camera,scene,batch.geometry,flat,batch,whole);
+    }
+    surface.onBeforeRender=function(renderer,scene,camera,geometry,object,group){
+      before.call(this,renderer,scene,camera,geometry,object,group);
+      if(object===boxes)draw(renderer,scene,camera,boxes,mesh);
+      else if(object instanceof WallBatch && object.wallSource===boxes && object.primedFor!==camera){
+        draw(renderer,scene,camera,object,object.bevel);
+        object.primedFor=camera;
+      }
     };
     surface.addEventListener("dispose",()=>{flat.dispose();rounded.dispose();});
   }

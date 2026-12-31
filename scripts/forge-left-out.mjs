@@ -163,7 +163,7 @@ export function models(src, args) {
   const small = registry(definitions(library),"small");
   const words = new Set(keys(definitions(src.get("store-shelf.ts")),"words"));
   const visible = args.has("--library") && /for\s*\(const piece of pieces\(\)\)\s*add\("Models"/.test(list);
-  const full = visible && args.has("--library-furniture") && /shelf\(\)\.map/.test(read("store-pictures.mjs")) &&
+  const full = visible && args.has("--library-furniture") && /(?:shelf|libraryStock)\(\)\.map/.test(read("store-pictures.mjs")) &&
     /onShelf\.map/.test(library) && /\bshelved\(\)/.test(library);
   for(const id of keys(furniture,"furnitureModels")) {
     all.set("furniture:"+id,id);

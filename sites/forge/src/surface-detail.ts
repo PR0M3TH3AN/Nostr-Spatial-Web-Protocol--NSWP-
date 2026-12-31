@@ -67,7 +67,7 @@ export class FineWalls {
       }
       #include <opaque_fragment>`);
   }
-  readonly base = fineBase;
+  get base() { return pixelWork.fades ? fineBase : allJoints; }
   get pars() { return this.close.on ? finePars + CloseUp.pars : finePars; }
   readonly vertex = fineVertex;
   get coordinates() {
@@ -373,7 +373,9 @@ const finePars = `
 // Reconstruct the profile of finishes.ts at the original texel centres.
 // A groove is a few millimetres across, antialiased to at least a pixel.
 // Use the pattern's coordinates for joints, real metres for the sheet.
-const fineBase = `
+// The sheet still needs its seed, knots and offsets past the last visible seam.
+// Keep all derivatives outside the branch. Scalar edges broadcast across both axes.
+const baseSource = (skip: boolean) => `
   float fineDistance = length(vViewPosition);
   float fineWeight = ${nearFade("fineRange","fineDistance")};
   float fineClose = (1.-smoothstep(.85,min(2.,fineRange.x),fineDistance))*fineRange.y;
@@ -422,7 +424,7 @@ const fineBase = `
         fineOffset.y-=q.y*fall;
       }
     }
-    vec2 gap=mod(p+.5*pitch,pitch)-.5*pitch;
+    ${skip ? "if(fineClose!=0.){" : ""}vec2 gap=mod(p+.5*pitch,pitch)-.5*pitch;
     if(boards)gap.x=1.;
     bool vertical=abs(gap.x)<abs(gap.y);
     float d=vertical ? gap.x : gap.y;
@@ -434,9 +436,9 @@ const fineBase = `
     bool masonry=blocks || (panels && surfaceKind<6.);
     if(masonry && joint<.04+aa){
       // Round the two edges together and vary the radius per corner.
-      vec2 id=cell*2.+step(vec2(0.),-gap);
+      vec2 id=cell*2.+step(${skip ? "0." : "vec2(0.)"},-gap);
       float radius=.006+.022*jointHash(id);
-      vec2 bevel=max(vec2(0.),radius-abs(gap));
+      vec2 bevel=max(${skip ? "radius-abs(gap),0." : "vec2(0.),radius-abs(gap)"});
       float span=length(bevel);
       if(span>.0001){
         edgeAxis=sign(gap)*bevel/span;
@@ -448,7 +450,7 @@ const fineBase = `
       vec2 other=cell+vec2(floor(along.y)*3.7,8.9);
       vec2 wear=mix(vec2(jointHash(key),jointHash(other)),
         vec2(jointHash(key+vec2(3.7,0.)),jointHash(other+vec2(3.7,0.))),
-        smoothstep(vec2(0.),vec2(1.),fract(along)));
+        smoothstep(${skip ? "0.,1." : "vec2(0.),vec2(1.)"},fract(along)));
       width+=.006*dot(wear*wear,edgeAxis*edgeAxis);
       aa=max(aa,.005);
       softness=.007;
@@ -459,8 +461,9 @@ const fineBase = `
     fineBody=.97+(seed.x-.5)*(boards ? .16 : .20)
       -(blocks ? .32 : .52)*cut+lip*(blocks ? .045 : .14*sign(d));
     fineEdge=edgeAxis*lip*fineClose*(blocks ? .18 : .42);
-  }
+  ${skip ? "}" : ""}}
 `;
+const fineBase = baseSource(true), allJoints = baseSource(false);
 
 // Derivatives precede both the opacity cut and the per-piece random offset.
 // Otherwise a different tile phase on the next brick forces the coarsest mip.

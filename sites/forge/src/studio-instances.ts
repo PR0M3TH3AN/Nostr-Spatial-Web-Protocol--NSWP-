@@ -32,6 +32,12 @@ type Copy = {
   tint?: number;
 };
 
+// RoomView may reject the whole glass batch. Never sort or exchange its
+// individual slots to build a visible prefix: translucent layers blend in order.
+class OrderedInstances extends ViewInstances {
+  override select() { return this.count; }
+}
+
 // One batch per finish, immutable recipe and active tier. Bake curves on
 // placement, never in the headset's movement loop. Materials are shared.
 class Batch {
@@ -74,7 +80,7 @@ class Batch {
       for (const child of merged.children) {
         const m = child as T.Mesh;
         // Preserve authored blend order on translucent finishes.
-        const Draw = !Array.isArray(m.material) && !m.material.transparent ? ViewInstances : T.InstancedMesh;
+        const Draw = !Array.isArray(m.material) && !m.material.transparent ? ViewInstances : OrderedInstances;
         const draw = new Draw(m.geometry, m.material, 64);
         draw.name = "forge-object-" + asset.hash;
         if (curved) draw.userData.detail = detail;
@@ -333,12 +339,13 @@ export class PlacedModels {
   // the copy's rotation for upright objects and enclose a tumbling body.
   // `still`: where in `out` a copy starts that has no track and no body.
   // `apart`: by its larger parts instead, for the lamps' live shadows. A finished light file knows each copy by its one box.
-  roomCasters(out:number[],still?:number[],apart=false){
+  // "moving": the finished light already includes the furniture at rest.
+  roomCasters(out:number[],still?:number[]|"moving",apart=false){
     const all=new T.Matrix4(),mid=new T.Vector3();
     for(const batch of this.groups.values()){
       const h=batch.half;
       for(const copy of batch.copies){
-        if(copy.hidden)continue;
+        if(copy.hidden || (still==="moving" && !copy.motion && !copy.body))continue;
         if(apart && batch.boxes.length){
           for(const part of batch.boxes){
             const e=all.multiplyMatrices(copy.matrix,part.matrix).elements,p=part.half;
@@ -363,7 +370,7 @@ export class PlacedModels {
           const radius=(i:number)=>Math.abs(m[i])*h.x+Math.abs(m[i+4])*h.y+Math.abs(m[i+8])*h.z;
           out.push(c.x,c.y,c.z,radius(0),radius(1),radius(2),1,0);
         }
-        if(still && !copy.motion && !copy.body)still.push(at);
+        if(still && still!=="moving" && !copy.motion && !copy.body)still.push(at);
       }
     }
   }
@@ -496,6 +503,13 @@ export class PlacedModels {
       if (m && t && times[i] <= t.delay + t.duration) m.time = times[i];
     });
     this.animate(0, true, () => false);
+  }
+  /** Before merging by finish, while each part still has its own axes. */
+  fixedParts(install: (matrix: T.Matrix4, part: T.Mesh) => void) {
+    for (const batch of this.groups.values())
+      for (const copy of batch.copies)
+        if (!copy.body && !copy.motion && copy.pose?.solid === 1)
+          for (const part of batch.parts.meshes) install(copy.matrix, part);
   }
   movingSurfaces(install: (motion: Motion, scale: number, meshes: T.InstancedMesh[]) => void) {
     for (const batch of this.moving)

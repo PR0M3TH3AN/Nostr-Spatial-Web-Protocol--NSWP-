@@ -1,3 +1,4 @@
+import { drawingOf, type Drawing } from "./drawn-by.js";
 import { speedPath, speedTests } from "./speed-flag.js";
 import { isTestMap } from "./test-maps.js";
 import { runningBuild } from "nswp-sdk/three";
@@ -131,6 +132,7 @@ async function ask(seconds: number): Promise<Said> {
     return null;
   }
 }
+export { ask as askGraphics };
 /** The browser's graphics figures over the next seconds, the time in milliseconds, or null: made-up headsets have none. */
 export async function graphicsFigures(seconds: number, emulated = emulatedXR()) {
   const said = emulated ? null : await soon(ask(seconds), seconds * 1000 + 3000);
@@ -183,8 +185,12 @@ function toldOf(said: NonNullable<Said>): Drawn {
 const wordSeconds = 4;
 /** What the browser itself says of the picture over the next four seconds, or null. It has one such reading open at a time. */
 export async function pictureSaid(emulated = emulatedXR()): Promise<Partial<Drawn> | null> {
+  return (await pictureAndEdges(emulated)).told;
+}
+/** The same one answer, with how sharp the edges of the view are drawn. */
+export async function pictureAndEdges(emulated = emulatedXR()): Promise<{ told: Partial<Drawn> | null; drawing: Drawing | null }> {
   const said = emulated ? null : await soon(ask(wordSeconds), wordSeconds * 1000 + 3000);
-  return said && known(toldOf(said));
+  return { told: said && known(toldOf(said)), drawing: drawingOf(said) };
 }
 /** The picture as it is drawn now, once: what the browser says of it goes before what the page can tell. */
 export async function pictureNow(xr?: XR, emulated = emulatedXR()): Promise<Drawn> {

@@ -22,6 +22,7 @@ uniform vec3 bedArea;
 uniform vec4 grid,hits[${limit}]; // lower corner, cell size, resolution
 uniform vec2 shift,shower,roofCenter;
 uniform int count;
+uniform float hold;
 ${roofGLSL}
 vec4 bed(vec2 at){
   return textureLod(bedMap,(at-bedArea.xy)/bedArea.z,0.)*255.;
@@ -55,9 +56,7 @@ vec2 prior(vec2 q){
   if(any(lessThan(q,vec2(.5)))||any(greaterThan(q,vec2(grid.w-.5))))return vec2(0.);
   return textureLod(history,q/grid.w,0.).rg;
 }
-float neighbor(vec4 b,vec2 p,vec2 q,vec2 d,float h){
-  return joined(b,bed(p+d*grid.z))?prior(q+d).x:h;
-}
+vec2 neighbor(bool on,vec2 q,vec2 h){return on?prior(q):h;}
 float drop(vec2 p,float level){
   // One independent throw per square metre and fixed step. Leave
   // room for a whole drop inside its square to avoid clipped edges.
@@ -84,13 +83,20 @@ void main(){
     vec2 back=b.x+b.y<.5?vec2(0.):(b.xy-128.)/(64.*60.*grid.z);
     if(wet(bed(p-back*grid.z)))q-=back;
     h=prior(q);
-    float lap=neighbor(b,p,q,vec2(1.,0.),h.x)+neighbor(b,p,q,vec2(-1.,0.),h.x)
-             +neighbor(b,p,q,vec2(0.,1.),h.x)+neighbor(b,p,q,vec2(0.,-1.),h.x)-4.*h.x;
+    // All eight around it: with four of them a ring is a square with round
+    // corners. A corner counts only where the water goes around on both sides.
+    const vec3 d=vec3(1.,0.,-1.);
+    bool right=joined(b,bed(p+d.xy*grid.z)),left=joined(b,bed(p+d.zy*grid.z)),
+         down=joined(b,bed(p+d.yx*grid.z)),up=joined(b,bed(p+d.yz*grid.z));
+    vec2 lap=(4.*(neighbor(right,q+d.xy,h)+neighbor(left,q+d.zy,h)+neighbor(down,q+d.yx,h)+neighbor(up,q+d.yz,h))
+      +neighbor(right&&down&&joined(b,bed(p+d.xx*grid.z)),q+d.xx,h)+neighbor(left&&down&&joined(b,bed(p+d.zx*grid.z)),q+d.zx,h)
+      +neighbor(right&&up&&joined(b,bed(p+d.xz*grid.z)),q+d.xz,h)+neighbor(left&&up&&joined(b,bed(p+d.zz*grid.z)),q+d.zz,h)-20.*h)/6.;
     // A metre a second, so that a ring can be followed with the eye.
     float c=1./(60.*grid.z);
     float edge=min(min(cell.x,cell.y),grid.w-max(cell.x,cell.y));
-    float drag=mix(.56,.982,smoothstep(0.,9.,edge));
-    h=vec2(h.x+drag*(h.x-h.y)+lap*c*c,h.x);
+    float drag=mix(.56,hold,smoothstep(0.,9.,edge));
+    // What is as small as a cell dies down first, or it stays as crumbs.
+    h=vec2(h.x+drag*(h.x-h.y)+lap.x*c*c+.006*(lap.x-lap.y),h.x);
   }
   float pulse=0.;
   for(int i=0;i<${limit};i++){
@@ -111,19 +117,32 @@ uniform vec2 rippleRain;
 uniform sampler2D rippleRoof;
 uniform vec3 rippleCover; // its center, and whether there is one
 ${roofGLSL}
-vec3 rippleNormal(vec3 p,float pixels){
+// How the waves over a place bend the light on its way down: by their slope, and by how strongly they are curved.
+vec3 rippleBend(vec2 at){
+  if(rippleArea.z<=0.)return vec3(0.);
+  vec2 d=(at-rippleArea.xy)/rippleArea.z;
+  float weight=1.-smoothstep(.3125,.5,length(d));
+  if(weight<=0.)return vec3(0.);
+  vec2 uv=d+.5,dx=vec2(rippleArea.w/rippleArea.z,0.);
+  vec4 h=vec4(textureLod(rippleMap,uv-dx,0.).r,textureLod(rippleMap,uv+dx,0.).r,
+              textureLod(rippleMap,uv-dx.yx,0.).r,textureLod(rippleMap,uv+dx.yx,0.).r);
+  return vec3((h.xz-h.yw)*.5,(dot(h,vec4(1.))-4.*textureLod(rippleMap,uv,0.).r)/rippleArea.w)*(weight/rippleArea.w);
+}
+// The slope, the foam, and how strongly it is curved: above 0 under a crest, below in a hollow.
+vec4 rippleNormal(vec3 p,float pixels){
   vec2 at=p.xz;
   vec2 tilt=vec2(0.);
-  float foam=0.,weight=0.;
+  float foam=0.,weight=0.,crest=0.;
   if(rippleArea.z>0.){
     vec2 d=(at-rippleArea.xy)/rippleArea.z;
     weight=1.-smoothstep(.3125,.5,length(d));
     if(weight>0.){
       vec2 uv=d+.5;
       vec2 dx=vec2(rippleArea.w/rippleArea.z,0.);
-      vec2 slope=vec2(textureLod(rippleMap,uv-dx,0.).r-textureLod(rippleMap,uv+dx,0.).r,
-                      textureLod(rippleMap,uv-dx.yx,0.).r-textureLod(rippleMap,uv+dx.yx,0.).r);
-      tilt=slope*(weight*.5/rippleArea.w);
+      vec4 h=vec4(textureLod(rippleMap,uv-dx,0.).r,textureLod(rippleMap,uv+dx,0.).r,
+                  textureLod(rippleMap,uv-dx.yx,0.).r,textureLod(rippleMap,uv+dx.yx,0.).r);
+      tilt=(h.xz-h.yw)*(weight*.5/rippleArea.w);
+      crest=clamp((4.*textureLod(rippleMap,uv,0.).r-dot(h,vec4(1.)))*weight/(rippleArea.w*rippleArea.w),-2.,2.);
       foam=smoothstep(.3,.7,length(tilt))*.32;
     }
   }
@@ -136,6 +155,6 @@ vec3 rippleNormal(vec3 p,float pixels){
     vec2 more=rainRings(other*2.2,rippleRain.x,rate,5.).xy;
     tilt+=(rainRings(at*1.6,rippleRain.x,rate,0.).xy+vec2(more.x*.8-more.y*.6,more.y*.8+more.x*.6))*(.5*paint);
   }
-  return vec3(tilt,foam);
+  return vec4(tilt,foam,crest);
 }
 `:"";

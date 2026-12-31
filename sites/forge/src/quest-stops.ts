@@ -136,7 +136,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
 export const joinedStops: readonly QuestStop[] = displays ? [
   room("lantern","The Wayfarer’s Lantern","Visit Mara at the pub, then try the guest room and cellar",0,15600,0),
   room("cabin","Furnished cabin","Dining room, stairs and bedroom in daylight",3450,-2350,320),
-  room("guard","Guard quarters","Furnished bunker and lower floor",4400,7200,275),
+  room("guard","X10","Guard quarters in a mountain bunker, a flooded floor and a yard",4400,7200,275),
   { id:"arches", name:"Arches and round windows", detail:"Walk through each arch and look along its curve", group:"Rooms",
     spawn:{id:"main-entrance",kind:"spawn",x:0,z:9000,yaw:0},
     async load(){return { recipe:(await import("./quest-arches.js")).arches() };} },

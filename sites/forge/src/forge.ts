@@ -130,7 +130,7 @@ import { facing, lastBuilt, LOOK_MS, standAt } from "./arriving.js";
 import { Volumes } from "./volumes.js";
 import { Displays } from "./displays.js";
 import { soil } from "./support.js";
-import { EditorEye, toMiddle, viewCentre } from "./editor-eye.js";
+import { EditorEye, toMiddle, viewCentre, keepsRig } from "./editor-eye.js";
 import { atLens, Flashlight, spotAhead, torchAir, torchSpot, wallAhead } from "./flashlight.js";
 import { Overview, CLOSEST} from "./overview.js";
 import {surfaces3D,highland} from "./geology.js";
@@ -491,7 +491,7 @@ export class Forge {
     this.builder?.update(dt);
     this.guest?.update();
     if(this.particles?.frame(dt))return;
-    this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
+    if (!this.standingTest) this.objects.animate(dt,this.playing,this.fxSignal,this.fx.pose,this.fx.preview,this.trackSignal);
     const rooms=this.blockout.coatings.shade.rooms;
     if(!rooms.reflections)this.fx.probe.endRoom();
     else if(this.renderer && this.ready && !this.refining && !this.busyDrawing && !this.fx.stroke && this.group.visible &&
@@ -504,7 +504,8 @@ export class Forge {
         !!this.kit.crossingActive?.()||!!this.bench?.active);
     }
     this.fx.tick(dt,this.renderer,this.localEye,this.view.active,this.playing,this.fxSignal,this.trackSignal,this.camera,
-      readVan && this.view.active && this.camera ? this.editorEye.position : this.localEye);
+      readVan && this.view.active && this.camera ? this.editorEye.position : this.localEye, !!this.standingTest);
+    if (this.standingTest) return;
     this.bakeStep();
     const blocked = this.switching || (this.inXR ? this.kit.editingBlocked?.() : this.kit.editorCovered?.());
     const ray = this.inXR && this.playing && this.rightHand >= 0
@@ -2040,6 +2041,7 @@ export class Forge {
         this.reflections=new WaterReflections(()=>this.inXR);
         // Before the first picture, so that no program is made for nothing.
         this.surroundings.show(this.reflections.shore);
+        this.surroundings.plane.inside=()=>this.playing && this.ready && !this.view.active && !this.viewOnMap ? this.roomView : undefined;
         this.surroundings.plane.starts=(r,camera)=>this.clockStarts(r,camera);
       }
     }
@@ -5393,7 +5395,9 @@ export class Forge {
    * standing (sculpting), it is kept as it is while a stroke is made, and settled onto once the edit is done
    * (`settleOnto`). In rock, they come up out of it at once.
    */
+  standingTest?: () => void;
   follow(head: THREE.Vector3, dt: number): void {
+    if (this.standingTest) { this.standingTest(); return; }
     this.blockout.rescale();
     this.fresh?.update(performance.now(),this.previews,this.meshes);
     if (this.view.active) {
@@ -5523,6 +5527,7 @@ export class Forge {
    * once they stand there.
    */
   canStand(x: number, z: number): boolean {
+    if (this.standingTest) return false;
     // Only gate artificial steps. Head tracking, Travel and Retry remain live during the first build.
     if (!this.built || this.opening || this.view.active || (this.stream && !this.stream.covered(x,z))) return false;
     const r = this.seenGround, b = r.boundsMm;
@@ -6391,7 +6396,8 @@ export class Forge {
         const sky=this.blockout.atmosphere;
         const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity);
         if(this.blockout.floorVolume)this.floorCover.hide(this.blockout.floorVolume,this.meshes.values());
-        this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined);
+        this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined,
+          this.playing && !this.view.active && renderer.xr.isPresenting && camera===renderer.xr.getCamera() ? renderer.xr.getCamera() : undefined);
       }
       if (preview) this.previewMode.begin(this.kit.scene, this.group, this.blockout.water, this.previewExclusions());
       if(this.elevation.active)this.elevation.before();
@@ -6399,6 +6405,7 @@ export class Forge {
       // Never steer the editor from a reflection probe or thumbnail pass.
       if(renderer.xr.isPresenting ? camera!==renderer.xr.getCamera() : !!renderer.getRenderTarget())return;
       this.camera = camera;
+      if (renderer.xr.isPresenting) keepsRig(camera);
       if (this.away) camera.getWorldPosition(this.shroud.position);
       const rooms = this.blockout.coatings.shade.rooms;
       // Models and people find where they are in the world by this, whether or not a room is lit.
@@ -6415,7 +6422,8 @@ export class Forge {
       updateProbes(this.previewMode,this.blockout,this.group,camera,this.playing,!!this.bench?.active,this.focus,this.swaps,renderer,this.fx);
       this.blockout.coatings.shade.programs.follow({renderer,scene:this.kit.scene,camera},!this.blockout.coatings.fine?.preparing);
       // Last of all, when captures and batches have had the whole world.
-      if(this.ready && this.group.visible && !preview && !this.view.active && !this.viewOnMap)this.roomView.begin(renderer,this.kit.scene,this.group,camera,this.blockout);
+      if(this.ready && this.group.visible && !preview && !this.view.active && !this.viewOnMap)this.roomView.begin(renderer,this.kit.scene,this.group,camera,this.blockout,
+        this.busyDrawing||this.settling||this.previews.size||this.fx.stroke?undefined:this.recipe());
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
       const xr = this.inXR;

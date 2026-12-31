@@ -4,6 +4,7 @@ import * as T from "three";
 import { firstIndex, endIndex } from "./triangle-bands.js";
 import { wireBand } from "./editor-preview.js";
 import { TerrainMesh } from "./visibility.js";
+import { FarLand } from "./land-far.js";
 import { parseKey } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { MeshAnswer } from "./voxel/worker.js";
@@ -48,6 +49,24 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
 }
 
 const clip = new T.Matrix4(), view = new T.Frustum();
+// Chunks already use world coordinates. Three renders a whole eye at a
+// time, so most consecutive draws have exactly the same clip planes.
+const projection=new T.Matrix4(), inverse=new T.Matrix4(), world=new T.Matrix4();
+let coordinateSystem:T.Camera["coordinateSystem"]|undefined, reversedDepth=false;
+function groundPlanes(camera:T.Camera,mesh:T.Mesh){
+  if(coordinateSystem!==camera.coordinateSystem || reversedDepth!==camera.reversedDepth ||
+      !projection.equals(camera.projectionMatrix) || !inverse.equals(camera.matrixWorldInverse) ||
+      !world.equals(mesh.matrixWorld)){
+    coordinateSystem=camera.coordinateSystem;
+    reversedDepth=camera.reversedDepth;
+    projection.copy(camera.projectionMatrix);
+    inverse.copy(camera.matrixWorldInverse);
+    world.copy(mesh.matrixWorld);
+    clip.multiplyMatrices(inverse,world).premultiply(projection);
+    view.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+  }
+  return view.planes;
+}
 function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
   const g=mesh.geometry, index=g.index!, position=g.attributes.position as T.BufferAttribute;
   let changed=false;
@@ -60,10 +79,9 @@ function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
         ("wireframe" in material && material.wireframe) || ("displacementMap" in material && material.displacementMap)) return;
     const target=renderer.getRenderTarget?.();
     if (target && !("isXRRenderTarget" in target && target.isXRRenderTarget)) return;
-    clip.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld).premultiply(camera.projectionMatrix);
-    view.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
-    const start=firstIndex(view.planes,boxes,full);
-    const end=start===full ? full : endIndex(view.planes,boxes,full);
+    const planes=groundPlanes(camera,mesh);
+    const start=firstIndex(planes,boxes,full);
+    const end=start===full ? full : endIndex(planes,boxes,full);
     if (start || end!==full) {
       g.setDrawRange(start,end-start);
       changed=true;
@@ -177,6 +195,7 @@ function select(packet:Packet, members:Member[], mask:number, remap:Uint16Array)
 }
 
 export class TerrainBatches {
+  readonly far=new FarLand();
   private readonly hidden:T.Mesh[]=[];
   private readonly drawn:T.Mesh[]=[];
   private remap=new Uint16Array(0);
@@ -197,6 +216,8 @@ export class TerrainBatches {
 
   rebuild(chunks:ReadonlyMap<string,T.Mesh>, adaptive:boolean) {
     this.dirty=false;
+    this.stats.bytes-=this.far.bytes;
+    this.far.rebuild(chunks,adaptive);
     const old=this.groups, groups=new Map<string,Cluster>();
     const parts=new Map<string,number>();
     let sourceBytes=0, horizonBytes=0;
@@ -214,8 +235,6 @@ export class TerrainBatches {
         const [cx,,cz]=key.split("/",1)[0].split(",").map(Number);
         mesh.userData.cluster=Math.floor(cx/4)*128+Math.floor(cz/4);
       }
-      // One wire colour per packet. The chosen range determines the effective tier.
-      const cell=mesh.material.id+","+mesh.userData.cluster+","+wireBand(mesh);
       // Upper bound on a compacted packet, including its mutable index.
       // Keep a single oversized chunk on the existing renderer path.
       const start=g.drawRange.start;
@@ -224,6 +243,9 @@ export class TerrainBatches {
         ? g.userData.cutVertices?.[cut] : undefined;
       const bound=(known || Math.min(vertices,g.drawRange.count))*33+g.drawRange.count*2;
       if(bound>perFrame)continue;
+      // A packet can hold maxPatches of these. A large neighbor streamed
+      // between two small patches shouldn't force them into separate draws.
+      const cell=mesh.material.id+","+mesh.userData.cluster+","+wireBand(mesh)+","+(bound*maxPatches<=perFrame);
       let part=parts.get(cell)??0;
       let group=groups.get(cell+"/"+part);
       if(group && (group.members.length>=maxPatches || group.bound+bound>perFrame)){
@@ -264,9 +286,11 @@ export class TerrainBatches {
     for(let i=ranked.length-1;i>=0 && this.stats.bytes>this.limit;i--){
       this.drop(ranked[i][1]);
     }
+    this.far.fit(this.limit-this.stats.bytes);
+    this.stats.bytes+=this.far.bytes;
   }
 
-  begin(group:T.Group,view?:T.Frustum|T.FrustumArray) {
+  begin(group:T.Group,view?:T.Frustum|T.FrustumArray,eyes?:T.ArrayCamera) {
     this.stats.groups=this.stats.savedCalls=0;
     if(this.dirty || !view)return;
     let created=0;
@@ -277,7 +301,7 @@ export class TerrainBatches {
       const {members}=cluster;
       let packet=cluster.packet;
       if(!packet){
-        if(this.stats.bytes+cluster.bound>this.limit){this.pressure=true;continue;}
+        if(this.stats.bytes-this.far.bytes+cluster.bound>this.limit){this.pressure=true;continue;}
         if(created+cluster.bound>perFrame || (created && performance.now()-start>1))continue;
       }
       let mask=0, visible=0;
@@ -292,6 +316,9 @@ export class TerrainBatches {
         continue;
       }
       if(!packet){
+        // Only an actual upload displaces distant cuts. A packet behind
+        // the viewer or beyond this frame's upload budget claims nothing.
+        this.stats.bytes-=this.far.fit(this.limit-(this.stats.bytes-this.far.bytes)-cluster.bound);
         packet=cluster.packet=pack(members,this.remap);
         group.add(packet.mesh);
         this.stats.bytes+=packet.bytes;
@@ -314,8 +341,14 @@ export class TerrainBatches {
       this.stats.groups++;
       this.stats.savedCalls+=visible-1;
     }
+    if(eyes){
+      const before=this.far.bytes;
+      this.far.begin(group,view,eyes,this.limit-this.stats.bytes,perFrame-created);
+      this.stats.bytes+=this.far.bytes-before;
+    }
   }
   end(){
+    this.far.end();
     for(const mesh of this.drawn)mesh.visible=false;
     for(const mesh of this.hidden)mesh.visible=true;
     this.drawn.length=this.hidden.length=0;
