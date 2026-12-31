@@ -7,12 +7,12 @@
  */
 import { groundAhead } from "./ahead.js";
 import { landscapeBounds } from "./strokes.js";
-import { border,heightsAhead,hillGrid,volumeField,type Tile } from "./residency.js";
+import { border,heightsAhead,hillGrid,solid,volumeField,type Tile } from "./residency.js";
 import {terrainLevels,type Levels} from "./distant.js";
 import {surfaceWeights} from "./surface.js";
 import { sha256Hex } from "./canonical.js";
 import { BasinCache } from "./basins.js";
-import { type ChunkKey, BrushCache, fieldReader, forgetLifts, parseKey, previewBasin, sculptedBasin } from "./field.js";
+import { type ChunkKey, BrushCache, HALO, KEEP_BYTES, fieldReader, forgetLifts, parseKey, previewBasin, sculptedBasin } from "./field.js";
 import { KeptHeights } from "./kept-heights.js";
 import { meshChunk } from "./mc.js";
 import {transport} from "./transport.js";
@@ -29,6 +29,8 @@ export interface MeshJob {
   prepare?: StrokeRequest;
   /** Nobody draws yet: works out what the strokes made of these pieces, in small parts, for whoever begins there next. */
   ahead?: true;
+  /** Interrupt just the idle slices. Keep the resident world and all completed work. */
+  cancelAhead?: true;
   tip?: Stroke;
   /** Number of edits already displayed when a preview overtakes a commit. */
   checkpoint?: number;
@@ -54,6 +56,7 @@ export interface MeshAnswer {
   job: number;
   key: string;
   interrupted?: boolean;
+  atCapacity?: boolean;
   /** Null where the chunk holds no surface. */
   mesh: Levels & { bounds: number[]; positions: Float32Array; normals: Float32Array; wear: Uint8Array; paint:Uint8Array; worn: boolean; fullCount: number; } | null;
   prepared?: PreparedStroke;
@@ -72,7 +75,10 @@ export interface MeshAnswer {
   error?: string;
 }
 
-const fields = new BrushCache(), surfaces = new KeptHeights();
+// When comparing preparation, share the field allowance between the two
+// representations. Converting a height grid can need both at once.
+const fields: BrushCache = new BrushCache(undefined,undefined,groundAhead.open ? () => surfaces.kept : undefined);
+const surfaces: KeptHeights = new KeptHeights(undefined,groundAhead.open ? () => KEEP_BYTES-fields.kept : undefined);
 // Five minutes without a change to the ground, and the memory goes back.
 const REST = 300000;
 let rest: ReturnType<typeof setTimeout> | undefined;
@@ -86,7 +92,7 @@ const beds = new BasinCache();
 // Surface previews can slip between pieces. A tunnel preview can itself convert dozens
 // of pieces to solid ground, so it waits behind already submitted work. Idle preparation
 // stops at the next slice when a real request arrives.
-const PART = 4;
+const PART = 1;
 const largeVolume = (stroke: Stroke | undefined, count: number) =>
   stroke !== undefined && !stroke.profile && count > 4;
 const waiting: (() => void)[] = [];
@@ -105,9 +111,9 @@ let turn = Promise.resolve();
 /** Interrupt speculative work without discarding completed cache entries. */
 let given = 0;
 async function fill(recipe: Recipe, key: string, tile?: Tile) {
-  const c = tile ? { cx: tile.x / tile.span, cy: tile.cy, cz: tile.z / tile.span } : parseKey(key), was = given;
-  const parts = tile?.surface ? heightsAhead(recipe, tile, surfaces) : !tile || tile.span * 1000 / 32 === recipe.grid.cellMm ? fields.ahead(recipe, c) : undefined;
-  while (parts) {
+  const c = tile ? { cx: tile.x / tile.span, cy: tile.cy, cz: tile.z / tile.span, cellMm:tile.span*1000/32 } : parseKey(key), was = given;
+  const parts = tile && !solid(tile) ? heightsAhead(recipe, tile, surfaces) : fields.ahead(recipe, c, true);
+  for (;;) {
     for (const end = performance.now() + PART; performance.now() < end;) if (parts.next().done) return;
     await pause();
     if (visit || given !== was) return true;
@@ -133,6 +139,7 @@ let resident:Resident|undefined;
 const scope = self as unknown as { onmessage: ((e: MessageEvent<MeshJob>) => void) | null; postMessage(m: unknown, transfer: Transferable[]): void };
 
 scope.onmessage = async (e) => {
+  if (e.data.cancelAhead) { given++; return; }
   if (e.data.forget) { clearTimeout(rest); forget(); return; }
   if (!e.data.ahead) given++;
   visit = !!e.data.visit;
@@ -163,9 +170,12 @@ scope.onmessage = async (e) => {
   resident = revision !== undefined && cached ? { recipe: base, revision, field: cached } : undefined;
   if (e.data.ahead) {
     later();
+    const start = given;
     for (const key of keys) {
-      const interrupted = !visit && await fill(base, key, e.data.patches?.[key]).catch(() => false) === true;
-      scope.postMessage({ job, key, interrupted, mesh: null, fieldMs: 0, meshMs: 0, digest: null } satisfies MeshAnswer, []);
+      const interrupted = visit || given !== start || await fill(base, key, e.data.patches?.[key]).catch(() => false) === true;
+      const minimum = (base.grid.chunkCells+1+2*HALO)**3 * Int16Array.BYTES_PER_ELEMENT;
+      const atCapacity = fields.kept + surfaces.kept + minimum > KEEP_BYTES;
+      scope.postMessage({ job, key, interrupted, atCapacity, mesh: null, fieldMs: 0, meshMs: 0, digest: null } satisfies MeshAnswer, []);
     }
     return;
   }
@@ -245,7 +255,8 @@ async function make(job: number, recipe: Recipe, key: string, field: Field, dige
     const chunk = tile ? {cx:tile.x/tile.span,cy:tile.cy,cz:tile.z/tile.span} : parseKey(key);
     const cellMm = tile ? tile.span*1000/32 : recipe.grid.cellMm;
     // Coarse profiles use the same signed brush operations. Caves stay exact.
-    const f = tile?.surface ? undefined : cellMm===recipe.grid.cellMm ? field(chunk) : tile?.volume ? volumeField(recipe,tile,tile.cy) : undefined;
+    const f = tile?.surface ? undefined : cellMm===recipe.grid.cellMm ? field(chunk)
+      : !tile?.volume ? undefined : groundAhead.open && !visit && tile.span<=32 ? field({...chunk,cellMm}) : volumeField(recipe,tile,tile.cy);
     const t1 = performance.now();
     const m = !f && tile ? hillGrid(recipe,tile,visit ? undefined : heights()) : !digest && f?.crosses ? meshChunk(f, cellMm,true,tile?.volume ? recipe.boundsMm : undefined) : null;
 

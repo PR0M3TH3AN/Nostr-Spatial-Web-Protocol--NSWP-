@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { Forge } from "../src/forge.js";
 import { MeshJobs } from "../src/jobs.js";
 import { groundAhead } from "../src/voxel/ahead.js";
 import { newRecipe, normalize, type Stroke } from "../src/voxel/recipe.js";
@@ -16,7 +17,7 @@ afterAll(() => { groundAhead.open = false; });
 
 /** Helpers that answer only when told to. */
 function helpers(count: number, visit = () => false) {
-  const all: { sent: MeshJob[]; back(n?: number): void }[] = [];
+  const all: { sent: MeshJob[]; back(n?: number): void; onmessage(e:{data:MeshAnswer}):void }[] = [];
   vi.stubGlobal("Worker", class {
     onmessage!: (e: { data: MeshAnswer }) => void;
     sent: MeshJob[] = [];
@@ -54,8 +55,9 @@ it("fills one piece at a time, only in helpers with nothing to do, and sends a w
     await expect(drawn).resolves.toHaveLength(1);
     await vi.waitFor(() => expect(b!.sent.at(-1)).toMatchObject({ ahead: true, keys: ["3,0,0"] }));
     // Nobody aims any more.
-    jobs.ahead(); b!.back();
-    expect(b!.sent).toHaveLength(was + 1);
+    jobs.ahead(); b!.back(was);
+    expect(b!.sent.at(-1)).toMatchObject({cancelAhead:true});
+    expect(b!.sent.filter(m=>m.ahead)).toHaveLength(was);
   } finally { vi.unstubAllGlobals(); }
 });
 
@@ -66,9 +68,11 @@ it("in a headset only one helper at a time makes pieces ahead, and the other goe
     expect([a!.sent.length, b!.sent.length]).toEqual([1, 0]);
     // The other one hasn't heard of this world: it gets it at the next look, not in the same picture as the answer.
     a!.back();
-    expect([a!.sent.length, b!.sent.length]).toEqual([2, 0]);
-    a!.back(); aim();
-    expect([a!.sent.length, b!.sent.map((m) => m.keys[0])]).toEqual([2, ["-1,0,0"]]);
+    expect([a!.sent.length, b!.sent.length]).toEqual([1, 0]);
+    aim();
+    expect([a!.sent.length, b!.sent.map((m) => m.keys[0])]).toEqual([1, ["-1,0,0"]]);
+    b!.back();
+    expect(a!.sent[1]?.keys).toEqual(["0,0,0"]);
   } finally { vi.unstubAllGlobals(); }
 });
 
@@ -165,35 +169,31 @@ it("makes nothing ahead while it is off", () => {
 
 it("aiming a 5 m tunnel at a surface warms the matching solid blocks, then stops when cutting or finishing", async () => {
   (await import("../src/voxel/ahead.js")).groundAhead.open = true;
-  const { Forge } = await import("../src/forge.js");
   const requests: (ReadonlyMap<string,Tile>|undefined)[] = [];
   const f = {
-    lookedAhead:0, mode:"dig", radiusM:5, spherical:true, inXR:true, built:true,
+    brushPull:()=>1, mode:"dig", radiusM:5, spherical:true, inXR:true, built:true,
     brush:{visible:true}, elevation:{}, pen:{}, blockout:{}, editBase:()=>world, toMm:()=>[3000,4000,3000],
     tiles:new Map([["surface",{...tiles.get("0,0,0")!,surface:true}]]),
-    resting:{x:3000,y:4000,z:3000,since:0}, calm:{recipe:world,since:0},
     jobs:{ahead:(_:unknown, near?:ReadonlyMap<string,Tile>, most?:number)=>{
       if(near) expect(most).toBe(1);
       requests.push(near);
     }},
     stroke:false, pending:false,
   };
-  const look = (now:number) => Forge.prototype["lookAhead"].call(f as unknown as Forge,now);
-  look(900);
+  const look = () => Forge.prototype["lookAhead"].call(f as unknown as Forge);
+  look();
   expect(requests[0]?.get("0,0,0")).toMatchObject({cy:0,span:8});
   expect([...requests[0]!.values()].every(tile=>!tile.surface)).toBe(true);
   f.stroke=true;
-  look(1100);
+  look();
   f.stroke=false;
-  look(1300);
+  look();
   f.pending=true;
-  look(1500);
+  look();
   expect(requests.map(Boolean)).toEqual([true,false,true,false]);
   f.pending=false;
   f.toMm=()=>[3000,7000,3000];
-  look(1700);
-  expect(requests.at(-1)).toBeUndefined();
-  look(1900);
+  look();
   expect(requests.at(-1)?.size).toBeGreaterThan(0);
 });
 
@@ -223,10 +223,195 @@ it("a preview that interrupts preparation leaves its block eligible at the next 
     const first=worker.sent[0]!, key=first.keys[0]!;
     jobs.ahead();
     worker.onmessage({data:{...blank(first.job,key),interrupted:true}});
-    expect(worker.sent).toHaveLength(1);
+    expect(worker.sent.at(-1)).toMatchObject({cancelAhead:true});
     jobs.ahead(world,tiles);
-    expect(worker.sent[1]?.keys).toEqual([key]);
+    expect(worker.sent[2]?.keys).toEqual([key]);
     worker.back();
-    expect(worker.sent[2]?.keys).not.toEqual([key]);
+    expect(worker.sent[3]?.keys).not.toEqual([key]);
   } finally { vi.unstubAllGlobals(); }
+});
+
+it("asks for all and only the cold tunnel's converted blocks at once, nearest first", async()=>{
+  vi.resetModules();
+  (await import("../src/voxel/ahead.js")).groundAhead.open=true;
+  const {crowded}=await import("../src/crowded.js");
+  const {tilePlan,previewTiles}=await import("../src/voxel/residency.js");
+  const r=crowded(), plan=tilePlan(r,[{x:0,z:0}]), point:[number,number,number]=[-21000,14073,-5000];
+  const ask=vi.fn(), f={
+    mode:"dig",spherical:true,radiusM:5,inXR:true,built:true,brush:{visible:true},brushPull:()=>1,
+    elevation:{},pen:{},blockout:{},editBase:()=>r,toMm:()=>point,tiles:plan,jobs:{ahead:ask},
+    profile:{curve:"round",core:35,height:1500,noise:0,scale:4000},refining:false,touchesLayers:()=>false,
+  };
+  const look=()=>Forge.prototype["lookAhead"].call(f as unknown as Forge);
+  const expected=new Map<string,Tile>();
+  previewTiles(r,plan,{id:458,op:"dig",pointsMm:[point],radiusMm:5000},expected,new Map());
+  look();
+  expect(expected.size).toBe(38);
+  const near=ask.mock.calls.at(-1)?.[1] as Map<string,Tile>;
+  expect(near).toEqual(expected);
+  const off=(x:number,a:number)=>Math.max(0,a*1000-x,x-(a+8)*1000);
+  const d=[...near.values()].map(t=>Math.hypot(off(point[0],t.x),off(point[1],8*t.cy),off(point[2],t.z)));
+  expect(d).toEqual([...d].sort((a,b)=>a-b));
+  expect(ask.mock.calls.at(-1)?.[2]).toBe(1);
+  f.refining=true; look();
+  expect(ask.mock.calls.at(-1)).toEqual([]);
+  f.refining=false; f.mode="add"; f.spherical=false; look();
+  const flat=new Map<string,Tile>();
+  previewTiles(r,plan,{...dug(458),op:"add",radiusMm:5000,pointsMm:[point],
+    profile:{curve:"round",core:35,height:1500,noise:0,scale:4000}},flat);
+  expect(ask.mock.calls.at(-1)?.[1]).toEqual(flat);
+  f.brush.visible=false; look();
+  expect(ask.mock.calls.at(-1)).toEqual([]);
+  vi.resetModules();
+});
+
+it("a new aim cancels stale work and gives the closest key the one headset slot",()=>{
+  try {
+    const {jobs,all}=helpers(2), ordered=new Map([...tiles].reverse());
+    jobs.ahead(world,ordered,1);
+    expect(all[1]!.sent[0]?.keys).toEqual(["1,0,0"]);
+    jobs.ahead(world,new Map([["0,0,0",tiles.get("0,0,0")!]]),1);
+    expect(all[1]!.sent.at(-1)).toMatchObject({cancelAhead:true});
+    expect(all[0]!.sent).toHaveLength(0);
+    all[1]!.back(0);
+    jobs.ahead(world,tiles,1);
+    expect(all[0]!.sent[0]?.keys).toEqual(["-2,0,0"]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("settled preparation includes the last cut and cannot displace drawn ground at capacity",async()=>{
+  const {BrushCache,chunkField}=await import("../src/voxel/field.js");
+  const c={cx:0,cy:0,cz:0}, cache=new BrushCache(3*35**3*2);
+  const fill=(cx:number)=>{for(const _ of cache.ahead(world,{...c,cx},true));};
+  fill(0);
+  expect(cache["fields"].get("0,0,0")?.of.length).toBe(3);
+  const next={...world,edits:[...world.edits,dug(4,500)]};
+  const read=cache.prepare(next);
+  for (const key of [c,{...c,cx:-1},{...c,cz:-1}])
+    expect(Buffer.from(read(key).values.buffer).equals(Buffer.from(chunkField(next,key).values.buffer))).toBe(true);
+  const before=[...cache["fields"].keys()];
+  for (const _ of cache.ahead(world,{...c,cx:-1,cz:-1},true));
+  expect([...cache["fields"].keys()]).toEqual(before);
+  expect(cache.kept).toBeLessThanOrEqual(3*35**3*2);
+});
+
+it("a full worker stops taking speculative requests until the ground changes",()=>{
+  try {
+    const {jobs,all}=helpers(1), worker=all[0]!;
+    jobs.ahead(world,tiles);
+    const m=worker.sent[0]!;
+    worker.onmessage({data:{...blank(m.job,m.keys[0]!),atCapacity:true}});
+    jobs.ahead(world,tiles);
+    expect(worker.sent).toHaveLength(1);
+    jobs.ahead({...world},tiles);
+    expect(worker.sent).toHaveLength(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("a visit or a foreground request stops every idle helper even on a different column",async()=>{
+  try {
+    let visit=false;
+    const {jobs,all}=helpers(2,()=>visit), [a,b]=all;
+    jobs.ahead(world,tiles);
+    const foreground=jobs.preview(world,dug(4),["-1,0,0"],tiles);
+    expect(a!.sent.at(-1)).toMatchObject({cancelAhead:true});
+    expect(b!.sent[0]).toMatchObject({preview:true});
+    const first=a!.sent[0]!;
+    a!.onmessage({data:{...blank(first.job,first.keys[0]!),interrupted:true}});
+    b!.back();
+    await foreground;
+    jobs.ahead(world,tiles,1);
+    expect(a!.sent.at(-1)).toMatchObject({ahead:true});
+    visit=true;
+    jobs.ahead(world,tiles);
+    expect(a!.sent.at(-1)).toMatchObject({cancelAhead:true});
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("the next cut finds exactly the settled fields, including a half-built one and a peer's replacement",async()=>{
+  const {BrushCache,chunkField}=await import("../src/voxel/field.js");
+  const cache=new BrushCache(), c={cx:0,cy:0,cz:0};
+  const edits=Array.from({length:48},(_,i):Stroke=>({
+    id:i+1,op:i%3?"add":"smooth",radiusMm:4500,strength:2,
+    profile:{curve:"round",core:35,height:130,scale:2000,noise:30},pointsMm:[[2500,4400,2000]]
+  }));
+  const base={...world,edits};
+  const check=(r:typeof base)=>{
+    const next={...r,edits:[...r.edits,dug(50,1500)]};
+    const got=cache.prepare(next)(c), plain=chunkField(next,c);
+    expect(Buffer.from(got.values.buffer).equals(Buffer.from(plain.values.buffer))).toBe(true);
+  };
+  const idle=cache.ahead(base,c,true);
+  expect(idle.next().done).toBe(false);
+  check(base);
+  expect(idle.next().done).toBe(true);
+  cache.forget();
+  for(const _ of cache.ahead(base,c,true));
+  expect(cache["fields"].get("0,0,0")?.of.length).toBe(edits.length);
+  check(base);
+  check({...base,edits:[...edits.slice(0,-1),dug(48)]});
+  check({...base,edits:edits.slice(0,-3)});
+});
+
+it("a raised surface over an old cave requests the same solid conversions as a projected brush",()=>{
+  const ask=vi.fn(), point:[number,number,number]=[0,4000,0];
+  const f=Object.assign(Object.create(Forge.prototype),{
+    mode:"add",volume:false,brush:{visible:true},built:true,brushPull:()=>1,
+    elevation:{},pen:{},blockout:{},editBase:()=>world,toMm:()=>point,jobs:{ahead:ask},
+    tiles:new Map([["surface",{...tiles.get("0,0,0")!,surface:true}]]),
+    profile:{curve:"round",core:35,height:1500,noise:0,scale:4000},
+  });
+  for(const [key,value] of Object.entries({brushPitch:undefined,radiusM:5,inXR:true}))
+    Object.defineProperty(f,key,{value});
+  f.lookAhead();
+  const wanted=ask.mock.calls[0]![1] as Map<string,Tile>;
+  expect(wanted.size).toBeGreaterThan(0);
+  expect([...wanted.values()].every(t=>!t.surface)).toBe(true);
+});
+
+it("entering the headset drops the extra desk helper immediately",()=>{
+  try {
+    const {jobs,all}=helpers(2);
+    jobs.ahead(world,tiles);
+    jobs.ahead(world,tiles);
+    expect(all.map(w=>w.sent.length)).toEqual([1,1]);
+    jobs.ahead(world,tiles,1);
+    expect(all[1]!.sent.at(-1)).toMatchObject({cancelAhead:true});
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("keeps converted 16 and 32 m columns separate from exact blocks at the same address",async()=>{
+  const {BrushCache,chunkField}=await import("../src/voxel/field.js");
+  const cache=new BrushCache(), next={...world,edits:[...world.edits,dug(4,500)]};
+  const pieces=[250,500,1000].map(cellMm=>({cx:0,cy:0,cz:0,cellMm}));
+  for(const c of pieces)for(const _ of cache.ahead(world,c,true));
+  expect(cache.kept).toBe(3*35**3*2);
+  const read=cache.prepare(next);
+  for(const c of pieces){
+    const plain=chunkField(next,c,undefined,undefined,0,false,c.cellMm);
+    expect(Buffer.from(read(c).values.buffer).equals(Buffer.from(plain.values.buffer))).toBe(true);
+  }
+  expect(cache.checkpointHits).toBe(3);
+});
+
+it("shares the byte cap across surfaces, extra seam samples and solid blocks",async()=>{
+  const {BrushCache}=await import("../src/voxel/field.js");
+  const {KeptHeights}=await import("../src/voxel/kept-heights.js");
+  const {profileHeight}=await import("../src/voxel/profile-height.js");
+  const stroke:Stroke={...dug(1),profile:{curve:"round",core:35,height:450,scale:4000,noise:30}};
+  const base={...world,edits:[stroke]};
+  let budget=1024*1024;
+  const heights:KeptHeights=new KeptHeights(undefined,()=>budget-fields.kept);
+  const fields:BrushCache=new BrushCache(budget,undefined,()=>heights.kept);
+  const warm=profileHeight(base,0,0,8,heights,true);
+  warm(0,0);
+  const piece=heights.last!;
+  expect(piece.done[piece.column(0,0)]).toBe(1);
+  for(const _ of fields.ahead(base,{cx:0,cy:0,cz:0},true));
+  expect(fields.kept).toBe(35**3*2);
+  budget=fields.kept+heights.kept;
+  const read=profileHeight(base,0,0,8,heights), plain=profileHeight(base,0,0,8);
+  for(let i=1;i<=210;i++)expect(read(i,1)).toBe(plain(i,1));
+  piece.putAside(piece.column(0,0));
+  expect(fields.kept+heights.kept).toBe(budget);
 });

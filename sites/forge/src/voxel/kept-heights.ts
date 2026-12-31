@@ -20,6 +20,8 @@ export class Piece {
   guess = false;
   /** Whether there is room to keep what a column knew before beside what it learns. */
   roomy = true;
+  /** A worker sharing storage with solid blocks checks growth too. */
+  roomFor?: (extra: number) => boolean;
   run = 0;
   private others = new Map<number, number>();
   private size = 0;
@@ -42,6 +44,7 @@ export class Piece {
     const { depth } = this;
     let k = this.aside[c]!;
     if (!k) {
+      if (this.asides+1 >= this.wide2.length && this.roomFor && !this.roomFor(128*(3+4*depth+2*BAND))) return;
       k = this.aside[c] = ++this.asides;
       if (k >= this.wide2.length) {
         const size = this.wide2.length + 128, more = <T extends Uint8Array | Int16Array>(next: T, old: T) => { next.set(old as never); return next; };
@@ -76,8 +79,12 @@ export class Piece {
     const key = (u + 1048576) * 2097152 + v + 1048576;
     let c = this.others.get(key);
     if (c === undefined) {
-      this.others.set(key, c = GRID + this.others.size);
-      if (c >= this.size) this.grow(this.size + 400);
+      c = GRID + this.others.size;
+      if (c >= this.size) {
+        if (this.roomFor && !this.roomFor(400*(19+4*this.depth+2*BAND))) return -1;
+        this.grow(this.size + 400);
+      }
+      this.others.set(key,c);
     }
     return c;
   }
@@ -99,7 +106,7 @@ export class KeptHeights {
   last?: Piece;
   /** Columns answered from what was kept, and those worked out whole. */
   hits = 0; misses = 0;
-  constructor(private readonly limit = LIMIT) {}
+  constructor(private readonly limit = LIMIT, private readonly available?: () => number) {}
   get kept() { let n = 0; for (const p of this.pieces.values()) n += p.bytes; return n; }
   forget() { this.last = undefined; this.pieces.clear(); this.texts.clear(); this.names = new WeakMap(); this.letters = 0; this.recipe = undefined; }
   /** With `add` false a stroke nobody has seen is 0: the one under the hand is another at every step, and would fill the list. */
@@ -115,7 +122,7 @@ export class KeptHeights {
   }
   /**
    * What is kept of this piece, begun where the newest stroke reaches it. `strokes`: those over it, without the broad ones.
-   * With `ahead` nobody draws yet. The last one still isn't in what is kept, so that taking it back costs nothing.
+   * With `ahead` nobody draws yet. All strokes in that revision are settled.
    */
   piece(r: Recipe, x: number, z: number, span: number, strokes: readonly Stroke[], ahead = false): Piece | undefined {
     this.last = undefined;
@@ -140,12 +147,14 @@ export class KeptHeights {
     let p = this.pieces.get(key);
     if (!p) {
       if (!ahead && strokes.at(-1) !== r.edits.at(-1)) return;
+      if (ahead && this.available && this.kept+(GRID+200)*(19+4*depth+2*BAND)>this.available()) return;
       p = new Piece(x * 1000, z * 1000, span * 1000 / 32, depth);
       p.guess = ahead;
       // The longest unused goes first, but never one drawn on by the same stroke: one piece too many would cost all of them.
       // What is made ahead gets a third of the room at most, so ground somebody drew on always keeps the rest.
       const most = this.limit / 3;
-      let room = this.limit - this.kept, guesses = p.bytes;
+      let room = Math.min(this.limit,this.available?.() ?? Infinity) - this.kept, guesses = p.bytes;
+      if (this.available && ahead && room < p.bytes) return;
       if (ahead) for (const old of this.pieces.values()) if (old.guess) guesses += old.bytes;
       if (ahead && p.bytes > most) return;
       for (const [k, old] of this.pieces) {
@@ -161,7 +170,7 @@ export class KeptHeights {
     this.pieces.set(key, p);
     p.run = this.run;
     p.guess &&= ahead;
-    const of = strokes.map((s, i) => this.name(s, i < strokes.length - 1)), broad = lifts.map(({ s }) => this.name(s));
+    const of = strokes.map((s, i) => this.name(s, ahead || i < strokes.length - 1)), broad = lifts.map(({ s }) => this.name(s));
     if (broad.length !== p.broad.length || broad.some((n, i) => n !== p!.broad[i])) p.done.fill(UNKNOWN);
     p.broad = broad;
     let same = 0;
@@ -169,6 +178,7 @@ export class KeptHeights {
     if (same < p.of.length) for (let c = 0; c < p.done.length; c++) if (p.done[c]! > same) p.done[c] = UNKNOWN;
     p.of = of;
     p.roomy = this.kept < this.limit;
+    if (this.available) p.roomFor = bytes => this.kept + bytes <= Math.min(this.limit,this.available!());
     return (this.last = p);
   }
 }
