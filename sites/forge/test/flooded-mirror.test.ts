@@ -72,3 +72,32 @@ it("trims only the merged mirror range and restores the entire bank without rewr
   expect(g.index!.version).toBe(version);
   expect(ground[0].geometry.drawRange.count).toBe(Infinity);
 });
+
+it("omits hidden interior tiles in one draw, retaining the index until either eye needs a change",()=>{
+  const mirror=new MirrorGround();
+  const tiles=[1,2,3,4].map(x=>{
+    const g=new T.BufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute([x,0,1,x+.1,0,1,x,1,1],3));
+    g.setAttribute("normal",new T.Float32BufferAttribute(new Float32Array(9),3));
+    g.setIndex(Array.from({length:12000},(_,i)=>i%3));g.userData.fullCount=12000;g.computeBoundingBox();
+    return new T.Mesh(g);
+  });
+  const [m]=mirror.collect(tiles,new T.Vector3(),-1), source=m.geometry;
+  const keep=(box:T.Box3)=>box.min.x===1||box.min.x===4;
+  mirror.trim(keep);
+  const cut=m.geometry;
+  expect(cut.drawRange.count).toBe(24000);
+  expect(cut.index!.array[12000]).toBe(9);
+  expect(cut.attributes.position).toBe(source.attributes.position);
+  mirror.trim();
+  expect(m.geometry).toBe(source);
+  mirror.trim(keep);
+  expect(m.geometry).toBe(cut);
+  mirror.trim(box=>box.min.x!==3);
+  expect(m.geometry.drawRange.count).toBe(36000);
+  expect(m.geometry.index!.array[12000]).toBe(3);
+  mirror.trim();
+  expect(source.index!.count).toBe(48000);
+  expect(source.index!.version).toBe(0);
+  mirror.dispose();
+});

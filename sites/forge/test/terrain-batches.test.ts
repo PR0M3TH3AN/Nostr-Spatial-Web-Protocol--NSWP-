@@ -242,3 +242,27 @@ it("combines neighbouring source tiers only for matching effective detail and ma
   expect(batch.stats.savedCalls).toBe(0);
   batch.end();
 });
+
+it("keeps small patches together when large neighbors arrive between them",()=>{
+  const {group,meshes,batch}=fixture();
+  // Three small patches separated by several packets' worth of heavy ones.
+  const [a,b,c]=meshes.values();
+  const chunks=new Map([["0,0,0",a]]);
+  for(let i=0;i<12;i++){
+    const m=new TerrainMesh(b.geometry.clone(),a.material);
+    m.geometry.setIndex(new T.BufferAttribute(new Uint16Array(60003),1));
+    m.geometry.setDrawRange(3,60000);
+    if(i===5)chunks.set("2,0,0",b);
+    group.add(m);
+    chunks.set("dense"+i,m);
+  }
+  chunks.set("1,0,0",c);
+  for(const m of chunks.values())m.userData.cluster=0;
+  batch.rebuild(chunks,true);
+  for(let i=0;i<3;i++){
+    batch.begin(group,new T.Frustum());
+    batch.end();
+  }
+  expect(batch.stats.savedCalls).toBe(5);
+  expect(batch.stats.bytes).toBeLessThanOrEqual(512*1024);
+});

@@ -166,3 +166,34 @@ it("keeps the view down the pump shaft without drawing the land behind the shaft
     expect(land.visible).toBe(true);
   }
 });
+
+it("skips the desk side window until a turn brings it near either eye",async()=>{
+  const {scene,model,b}=await (await import("../bake-place-scene.js")).guardScene();
+  const desk=x10.find(s=>s.id==="desk")!,head=new T.Vector3(desk.x,desk.y+1.6,desk.z);
+  const eyes=[0,1].map(()=>new T.PerspectiveCamera(90,640/900,.05,500)),pair=new T.ArrayCamera(eyes);
+  const renderer={shadowMap:{render(){}}} as T.WebGLRenderer;
+  const room=new RoomView(),sky=new T.Mesh();
+  sky.name="forge-daylight";sky.frustumCulled=false;scene.add(sky);
+  scene.updateMatrixWorld();
+  function frame(yaw:number){
+    eyes.forEach((eye,i)=>{
+      eye.rotation.y=yaw*Math.PI/180;
+      eye.position.set((i-.5)*.063,0,0).applyQuaternion(eye.quaternion).add(head);
+      eye.updateMatrixWorld();
+    });
+    room.begin(renderer,scene,model,pair,b);
+    const visible=sky.visible;
+    room.end();
+    expect(sky.visible).toBe(true);
+    return visible;
+  }
+  frame(desk.yaw);
+  expect(frame(desk.yaw)).toBe(false);
+  expect(room.stats.openings).toBe(0);
+  expect(frame(-94)).toBe(true);
+  const corner=new T.Vector3(5.8,1.6,7.72);
+  expect(eyes.filter(e=>Math.abs(corner.clone().project(e).x)<1)).toHaveLength(1);
+  expect(frame(-120)).toBe(true);
+  expect(frame(desk.yaw)).toBe(false);
+  scene.remove(sky);
+});
