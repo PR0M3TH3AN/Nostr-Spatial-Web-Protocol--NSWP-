@@ -4,6 +4,8 @@ import { expect, it } from "vitest";
 import { RoomView } from "../src/room-view.js";
 import { MirrorGround } from "../src/mirror-ground.js";
 import { mirrorEye } from "../src/mirror-plane.js";
+import { BankCamera } from "../src/mirror-capture.js";
+import { ViewInstances } from "../src/visibility.js";
 import { x10 } from "../src/x10-spots.js";
 
 it("keeps both eyes' open paths through the flooded room, even just through the door",async()=>{
@@ -49,8 +51,50 @@ it("keeps both eyes' open paths through the flooded room, even just through the 
     }
   }
   expect(open).toBeGreaterThan(0);
+  const front=pair.map(c=>new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)));
+  const outside=at(6.7,-1,-23.8);
+  expect(room.floodedLand(pair,b,level,front)!(outside)).toBe(false);
+  const right=eyes[1].clone();
+  right.lookAt(6.7,2*level+1,-23.8);
+  right.updateMatrixWorld();
+  const rear=new T.PerspectiveCamera();
+  mirrorEye(right,rear,new T.Matrix4(),level,1.2);
+  front[1].setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(rear.projectionMatrix,rear.matrixWorldInverse));
+  expect(room.floodedLand([pair[0],rear],b,level,front)!(outside)).toBe(true);
   Object.defineProperty(b,"solidRoomWalls",{value:false});
   expect(room.floodedLand(pair,b,level)).toBeUndefined();
+});
+
+it("skips a tree batch only when every crown is hidden from the flooded mirror",async()=>{
+  const {model,b,studio}=await (await import("../bake-place-scene.js")).guardScene();
+  const level=studio.sea!/1000,head=new T.Vector3(8.18,-1.4,-24.87);
+  model.updateMatrixWorld();
+  Object.defineProperty(b.water,"visible",{value:true});
+  b.water.lamps.frame(b,head,.3);
+  const eye=new T.PerspectiveCamera(90,1,.05,500);
+  eye.position.copy(head);eye.position.y=2*level-head.y;eye.updateMatrixWorld();
+  const trees=new ViewInstances(new T.BoxGeometry(.1,.1,.1),new T.MeshBasicMaterial(),2);
+  trees.geometry.setAttribute("forgeFade",new T.InstancedBufferAttribute(new Float32Array(6),3));
+  trees.setMatrixAt(0,new T.Matrix4().makeTranslation(4,level+1,-30));
+  trees.setMatrixAt(1,new T.Matrix4().makeTranslation(12,level+1,-30));
+  b.planting.batches.set("test",trees);
+  const camera=new BankCamera(),target=new T.WebGLRenderTarget(8,8);
+  const surface={id:-2,x:8,z:-24,radius:22,river:false},bank={...surface,y:level+.09,surface};
+  let drawn=false;
+  const renderer={autoClear:true,autoClearColor:true,autoClearDepth:true,xr:{},shadowMap:{},
+    getRenderTarget(){},getActiveCubeFace(){},getActiveMipmapLevel(){},setRenderTarget(){},
+    getClearColor(){},getClearAlpha(){},setClearColor(){},info:{render:{},autoReset:true},
+    render(s:T.Scene){drawn=s.children.some(m=>(m as T.Mesh).geometry.userData.of===trees.geometry);}};
+  const capture=()=>{
+    camera.plane(renderer as unknown as T.WebGLRenderer,target,[eye,eye],bank,b,model,[],true,undefined,undefined,
+      ()=>box=>box.min.x<=8&&box.max.x>=8);
+    return drawn;
+  };
+  expect.soft(capture()).toBe(false);
+  trees.setMatrixAt(1,new T.Matrix4().makeTranslation(8,level+1,-30));
+  expect(capture()).toBe(true);
+  expect(trees.count).toBe(2);
+  camera.dispose();target.dispose();
 });
 
 it("trims only the merged mirror range and restores the entire bank without rewriting an index",()=>{

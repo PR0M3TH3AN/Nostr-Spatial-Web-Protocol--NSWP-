@@ -381,26 +381,30 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         if(mask.a>0.){
           float depth=mask.a*31.875-8.-p.y;
           depth-=forgeTurns*31.75*floor(depth/31.75+.5);
-          vec2 grit=mix(vec2(.68+.56*turf.r+.15*bed.g),vec2(.44+.8*bed.g+.25*seam.r),forgeStyle);
-          vec3 silt=mix(forgeBottom*grit.y,forgeDeep,.21+.28*smoothstep(.6,3.,depth));
-          vec3 bank=mix(forgeShore*grit.x,strata,.48*slope);
-          // The shore reaches further up the bank here than there, a few metres apart, and hardly at all where it is steep.
-          float lap=sin(p.x*.47+1.7*sin(p.z*.29))*sin(p.z*.41+1.3*sin(p.x*.23));
-          float reach=(.23+.36*lap)*smoothstep(.5,.93,vUp);
-          laid*=max(smoothstep(-reach-.1,-reach+.08,depth+.6*fleck),smoothstep(-.05,.08,depth));
-          stackWeight*=1.-smoothstep(-.64,-.4,depth+fleck)*laid;
-          if(depth+fleck>-.4&&laid>.5){
-            stackWeight=smoothstep(-.4,-.12,depth+fleck)*smoothstep(.0,.25,abs(depth+fleck-.15))*smoothstep(.5,.9,laid);
-            terrainCoverage=1.;
-            coatSlot=depth+fleck>.15?6:5;
+          // Both shore blends and the coat override vanish here. Keep the
+          // wrapped depth test and the paint and litter paths outside.
+          if(depth+fleck>-.64){
+            vec2 grit=mix(vec2(.68+.56*turf.r+.15*bed.g),vec2(.44+.8*bed.g+.25*seam.r),forgeStyle);
+            vec3 silt=mix(forgeBottom*grit.y,forgeDeep,.21+.28*smoothstep(.6,3.,depth));
+            vec3 bank=mix(forgeShore*grit.x,strata,.48*slope);
+            // The shore reaches further up the bank here than there, a few metres apart, and hardly at all where it is steep.
+            float lap=sin(p.x*.47+1.7*sin(p.z*.29))*sin(p.z*.41+1.3*sin(p.x*.23));
+            float reach=(.23+.36*lap)*smoothstep(.5,.93,vUp);
+            laid*=max(smoothstep(-reach-.1,-reach+.08,depth+.6*fleck),smoothstep(-.05,.08,depth));
+            stackWeight*=1.-smoothstep(-.64,-.4,depth+fleck)*laid;
+            if(depth+fleck>-.4&&laid>.5){
+              stackWeight=smoothstep(-.4,-.12,depth+fleck)*smoothstep(.0,.25,abs(depth+fleck-.15))*smoothstep(.5,.9,laid);
+              terrainCoverage=1.;
+              coatSlot=depth+fleck>.15?6:5;
+            }
+            float glint=smoothstep(.78,.97,1.-abs(turf.g+seam.r-1.)*2.);
+            float fringe=depth+fleck+.12*(seam.r-.5);
+            // Dry and pale at the top, dark where the water has just been.
+            bank*=mix(1.08,.56,smoothstep(-.26,-.01,fringe));
+            bank=mix(bank,strata*.82,.28*smoothstep(.62,.83,turf.g+.17*bed.r));
+            vec3 shore=mix(bank,silt*(${bedLit?".92":".85+.32*glint"}),smoothstep(-.18,.48,fringe));
+            diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck)*laid);
           }
-          float glint=smoothstep(.78,.97,1.-abs(turf.g+seam.r-1.)*2.);
-          float fringe=depth+fleck+.12*(seam.r-.5);
-          // Dry and pale at the top, dark where the water has just been.
-          bank*=mix(1.08,.56,smoothstep(-.26,-.01,fringe));
-          bank=mix(bank,strata*.82,.28*smoothstep(.62,.83,turf.g+.17*bed.r));
-          vec3 shore=mix(bank,silt*(${bedLit?".92":".85+.32*glint"}),smoothstep(-.18,.48,fringe));
-          diffuseColor.rgb=mix(diffuseColor.rgb,shore,smoothstep(-.64,-.17,depth+fleck)*laid);
         }
         if(hasPaint){
           // Hardware-filter the four weights together. The second page

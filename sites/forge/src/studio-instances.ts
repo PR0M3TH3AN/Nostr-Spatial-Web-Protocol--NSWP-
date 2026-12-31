@@ -4,7 +4,7 @@ import { Contacts, feet } from "./studio-contact.js";
 import { buildingLayer } from "./studio-finishes.js";
 import { closeUp, furniture } from "./studio-limits.js";
 import * as T from "three";
-import { ViewInstances } from "./visibility.js";
+import { ViewInstances, worldBounds } from "./visibility.js";
 import { Parts, prepareGlaze } from "./studio-mesh.js";
 import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
@@ -36,6 +36,24 @@ type Copy = {
 // individual slots to build a visible prefix: translucent layers blend in order.
 class OrderedInstances extends ViewInstances {
   override select() { return this.count; }
+}
+
+// A single bunk or cupboard has a lot of empty space in its sphere. Cache
+// the box with that sphere when its pose changes. The group itself can turn
+// every frame on a Studio table, so apply its transform at the time of use.
+const worldBox = new T.Box3();
+class SolidInstances extends ViewInstances {
+  override computeBoundingSphere() {
+    super.computeBoundingSphere();
+    if (this.count === 1) this.computeBoundingBox();
+    else this.boundingBox = null;
+  }
+  override intersectsFrustum(view: T.Frustum | T.FrustumArray) {
+    if (!super.intersectsFrustum(view)) return false;
+    // Include a small margin for float transforms. In stereo either eye keeps it.
+    return this.count !== 1 || !this.boundingBox ||
+      view.intersectsBox(worldBounds(worldBox, this.boundingBox, this.matrixWorld).expandByScalar(.01));
+  }
 }
 
 // One batch per finish, immutable recipe and active tier. Bake curves on
@@ -80,7 +98,7 @@ class Batch {
       for (const child of merged.children) {
         const m = child as T.Mesh;
         // Preserve authored blend order on translucent finishes.
-        const Draw = !Array.isArray(m.material) && !m.material.transparent ? ViewInstances : OrderedInstances;
+        const Draw = !Array.isArray(m.material) && !m.material.transparent ? SolidInstances : OrderedInstances;
         const draw = new Draw(m.geometry, m.material, 64);
         draw.name = "forge-object-" + asset.hash;
         if (curved) draw.userData.detail = detail;

@@ -1,4 +1,4 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land|batches|light]
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land|batches|light|automatic]
 // LIGHT_BASELINE=1 with light tests the address switch and keeps old lighting in both pictures.
 // LAND_FINISH_BASELINE=1 keeps the old finish branch in both pictures of the land control run.
 // Same XR animation frame and pose. Compare either pixelWork.fades or
@@ -11,11 +11,11 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline}) {
+function install({doors,once,outside,automatic,land,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
   const pack = batches && f.terrainBatches.begin;
-  const ground = land && f.blockout.terrainMaterial(false);
+  const ground = (land || automatic) && f.blockout.terrainMaterial(false);
   if (land && ground.coating?.groundActive !== false) throw Error("Expected X10 ground without finishes");
   // Read the submitted range while the per-eye cut is still in force, including packed
   // terrain whose source keys are absent from the outside draw tables. Both windings.
@@ -54,6 +54,47 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
     }
     return source.call(this, shader, text);
   };
+  // Trial-only references for the three shader changes. Keep the old
+  // zero-height rim lookup, shape tests inside the loop, and wet bank
+  // calculations in the SAME frame as the optimized draw.
+  const sphere = new WeakMap(), references = new Set();
+  let optimized = true;
+  function automaticView(on) {
+    optimized = on;
+    f.terrainBatches.far.enabled = on;
+    scene.traverse(o => {
+      const m = o.material;
+      if (!m?.isMaterial) return;
+      if (o.isInstancedMesh && o.name.startsWith("forge-object-") && !m.transparent) {
+        if (!sphere.has(o)) sphere.set(o, o.intersectsFrustum);
+        o.intersectsFrustum = on ? sphere.get(o) : function (view) { return view.intersectsObject(this); };
+      }
+      const part = m === ground ? "shore" : o.name === "forge-beam-air" ? "beam" : o.name === "forge-damage-far" ? "damage" : "";
+      if (!part) return;
+      if (!keyed.has(m)) {
+        keyed.add(m);
+        const key = m.customProgramCacheKey, compile = m.onBeforeCompile;
+        m.customProgramCacheKey = function () { return key.call(this) + "@auto=" + part + optimized; };
+        m.onBeforeCompile = function (shader, renderer) {
+          compile.call(this, shader, renderer);
+          if (optimized) return;
+          const src = shader.fragmentShader;
+          if (part === "shore") shader.fragmentShader = src.replace("if(depth+fleck>-.64){","{");
+          if (part === "beam") shader.fragmentShader = src
+            .replaceAll("kind==CONE","beamSpan.z>0.").replaceAll("kind==TUBE","beamThin>0.")
+            .replace(/if\(beamSpan.z>0.\)sum=beamSum[^]+?part,SHAFT\);/,"sum=beamSum(o,d,t0,part,0);");
+          if (part === "damage") shader.fragmentShader = src.replace("float high=0.;",`
+            float rim[8]=float[8](0.,0.,0.,0.,0.,0.,0.,0.);
+            float a=mod(atan(dot(way,closeB),dot(way,closeA))*1.273240+8.,8.);
+            int i=int(a)%8,j=(i+1)%8;
+            float high=mix(rim[i],rim[j],fract(a));`);
+          if (src === shader.fragmentShader) throw Error("Missing reference for " + part);
+          references.add(part);
+        };
+      }
+      m.needsUpdate = true;
+    });
+  }
   // Force distinct Three program keys, including on the first comparison against already warmed walls.
   function use(on, name) {
     // X10's two wall finishes held coatOn true in the original shader.
@@ -67,12 +108,13 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
     }
     if (once) { f.roomView.wallsOnce = on; return; }
     if (doors||outside) {
+      if (automatic) automaticView(on);
       plane.clear();
       if(outside) {
         // Change just the bank cut at this stop. Keep the joined doorway
         // and terrain visibility decisions identical across the three draws.
         f.roomView.fromOutside=name==="flooded" || on;
-        plane.flooded=(name==="flooded" || on) && !floodedBaseline;
+        plane.flooded=(!automatic && name==="flooded" || on) && !floodedBaseline;
       }
       plane.inside = outside||on ? inside : undefined;
       plane.measure = "smaller"; // Same XR dimensions, no alternate-frame reuse.
@@ -154,7 +196,7 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
         if(outside){
           if(name==="flooded" && (plane.errors || plane.work || plane.reused || plane.status.share < 1))
             throw Error("Flooded reflection unavailable or unsettled");
-          const desk = name==="desk" ? {draws:walls.flat().length, submitted:walls.flat().reduce((n,a)=>n+a[2],0)} : {};
+          const desk = name==="desk" || automatic ? {draws:walls.flat().length, submitted:walls.flat().reduce((n,a)=>n+a[2],0)} : {};
           captures.push({eyes:plane.count,calls:plane.calls,triangles:plane.triangles,water:plane.status.water,...desk});
         }
         if (doors) {
@@ -219,7 +261,7 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
           return { changed, unstable };
         });
         window.pair = { before: before.bytes, after: after.bytes, w, h };
-        done({ views, results, captures, sizes, shorterBy: [...new Set(saved)] });
+        done({ views, results, captures, sizes, references: [...references], shorterBy: [...new Set(saved)] });
       } catch (e) { fail(e); }
       finally {
         if (batches) { f.terrainBatches.begin = pack; f.terrainBatches.far.enabled = true; }
@@ -241,7 +283,7 @@ function install({doors,once,outside,land,batches,baseline,farBaseline,floodedBa
   };
 }
 
-const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways", once = check === "walls-once", outside=check==="outside";
+const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways", once = check === "walls-once", automatic=check==="automatic", outside=check==="outside" || automatic;
 const againBaseline = process.env.FLOODED_AGAIN_BASELINE === "1";
 const floodedBaseline = process.env.FLOODED_MIRROR_BASELINE === "1";
 const farBaseline = process.env.LAND_FAR_BASELINE === "1";
@@ -272,9 +314,13 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,once,outside,land,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline});
+  await page.evaluate(install, {doors,once,outside,automatic,land,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
-  const poses = light ? {
+  const poses = automatic ? {
+    desk:{id:"desk"}, corridor:{id:"corridor"}, control:{}, flooded:{id:"flooded",pitch:-28},
+    yard:{id:"yard"}, road:{id:"road"}, mountain:{id:"mountain"},
+    turn:{id:"mountain",turn:90}, ahead:{id:"mountain",forward:3}
+  } : light ? {
     desk:{id:"desk"}, corridor:{id:"corridor"}, control:{}, lab:{id:"lab"}, plant:{id:"plant"}, flooded:{id:"flooded",pitch:-28},
   } : land ? {
     yard: { id: "yard" }, road: { id: "road" }, mountain: { id: "mountain" },
@@ -287,6 +333,7 @@ try {
     flooded: { id: "flooded", pitch: -28 }, edge: { id: "flooded", yaw: 90 },
   } : { control: {}, near: { x: 6.8, yaw: -90 }, fade: { x: 5.7, yaw: -90 }, floor: { pitch: -65 } };
   let mirrored = 0;
+  const tested = new Set();
   for (const [name, pose] of Object.entries(poses)) {
     const target = await page.evaluate(async ({ pitch = 0, turn = 0, forward = 0, ...pose }) => {
       const tour = window.__forge.theForge().group.userData.x10Tour, b = pitch * Math.PI / 360;
@@ -311,6 +358,7 @@ try {
       catch (e) { if (attempt === 2 || !/Different draw lists/.test(e.message)) throw e; console.log(name, "still settling"); continue; }
       if (pair.results.every(r => !r.unstable)) break;
     }
+    for (const part of pair.references) tested.add(part);
     console.log(name, land || light ? JSON.stringify(pair) : pair);
     if (light) for (const eye of [0,1]) {
       const draws = pair.captures.map(row => row[eye]);
@@ -346,7 +394,7 @@ try {
       assert.equal(b.water,-2);
       assert.ok(b.calls>0 && b.calls<=a.calls);
       if(floodedBaseline||againBaseline)assert.deepEqual(a,b);
-      else assert.ok(b.triangles<a.triangles,"No flooded mirror triangles saved");
+      else if (!automatic) assert.ok(b.triangles<a.triangles,"No flooded mirror triangles saved");
     }
     if(outside && ["yard","road","mountain"].includes(name))mirrored+=pair.captures[0].eyes;
     if(outside && ["yard","road","mountain"].includes(name)&&pair.captures[0].water===-2)
@@ -363,7 +411,8 @@ try {
     assert.equal(pair.results.length, 2);
     assert.ok(pair.results.every(r => !r.unstable && !r.changed), "Unstable or different picture");
   }
-  if (outside) assert.ok(mirrored > 0, "Outdoors nothing was mirrored before either, so this showed nothing");
+  if (automatic) assert.deepEqual([...tested].sort(), ["beam","damage","shore"]);
+  if (outside && !automatic) assert.ok(mirrored > 0, "Outdoors nothing was mirrored before either, so this showed nothing");
   if (land) {
     await page.evaluate(holdLights);
     // Asked from outside: the live page's own rules refuse the reading's formulas inside a waiting function.

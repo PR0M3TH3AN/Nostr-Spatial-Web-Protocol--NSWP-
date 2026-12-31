@@ -240,7 +240,8 @@ export class PlaneMirror {
         }
         const reflected=this.eyes.slice(0,this.count),cull=this.measure!=="reference";
         const omit=cull?this.inside?.()?.mirrorObjects?.(reflected,b,level,recipe):undefined;
-        const keep=cull&&this.flooded&&area.id===-2?this.inside?.()?.floodedLand?.(reflected,b,level):undefined;
+        const keep=cull&&this.flooded&&area.id===-2?
+          (views:T.Frustum[])=>this.inside?.()?.floodedLand?.(reflected,b,level,views):undefined;
         ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,reflected,bank,b,model,ground,cull,windows,omit,keep));
         this.windows=windows;
         this.cached=bank;

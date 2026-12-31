@@ -96,7 +96,7 @@ export class BeamLight {
 const scratch = new T.Vector3(), scratch2 = new T.Vector3();
 
 /** How much light goes through a place in the beam. Shared by the air, the dust and the patch where it lands. */
-export const beamPars = `
+const airPars = `
 uniform mat4 beamInto;
 uniform vec4 beamSpan,beamWide;
 uniform vec3 beamColor;
@@ -105,15 +105,16 @@ uniform sampler2D beamMask;
 uniform vec2 beamSway;
 uniform vec3 beamLow,beamHigh;
 // Across and up from -1 to 1, and metres along.
-vec3 beamPlace(vec3 q){
-  if(beamSpan.z>0.)q.xy/=max(1e-4,q.z*beamSpan.z);
+const int CONE=0,TUBE=1,SHAFT=2;
+vec3 beamPlace(vec3 q,int kind){
+  if(kind==CONE)q.xy/=max(1e-4,q.z*beamSpan.z);
   else q.xy/=beamWide.xz+beamWide.yw*max(0.,q.z);
   return q;
 }
-float beamEdge(vec3 q){
-  if(beamSpan.z>0.)return 1.-smoothstep(1.-beamSpan.w,1.,length(q.xy));
+float beamEdge(vec3 q,int kind){
+  if(kind==CONE)return 1.-smoothstep(1.-beamSpan.w,1.,length(q.xy));
   // Brightest right under the tube and nothing at the sides, while its ends stay much as bright as its middle.
-  if(beamThin>0.){
+  if(kind==TUBE){
     float side=1.-min(1.,q.y*q.y);
     return side*side*(1.-smoothstep(1.-beamSpan.w,1.,abs(q.x)));
   }
@@ -122,13 +123,21 @@ float beamEdge(vec3 q){
   return e.x*e.y;
 }
 // The same light on a circle that grows, and air that lets a little less of it through with every metre.
-float beamReach(float z){
-  float near=beamSpan.z>0. ? pow(beamSpan.x/max(z,beamSpan.x),.85) : beamThin>0. ? .5/(.5+z) : exp(-.28*z);
+float beamReach(float z,int kind){
+  float near=kind==CONE ? pow(beamSpan.x/max(z,beamSpan.x),.85) : kind==TUBE ? .5/(.5+z) : exp(-.28*z);
   return near*(1.-smoothstep(mix(beamSpan.x,beamSpan.y,.55),beamSpan.y,z));
 }
 float beamMasked(vec3 q,float blur){
   return textureLod(beamMask,(q.xy+beamSway)*.5+.5,blur).r;
 }
+`;
+
+// Dust and wall patches sample just once.
+export const beamPars = airPars + `
+int beamKind(){return beamSpan.z>0.?CONE:beamThin>0.?TUBE:SHAFT;}
+vec3 beamPlace(vec3 q){return beamPlace(q,beamKind());}
+float beamEdge(vec3 q){return beamEdge(q,beamKind());}
+float beamReach(float z){return beamReach(z,beamKind());}
 `;
 
 const wholeQuad = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
@@ -181,9 +190,24 @@ void main(){
   eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`,
-      fragmentShader: beamPars + `
+      fragmentShader: airPars + `
 varying vec3 spot;varying vec3 eye;
 uniform float airGain,clock;
+// One uniform branch per ray. Constant arguments let the compiler specialize
+// the sample loop for each shape without adding shader programs.
+float beamSum(vec3 o,vec3 d,float t0,float part,int kind){
+  float sum=0.;
+  for(int i=0;i<STEPS;i++){
+    vec3 q=beamPlace(o+d*(t0+(float(i)+.5)*part),kind);
+    float light=beamEdge(q,kind)*beamReach(q.z,kind);
+    #if STEPS > 1
+    // The mask is looked at softly: few looks into a sharp one would show as slices.
+    light*=beamMasked(q,2.2);
+    #endif
+    sum+=light;
+  }
+  return sum;
+}
 void main(){
   vec3 ray=normalize(spot-eye);
   // Metres along the ray stay metres in the beam, even through a window's slanted shape.
@@ -217,16 +241,10 @@ void main(){
   }
   float width=t1-t0;
   if(width<=0.){gl_FragColor=vec4(0.);return;}
-  float sum=0.,part=width/float(STEPS);
-  for(int i=0;i<STEPS;i++){
-    vec3 q=beamPlace(o+d*(t0+(float(i)+.5)*part));
-    float light=beamEdge(q)*beamReach(q.z);
-    #if STEPS > 1
-    // The mask is looked at softly: few looks into a sharp one would show as slices.
-    light*=beamMasked(q,2.2);
-    #endif
-    sum+=light;
-  }
+  float part=width/float(STEPS),sum;
+  if(beamSpan.z>0.)sum=beamSum(o,d,t0,part,CONE);
+  else if(beamThin>0.)sum=beamSum(o,d,t0,part,TUBE);
+  else sum=beamSum(o,d,t0,part,SHAFT);
   #if STEPS == 1
   // One look in the middle sees the brightest part. The rest of the way is dimmer.
   sum*=.5;

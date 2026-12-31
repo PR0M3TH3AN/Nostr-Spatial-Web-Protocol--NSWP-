@@ -2,12 +2,12 @@ import type { Plane } from "three";
 
 // Local bounds for consecutive triangles. Keep the original draw order and
 // never rebuild an index buffer as the camera turns.
-const stride = 64 * 3;
+export const bandIndices = 64 * 3;
 export function triangleBands(position: ArrayLike<number>, index: ArrayLike<number>,
   start=0, count=index.length, wall?: ArrayLike<number>, lift?: ArrayLike<number>) {
-  const boxes = new Float32Array(6 * Math.ceil(count / stride));
-  for (let k=0, b=0; k<count; k+=stride,b+=6) {
-    const end = Math.min(k+stride,count);
+  const boxes = new Float32Array(6 * Math.ceil(count / bandIndices));
+  for (let k=0, b=0; k<count; k+=bandIndices,b+=6) {
+    const end = Math.min(k+bandIndices,count);
     let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
     for (let i=k; i<end; i++) {
       const v=index[start+i]!, j=3*v;
@@ -38,10 +38,10 @@ function outside(planes: readonly Plane[], boxes: Float32Array, b: number) {
 export function firstIndex(planes: readonly Plane[], boxes: Float32Array, count: number) {
   let b=0;
   while (b<boxes.length && outside(planes,boxes,b)) b+=6;
-  return Math.min(count,b/6*stride);
+  return Math.min(count,b/6*bandIndices);
 }
 export function endIndex(planes: readonly Plane[], boxes: Float32Array, count: number) {
   let b=boxes.length;
   while (b && outside(planes,boxes,b-6)) b-=6;
-  return Math.min(count,b/6*stride);
+  return Math.min(count,b/6*bandIndices);
 }

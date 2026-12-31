@@ -83,13 +83,16 @@ export function damageLists(list: readonly Damage[], shapes: readonly Shape[] = 
 const slices: Record<keyof typeof looks, CloseSheet> = { broken: "broken", brick: "brick", mortar: "mineral", steel: "metal", tile: "metal", dark: "mineral" };
 const sliceOf = `float[${Object.keys(looks).length}](${(Object.keys(looks) as (keyof typeof looks)[]).map((k) => closeSlice(slices[k]) + ".").join(",")})`;
 
-const vertexPars = `
-attribute vec3 dmgWall;attribute float dmgLift,dmgItem;attribute vec4 dmgTone,dmgLook,dmgRimA,dmgRimB;
-uniform vec4 dmgDepth;uniform float dmgGone[PLACES];
-varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec4 vDmgLook;varying float vDmgAmount;flat varying float vDmgGone;flat varying int vDmgKind;flat varying vec3 vDmgFace;
+// Flat damage has a zero-height rim in every direction. Keep its shadow blend
+// through the transition, without passing eight zeros or looking up the angle.
+const varyings = (far: boolean) => `
+varying vec4 vDmgTone,vDmgLook${far ? "" : ",vDmgRimA,vDmgRimB"};varying float vDmgAmount;flat varying float vDmgGone;flat varying int vDmgKind;flat varying vec3 vDmgFace;
 `;
-const fragmentPars = `
-varying vec4 vDmgTone,vDmgRimA,vDmgRimB;varying vec4 vDmgLook;varying float vDmgAmount;flat varying float vDmgGone;flat varying int vDmgKind;flat varying vec3 vDmgFace;
+const vertexPars = (far: boolean, places: number) => varyings(far) + `
+attribute vec3 dmgWall;attribute float dmgLift,dmgItem;attribute vec4 dmgTone,dmgLook${far ? "" : ",dmgRimA,dmgRimB"};
+uniform vec4 dmgDepth;uniform float dmgGone[${places}];
+`;
+const fragmentPars = (far: boolean) => varyings(far) + `
 uniform highp sampler2DArray fineSheet;
 uniform float dmgJoints;
 uniform vec4 dmgDepth;
@@ -98,10 +101,10 @@ float dmgGloss=0.;
 vec3 dmgPaint=vec3(1.);
 // How much of a lamp gets past the edges round about. way: to the lamp, in view space. facing: its height over the wall.
 float dmgSeen(vec3 way,float facing){
-  float rim[8]=float[8](vDmgRimA.x,vDmgRimA.y,vDmgRimA.z,vDmgRimA.w,vDmgRimB.x,vDmgRimB.y,vDmgRimB.z,vDmgRimB.w);
+  ${far ? "float high=0.;" : `float rim[8]=float[8](vDmgRimA.x,vDmgRimA.y,vDmgRimA.z,vDmgRimA.w,vDmgRimB.x,vDmgRimB.y,vDmgRimB.z,vDmgRimB.w);
   float a=mod(atan(dot(way,closeB),dot(way,closeA))*${(4 / Math.PI).toFixed(6)}+8.,8.);
   int i=int(a)%8,j=(i+1)%8;
-  float high=mix(rim[i],rim[j],fract(a));
+  float high=mix(rim[i],rim[j],fract(a));`}
   return mix(1.,smoothstep(high-.10,high+.10,facing),vDmgAmount);
 }
 `;
@@ -245,13 +248,14 @@ export class RoomDamage {
   range: [flat: number, far: number] = [3, 3.6];
   constructor(readonly list: readonly Damage[], coat: CoatingShader, shapes?: readonly Shape[]) {
     const all = damageLists(list, shapes), set = (g: T.BufferGeometry, name: string, values: number[], size: number) => g.setAttribute(name, new T.Float32BufferAttribute(values, size));
-    const shape = (from: Lists["far"], rimA: number[], rimB: number[]) => {
+    const shape = (from: Lists["far"] | Lists) => {
       const g = new T.BufferGeometry();
       set(g, "position", from.position, 3); set(g, "normal", from.normal, 3); set(g, "dmgWall", from.wall, 3); set(g, "dmgLift", from.lift, 1); set(g, "dmgItem", from.item, 1);
-      set(g, "dmgTone", from.tone, 4); set(g, "dmgLook", from.look, 4); set(g, "dmgRimA", rimA, 4); set(g, "dmgRimB", rimB, 4);
+      set(g, "dmgTone", from.tone, 4); set(g, "dmgLook", from.look, 4);
+      if ("rimA" in from) { set(g, "dmgRimA", from.rimA, 4); set(g, "dmgRimB", from.rimB, 4); }
       return g;
     };
-    const none = new Array<number>(4 * all.far.lift.length).fill(0), g = shape(all, all.rimA, all.rimB);
+    const g = shape(all);
     const lidShape = new T.BufferGeometry();
     set(lidShape, "position", all.lid, 3);
     const film = new T.BufferGeometry();
@@ -259,7 +263,7 @@ export class RoomDamage {
     this.triangles = { broken: all.index.length / 3, lid: all.lidIndex.length / 3, stain: all.stainIndex.length / 3, far: all.far.index.length / 3 };
     this.places = all.places;
     this.uniforms.dmgGone.value = all.places.map(() => 0);
-    const broken = new T.Mesh(g, this.material(coat, false)), far = new T.Mesh(shape(all.far, none, none), this.material(coat, true)), lid = new T.Mesh(lidShape, lidMaterial());
+    const broken = new T.Mesh(g, this.material(coat, false)), far = new T.Mesh(shape(all.far), this.material(coat, true)), lid = new T.Mesh(lidShape, lidMaterial());
     const stain = new T.Mesh(film, this.film(coat));
     // What is broken first, then the lid over it, and only then the wall, which finds the place taken.
     broken.renderOrder = far.renderOrder = BEFORE_GROUND - .2; lid.renderOrder = BEFORE_GROUND - .1; stain.renderOrder = 1;
@@ -328,14 +332,14 @@ export class RoomDamage {
       Object.assign(shader.uniforms, fine.uniforms, fine.close.uniforms, probe?.uniforms, this.uniforms);
       const from = "roomP=position;\n       contactP=position+normal*.32;";
       if (!shader.vertexShader.includes(from)) throw Error("The shade's place on a surface has changed.");
-      shader.vertexShader = vertexPars.replace("PLACES", String(this.places.length)) + shader.vertexShader
+      shader.vertexShader = vertexPars(far, this.places.length) + shader.vertexShader
         .replace("#include <project_vertex>", "#include <project_vertex>\n" + nearer(.0007, inOrder))
         .replace(from, `roomP=position+dmgWall*max(0.,dmgLift);contactP=roomP+dmgWall*.32;${roomShares(roomWay(shader)) && carries(shader, "rooms") ? "fgSharePlane(position,dmgWall);" : ""}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           vDmgAmount=dmgDepth.x*(1.-smoothstep(dmgDepth.y,dmgDepth.z,distance((modelMatrix*vec4(position,1.)).xyz,cameraPosition)));
           transformed+=dmgWall*(dmgLift<0.?dmgLift*vDmgAmount:dmgLift);
-          vDmgTone=dmgTone;vDmgRimA=dmgRimA;vDmgRimB=dmgRimB;vDmgLook=vec4(dmgLook.xyw,dmgLift*vDmgAmount);vDmgKind=int(dmgLook.z+.5);vDmgFace=normalMatrix*dmgWall;vDmgGone=dmgGone[int(dmgItem+.5)];`);
-      shader.fragmentShader = `#define FG_DAMAGE\n#define FAR ${far}\n` + CloseUp.pars + fragmentPars + (probe ? reflectionGLSL + "\nuniform float dmgShine;\n" : "") + shader.fragmentShader
+          vDmgTone=dmgTone;${far ? "" : "vDmgRimA=dmgRimA;vDmgRimB=dmgRimB;"}vDmgLook=vec4(dmgLook.xyw,dmgLift*vDmgAmount);vDmgKind=int(dmgLook.z+.5);vDmgFace=normalMatrix*dmgWall;vDmgGone=dmgGone[int(dmgItem+.5)];`);
+      shader.fragmentShader = `#define FG_DAMAGE\n#define FAR ${far}\n` + CloseUp.pars + fragmentPars(far) + (probe ? reflectionGLSL + "\nuniform float dmgShine;\n" : "") + shader.fragmentShader
         .replace("#include <color_fragment>", "#include <color_fragment>\n" + surface)
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal=normalize(normal-dmgSlope.x*closeA-dmgSlope.y*closeB);");
       fine.close.lean(shader);

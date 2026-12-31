@@ -2,6 +2,7 @@
 // near-side opening. Follow the same room graph backwards, in the frame
 // of the destination. An unknown room or an unfinished walk admits light.
 import * as T from "three";
+import {LandPanels} from "./solid-panels.js";
 import type {Cell,Hole,Rooms} from "./room-view.js";
 import {ViewInstances,worldBounds} from "./visibility.js";
 
@@ -24,6 +25,8 @@ function crosses(eye:T.Vector3,b:T.Box3,h:Hole){
 
 type Batch={at:T.Matrix4;geometry:T.BufferGeometry;version:number;copies:T.Box3[];small:boolean;stamp:number;hidden:boolean};
 export class OutsideView{
+  private ground?:LandPanels;
+  private groundFrame=false;
   private readonly cells:Cell[]=[];
   private cursor=0;
   get preparing(){return this.cursor<this.rooms.walls.plans.length;}
@@ -54,6 +57,7 @@ export class OutsideView{
     for(const c of eyes){
       if(!(c instanceof T.PerspectiveCamera)||c.near>.12||this.local.setFromMatrixPosition(c.matrixWorld).applyMatrix4(inverse).distanceToSquared(this.eye)>margin**2)return false;
     }
+    this.groundFrame=false;
     this.until=performance.now()+.45;
     const plans=rooms.walls.plans;
     while(this.cursor<plans.length&&rooms.may>0){
@@ -94,6 +98,17 @@ export class OutsideView{
       if(!this.route(cell.block,cell,0))return true;
     }
     return false;
+  }
+  // begin() verified every eye against this cached center, including
+  // head roll and movement since the last update. Wall edits replace
+  // the Rooms and OutsideView together. No mirror calls this method.
+  omitLand(m:T.Mesh){
+    const ground=this.ground??=new LandPanels(this.rooms.walls);
+    if(!this.groundFrame){
+      ground.begin(this.eye);
+      this.groundFrame=true;
+    }
+    return ground.omit(m,this.eye,margin);
   }
   omit(m:ViewInstances){
     if(!m.count||m.count>64||m.geometry.morphAttributes.position?.length||m.geometry.hasAttribute("forgeFlex")||m.children.length||!m.frustumCulled)return false;

@@ -3,6 +3,7 @@ import type {Blockout} from "./blockout.js";
 import {cardPars,cardVertex} from "./plant-card-draw.js";
 import {MirrorRoom,roomShader,type Receiver} from "./mirror-room.js";
 import {MirrorGround} from "./mirror-ground.js";
+import {ViewInstances} from "./visibility.js";
 import {mirrorAirGLSL,mirrorAirVertex} from "./sky-horizon.js";
 import {woodVertex} from "./wood-shade.js";
 import {leafOf,turnedUp} from "./leaf-light.js";
@@ -10,6 +11,7 @@ import {leafFragment,leafVertex} from "./leaf-size.js";
 
 export type Disc={x:number;z:number;radius:number};
 export type Bank=Disc&{y:number;surface?:Disc&{id:number;river:boolean;reach?:Disc[]}};
+type FloodedKeep=(box:T.Box3,allDirections?:boolean)=>boolean;
 // Project the batch sphere from the mirrored eye through the water disc.
 // Multiply by height instead of dividing at the horizon. The last term
 // bounds the change in that distance anywhere inside the sphere.
@@ -257,6 +259,8 @@ export class BankCamera {
   private used=new Set<T.Mesh>();
   private frusta=[new T.Frustum(),new T.Frustum()];
   private bounds=new T.Sphere();
+  private crown=new T.Box3();
+  private floodedKeep?:FloodedKeep;
   private room=new MirrorRoom();
   private indoor?:"live"|"finished";
   private vp=new T.Matrix4();
@@ -411,6 +415,12 @@ export class BankCamera {
       if(this.bounds.center.y+this.bounds.radius<this.light.clipLevel.value||
         !this.frusta.some((f,i)=>(!i||this.stereo)&&!this.windows?.[i]?.isEmpty()&&f.intersectsSphere(this.bounds)&&
           (!this.aperture||intersectsWater(this.light.pairEye.value[i],this.bounds,this.aperture,this.scales[i]))))return;
+      // A batch's sphere can span the entire room. Test its actual
+      // wind-expanded crowns without touching the main view's ordering.
+      // Preview edits bypass the bounds cache. Keep huge batches whole.
+      const keep=this.floodedKeep;
+      if(plant&&keep&&o instanceof ViewInstances&&o.frustumCulled&&o.count<=128&&
+          !o.some(bound=>keep(bound.getBoundingBox(this.crown).applyMatrix4(copy!.matrixWorld))))return;
     }
     this.scene.children.push(copy);
   }
@@ -503,7 +513,7 @@ export class BankCamera {
   }
   // Render both eyes into one atlas with paired instances. Every
   // object gets both asymmetric projections on this very frame.
-  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean,keepLand?:(box:T.Box3)=>boolean){
+  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean,keepLand?:(views:T.Frustum[])=>FloodedKeep|undefined){
     this.windows=windows;
     this.aperture=cull?bank:undefined;
     this.camera.position.set(bank.x,bank.y,bank.z);
@@ -520,7 +530,6 @@ export class BankCamera {
         const {x,y,z,w}=b.water.lamps.uniforms.waterRoom.value,t=roof.z;
         this.light.bankRoom.value.set(x+t,y+t,z-t,w-t);
         this.indoor=this.room.prepare(b,model);
-        if(this.indoor&&keepLand)this.ground.trim(keepLand);
       }
       if(this.stereo){
         this.light.otherProjection.value.copy(eyes[1].projectionMatrix);
@@ -540,6 +549,10 @@ export class BankCamera {
         }
         this.frusta[i].setFromProjectionMatrix(vp);
       }
+      if(this.indoor&&keepLand){
+        const keep=this.floodedKeep=keepLand(this.frusta);
+        if(keep)this.ground.trim(box=>keep(box,true),keep);
+      }
       this.draw(r,b,model,tiles,()=>{
         r.setRenderTarget(target);
         if(!r.autoClear||!r.autoClearColor||!r.autoClearDepth)r.clear();
@@ -548,7 +561,8 @@ export class BankCamera {
         calls=now.calls-before[0];triangles=now.triangles-before[1];
       });
     }finally{
-      if(this.indoor&&keepLand)this.ground.trim();
+      if(this.floodedKeep)this.ground.trim();
+      this.floodedKeep=undefined;
       this.omit=undefined;this.stereo=this.aired=false;this.aperture=undefined;this.windows=undefined;this.indoor=undefined;
       for(const [source,pair] of this.pairs)if(!this.used.has(source)){
         this.drop(pair);this.pairs.delete(source);

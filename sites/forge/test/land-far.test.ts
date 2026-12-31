@@ -2,6 +2,7 @@ import * as T from "three";
 import { expect, it } from "vitest";
 import { TerrainBatches, terrainMesh } from "../src/terrain-batches.js";
 import { TerrainMesh, Visibility } from "../src/visibility.js";
+import { triangleBands } from "../src/triangle-bands.js";
 
 function setup() {
   // A back, a front and a grazing face. The untouched first range is for tools and shadows.
@@ -84,4 +85,66 @@ it("lets a newly visible packet reclaim the far cache and spends only the remain
   expect(batch.far.bytes).toBeGreaterThan(0);
   expect(batch.far.bytes).toBeLessThan(44000);
   expect(distant.every(tile=>tile.geometry.drawRange.count===18000)).toBe(true);
+});
+
+it("thins rough distant ground with no alternate LOD and keeps per-eye edge trimming",()=>{
+  const {batch,material}=setup();
+  const p=new Float32Array([-120,0,-50,-119,0,-50,-120,1,-50, 0,0,-50,1,0,-50,0,1,-50]);
+  const indices=Uint16Array.from(Array.from({length:256},(_,i)=>{
+    const n=i<64?0:3;
+    return i%2?[n,n+1,n+2]:[n,n+2,n+1];
+  }).flat());
+  const m=terrainMesh("0,0,-7",{
+    positions:p,indices,fullCount:indices.length,bands:triangleBands(p,indices),
+    normals:new Float32Array(p.length),paint:new Uint8Array(48),wear:new Uint8Array(6),worn:false,
+    bounds:[-120,0,-50,1,1,-50],
+  },{cellMm:250,chunkCells:32,fieldEncoding:"i16-mm-v1"},material);
+  const group=new T.Group(),source=m.geometry,vis=new Visibility();
+  const camera=new T.ArrayCamera([new T.PerspectiveCamera(90),new T.PerspectiveCamera(90)]);
+  group.add(m);
+  batch.rebuild(new Map([["0,0,-7",m]]),true);
+  batch.begin(group,vis.begin(group,camera),camera);
+  const g=m.geometry,scene=new T.Scene(),eye=camera.cameras[0];
+  expect(g.drawRange).toEqual({start:0,count:384});
+  m.onBeforeRender({} as T.WebGLRenderer,scene,eye,g,material,null as never);
+  expect(g.drawRange).toEqual({start:96,count:288});
+  expect(g.index!.array.slice(96)).toEqual(new Uint16Array(Array.from({length:96},()=>[3,4,5]).flat()));
+  m.onAfterRender({} as T.WebGLRenderer,scene,eye,g,material,null as never);
+  expect(g.drawRange).toEqual({start:0,count:384});
+  batch.end();vis.end(group);
+  expect(m.geometry).toBe(source);
+  expect(source.drawRange).toEqual({start:0,count:768});
+  batch.rebuild(new Map(),false);
+  expect(batch.stats.bytes).toBe(0);
+});
+
+it("reuses a distant batch cut only when all its members are drawn, including after a turn",()=>{
+  const {batch,m,source,chunks}=setup();
+  const extras=[1,2].map(i=>{
+    const mesh=new TerrainMesh(source.clone(),m.material);
+    mesh.userData.cluster=m.userData.cluster;
+    m.parent!.add(mesh);
+    chunks.set(i+",0,-7",mesh);
+    return mesh;
+  });
+  batch.rebuild(chunks,true);
+  const group=m.parent!,vis=new Visibility(),camera=new T.ArrayCamera([new T.PerspectiveCamera(90),new T.PerspectiveCamera(90)]);
+  function draw(){
+    batch.begin(group as T.Group,vis.begin(group as T.Group,camera),camera);
+    const g=(group.getObjectByName("forge-terrain-batch") as T.Mesh).geometry;
+    const count=g.drawRange.count;
+    batch.end();vis.end(group as T.Group);
+    return {g,count};
+  }
+  const all=draw();
+  expect(all.count).toBe(1800);
+  expect(draw().g).toBe(all.g);
+  extras[0].visible=false;
+  const part=draw();
+  expect(part.count).toBe(1800);
+  expect(part.g).not.toBe(all.g);
+  extras[0].visible=true;
+  expect(draw().g).toBe(all.g);
+  batch.rebuild(chunks,false);
+  expect(batch.stats.bytes).toBe(0);
 });

@@ -13,8 +13,8 @@ import { told } from "./share-tests.js";
 import { rateBefore } from "./speed-report.js";
 import { post } from "./stress-share.js";
 import { sessionOf } from "./test-readout.js";
-import { choices, enginePiece, levels, type Blur, type EngineHead, type EnginePath, type EnginePiece, type EngineStep } from "./x10-engine-body.js";
-import { browser, capable, measureEngine, names, summary, probeEngine, watchSides } from "./x10-engine.js";
+import { choices, enginePiece, levels, type Blur, type Focus, type EngineHead, type EnginePath, type EnginePiece, type EngineStep } from "./x10-engine-body.js";
+import { browser, capable, measureEngine, focusOrder, focusSummary, names, summary, probeEngine, watchSides } from "./x10-engine.js";
 import { x10 } from "./x10-spots.js";
 import { visit } from "./x10-visit.js";
 
@@ -45,6 +45,8 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
   const section="travel", records:EnginePiece[]=[], rows:EngineStep[]=[];
   let path:EnginePath|undefined, head:EngineHead|undefined, question=false, sharing=false;
   let line="", results:string[]=[], active=false, stop:(()=>void)|undefined;
+  let focus:Focus|undefined;
+  const blurPrompt=()=>focus ? "Did "+names[focus]+" look blurrier than Strongest?" : "Did the edges look blurry?";
   let requests=0, delivered=0, visitId=0;
   const busy=()=>another() || !forge.ready || forge.transitioning || !forge.group.visible ||
     !!forge.sceneFrame || !!forge.benchmarkFrame || !!forge.standingTest || !!kit.crossingActive?.() || !kit.drawnWith?.camera.parent;
@@ -87,14 +89,29 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
   const reply=(answer:Blur)=>{
     if(!question || active)return;
     question=false;
+    if(focus){
+      results.push("Blur · "+choices[answer]);
+      c.add();
+      c.say(answer!=="none" ? "Stop here and keep the sharper view." : results[2] ?? results[0]!);
+      return;
+    }
     save(13,answer);
     c.add();
     c.say(vulkan);
   };
-  async function begin(){
+  async function begin(candidate?:Focus){
     if(!path || active || busy() || !page.inXR() || !page.seen())return;
     const backendPath=path, session=sessionOf(true), build=runningBuild();
     if(session!=="xr" && session!=="xr-emulated")return;
+    // Check only on a deliberate press. Older speed builds stop at level 5.
+    if(candidate){
+      if(backendPath!=="angle-gles")return;
+      let supported=false;
+      try { supported=api!.testSofterEdges(candidate)===true; } catch { /* unsupported */ }
+      finally { try { api!.testSofterEdges(null); } catch { supported=false; } }
+      if(!supported){c.say("This test needs a BitBrowser build with "+names[candidate]+".");return;}
+    }
+    focus=candidate;
     active=true; ++visitId; question=false;
     rows.length=records.length=requests=delivered=0;
     results=[]; head=undefined;
@@ -110,7 +127,7 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
     try{
       trip=visit(kit,forge);
       page.hold(true); held=true; room.lend(true); lent=true; room.spot=spot; room.away("full");
-      if(knownBuild(build))head={run:freshHex(),build,backendPath,session,ran:ranAs(session),lamps:room.lamps(),...rateBefore(xr,session)};
+      if(!candidate && knownBuild(build))head={run:freshHex(),build,backendPath,session,ran:ranAs(session),lamps:room.lamps(),...rateBefore(xr,session)};
       sharing=!!head && sends && goesByItself();
       if(sharing)told.now();
       line="Stand still in the control room. "+(sharing?"Results go to BitPulse while the test runs.":"Results stay on this page.");
@@ -119,25 +136,27 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
       if(stopped)return;
       let refused="";
       run=measureEngine(page,room,api!,backendPath,clock,i=>{
-        line=(levels[i] ? watchSides : i<9?"Keep looking straight ahead.":"Testing the finished picture.")+
+        line=candidate ? names[focusOrder(candidate)[i]!] + " · "+(i+1)+"/4. "+watchSides :
+          (levels[i] ? watchSides : i<9?"Keep looking straight ahead.":"Testing the finished picture.")+
           (refused?" "+refused:"");
         c.add();
         c.say(line);
       },(i,s)=>{
         rows[i]=s;
+        if(candidate)return;
         if(!s.accepted)refused=(i<9?names[s.level]:"Copy test")+" was not confirmed by the headset.";
         if(i===2 || i===5 || i===8 || i===12) {
           if(head)head.lamps=room.lamps();
           save(i===12?9:i-2);
         }
-      },session==="xr-emulated" && "__xr" in globalThis);
+      },session==="xr-emulated" && "__xr" in globalThis,candidate);
       timer=setInterval(()=>run?.watch(),500);
       const end=await run.start();
       if(stopped)return;
       if(end.why){line=end.why;return;}
       await trip.move(undefined,clock);
       if(stopped)return;
-      results=summary(rows);
+      results=candidate ? focusSummary(rows,candidate) : summary(rows);
       question=backendPath==="angle-gles";
       done=true;
     }catch{line="The engine test could not finish. Try again in VR.";}
@@ -150,7 +169,7 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
       if(held)page.hold(false);
       stop=undefined; active=false;
       c.add();
-      c.say(stopped?"Engine test stopped.":done?(question?"Did the edges look blurry?":results.join(" ")):line);
+      c.say(stopped?"Engine test stopped.":done?(question?blurPrompt():results.join(" ")):line);
       if(done)c.signal("show:travel");
     }
   }
@@ -159,14 +178,17 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
   const actions:UiAction[]=[
     {id:"fg-engine",section,hidden:()=>!active && (hidden() || question),
       label:()=>active ? "Stop · "+line : title, act(){if(active)stop?.();else void begin();}},
-    {id:"fg-engine-blur",section,kind:"line",hidden:()=>hidden() || !question,label:"Did the edges look blurry?",act(){}},
+    ...([6,7] as const).map(level=>({id:"fg-engine-focus-"+level,section,
+      hidden:()=>active||question||hidden()||path!=="angle-gles",
+      label:"Compare "+names[level]+" with Strongest · 90 seconds",act:()=>{void begin(level);}})),
+    {id:"fg-engine-blur",section,kind:"line",hidden:()=>hidden() || !question,label:blurPrompt,act(){}},
     ...(Object.keys(choices) as Blur[]).map(answer=>({id:"fg-engine-"+answer,section,hidden:()=>hidden() || !question,
       label:choices[answer],act:()=>reply(answer)})),
     ...Array.from({length:4},(_,i)=>({id:"fg-engine-result-"+i,section,kind:"line" as const,
       label:()=>results[i]??"",hidden:()=>hidden()||!results[i],act(){}})),
     {id:"fg-engine-status",section,kind:"line",hidden:()=>hidden()||!results.length,
       label:()=>!requests?"Results stay on this page.":delivered===records.length?"BitPulse received the results.":"Some results are still on this page.",act(){}},
-    {id:"fg-engine-vulkan",section,kind:"line",hidden:()=>hidden()||!results.length||path!=="angle-gles",label:vulkan,act(){}},
+    {id:"fg-engine-vulkan",section,kind:"line",hidden:()=>hidden()||!!focus||!results.length||path!=="angle-gles",label:vulkan,act(){}},
   ];
   c.add(...actions);
   forge.group.userData.engineVisit={records,rows,get active(){return active;},get placed(){return !!room.spot;},get path(){return path;}};

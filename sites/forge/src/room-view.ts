@@ -306,9 +306,12 @@ export class RoomView {
         if(this.outside.begin(eyes,this.into)){
           this.restoreBeforeShadows(renderer);
           this.outside.pixels(renderer,eyes);
+          const opaque=drawing&&eyes.every(e=>e.layers.isEnabled(0))&&
+            !renderer.clippingPlanes?.length&&!renderer.localClippingEnabled&&!(scene as T.Scene).overrideMaterial;
           let land:boolean|undefined;
           for(const o of model.children)if(o.visible){
             if(o instanceof TerrainMesh){
+              if(opaque&&this.outside.omitLand(o)){o.visible=false;this.hidden.push(o);continue;}
               land??=this.terrain.begin(drawing,this.eye);
               if(!land||!this.terrain.omit(o))continue;
             }else if(!(o instanceof ViewInstances)||!o.name.startsWith("forge-object-")||!this.outside.omit(o))continue;
@@ -411,7 +414,7 @@ export class RoomView {
   // The flooded fragment shader only keeps rays crossing the still water
   // inside bankRoom. From there a ray reaching outside must exit through
   // one of this room's actual openings above the clip, in that same eye.
-  floodedLand(eyes:T.Camera[],b:Blockout,level:number){
+  floodedLand(eyes:T.Camera[],b:Blockout,level:number,views?:readonly T.Frustum[]){
     const cell=this.enclosing, rooms=this.rooms;
     if(!this.enabled||!cell||!rooms||!b.solidRoomWalls||b.groundCutaway||!eyes.length)return;
     const walls=b.roomGeometry;
@@ -423,18 +426,23 @@ export class RoomView {
     const bank=new T.Box3(min,max),bounds=cell.box.clone().expandByScalar(.02);
     if(bank.isEmpty()||!cell.box.clone().expandByScalar(-.005).containsBox(bank))return;
     const holes=cell.holes.filter(h=>h.max.y>=level-.02);
-    const gates:{water:T.Vector4[];exits:T.Vector4[][]}[]=[];
-    for(const camera of eyes){
+    const gates:{water:T.Vector4[];exits:{visible:boolean;planes:T.Vector4[]}[]}[]=[];
+    const opening=new T.Box3();
+    for(const [i,camera] of eyes.entries()){
       const eye=new T.Vector3().setFromMatrixPosition(camera.matrixWorld);
       const p=camera.projectionMatrix.elements;
       // Even the nearest wall must be beyond the mirror's near clip.
       const diagonal=Math.hypot(1,(1+Math.abs(p[8]))/p[0],(1+Math.abs(p[9]))/p[5]);
       if(p[11]!==-1||level-eye.y<.05+diagonal*Math.abs(p[14]/(p[10]-1))||
          eye.x<min.x+.02||eye.x>max.x-.02||eye.z<min.z+.02||eye.z>max.z-.02)return;
-      gates.push({water:through(eye,{axis:"y",far:true,min,max},.02),exits:holes.map(h=>through(eye,h))});
+      // A tile can span both the doorway behind us and the view ahead.
+      // Test the passage itself against this eye's padded reflection.
+      const exits=holes.map(h=>({planes:through(eye,h),
+        visible:!views?.[i]||views[i].intersectsBox(opening.set(h.min,h.max).expandByScalar(spare))}));
+      gates.push({water:through(eye,{axis:"y",far:true,min,max},.02),exits});
     }
-    return (box:T.Box3)=>bounds.intersectsBox(box) ||
-      gates.some(g=>!beyond(box,g.water)&&g.exits.some(exit=>!beyond(box,exit)));
+    return (box:T.Box3,allDirections=false)=>bounds.intersectsBox(box) ||
+      gates.some(g=>!beyond(box,g.water)&&g.exits.some(exit=>(allDirections||exit.visible)&&!beyond(box,exit.planes)));
   }
   /** The mirror runs before begin(). Reuse only the shape, never last
    * frame's pose, door positions or visibility. Unknown means draw in full. */

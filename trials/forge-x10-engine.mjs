@@ -1,4 +1,4 @@
-// node trials/forge-x10-engine.mjs <joined dist> <out> headset
+// node trials/forge-x10-engine.mjs <joined dist> <out> headset [focus]
 import assert from "node:assert/strict";
 import {existsSync,mkdirSync,writeFileSync} from "node:fs";
 import {resolve} from "node:path";
@@ -20,7 +20,7 @@ function pretend(backendPath) {
     can:name=>["gpuTime","testSofterEdges"].includes(name),
     testSofterEdges(n){
       log.settings.push(n);
-      if(n===4)return false;
+      if(n===4 || (window.oldEdges && n>5))return false;
       level=n??0;
       return true;
     },
@@ -32,7 +32,7 @@ function pretend(backendPath) {
       } else {
         log.calls.push([seconds,level,copyTrial]);
         log.labels.push(window.labelFor("fg-engine"));
-        if(backendPath==="angle-gles" && log.calls.length===2){
+        if(!window.focusTrial && backendPath==="angle-gles" && log.calls.length===2){
           window.__off=true;
           setTimeout(()=>window.__on(),5800);
         }
@@ -41,14 +41,14 @@ function pretend(backendPath) {
       return {backendPath,copyTrial,seconds,gpuMs,gpuMHz:640,interrupted:0,stale:0,
         readings:Array.from({length:seconds},()=>({gpuMs,gpuMHz:640})),
         width:1680,height:1760,samples:4,route:"base",resolve:"inPlace",foveation:level,
-        foveationDriver:level===5?0:level||null,foveationWhy:level===5?8:level?0:null,
+        foveationDriver:level===5&&!window.focusTrial?0:level||null,foveationWhy:level===5?8:level?0:null,
         foveationTest:level?96:null,pointTest:level?98:null,
         pictures:39,targetReturns:4,flushBetween:2,splitPictures:5,depthBeforeBreak:1};
     },
   };
 }
 
-const [dist,out,mode]=process.argv.slice(2);
+const [dist,out,mode,check]=process.argv.slice(2);
 assert.ok(dist&&out&&mode==="headset"&&existsSync(resolve(dist,"x10/index.html"))&&existsSync(resolve(dist,"vercel.json")),
   "Expected <joined dist> <out> headset");
 mkdirSync(out,{recursive:true});
@@ -87,6 +87,46 @@ try {
       const f=window.__forge.theForge(),rig=f.kit.drawnWith.camera.parent;
       window.pose=()=>[...rig.position.toArray(),...rig.rotation.toArray(),f.groundOffset,f.frameBudget.holding];
       window.visitLog.before=window.pose();
+    });
+    if(check==="focus"){
+      assert.equal(await p.evaluate(()=>!!window.labelFor("fg-engine-focus-6")),gles);
+      if(gles){
+        await p.evaluate(()=>{
+          window.focusTrial=window.oldEdges=true;
+          window.__nswpTest.controls.run("fg-engine-focus-6");
+        });
+        await p.waitForFunction(()=>window.visitLog.settings.length>=2);
+        assert.deepEqual(await p.evaluate(()=>window.visitLog.settings),[6,null]);
+        for(const level of [6,7]){
+          await p.evaluate(n=>{
+            window.oldEdges=false;
+            window.visitLog.calls.length=0;
+            window.__nswpTest.controls.run("fg-engine-focus-"+n);
+          },level);
+          await p.waitForFunction(()=>window.__forge.theForge().group.userData.engineVisit.active);
+          await p.waitForFunction(()=>window.labelFor("fg-engine-blur"));
+          await p.screenshot({path:resolve(out,"focus-"+level+".png")});
+          const data=await p.evaluate(()=>{
+            const f=window.__forge.theForge(), v=f.group.userData.engineVisit;
+            return {calls:window.visitLog.calls, last:window.visitLog.settings.at(-1),
+              same:JSON.stringify(window.visitLog.before)===JSON.stringify(window.pose()),
+              restored:!v.active&&!v.placed&&!f.sceneFrame&&!f.standingTest,
+              prompt:window.labelFor("fg-engine-blur"),records:v.records.length};
+          });
+          visits.push(data);
+          assert.ok(data.same && data.restored && data.last===null && !data.records);
+          assert.ok(data.prompt.includes(level===6?"Extreme":"Maximum"));
+          assert.deepEqual(data.calls,[5,level,level,5].map(n=>[17,n,false]));
+          await p.evaluate(()=>window.__nswpTest.controls.run("fg-engine-none"));
+          await p.waitForFunction(()=>!window.labelFor("fg-engine-blur"));
+        }
+      }
+      await ctx.close();
+      assert.deepEqual(sent,[]);
+      assert.deepEqual(errors,[]);
+      continue;
+    }
+    await p.evaluate(()=>{
       if(!window.__nswpTest.controls.run("fg-engine"))throw Error("Start failed");
     });
     // A row's action begins a moment after its press.

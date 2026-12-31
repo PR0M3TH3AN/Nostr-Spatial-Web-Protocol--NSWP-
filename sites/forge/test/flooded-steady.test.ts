@@ -49,8 +49,9 @@ it("bounds uploads during a flooded turn and sway at 72 Hz",async()=>{
   Object.defineProperty(b.water,"visible",{value:true});
   b.water.lamps.frame(b,head,.3);
   const renderer={shadowMap:{render(){}}} as T.WebGLRenderer;
+  let turnTotal=0,turnStart=0,turnSettled=0;
   // Reference stereo totals over 145 poses with the exact cut (a5bc310d0).
-  for(const [motion,pivot,exact] of [["turn",0,21488344],["sway",0,21431000],["neck",.1,20094388]] as const){
+  for(const [motion,pivot,exact] of [["turn",0,21488344],["sway",0,21431000],["neck",.1,20094388],["doors",0,21488344]] as const){
     const mirror=new MirrorGround();
     const meshes=mirror.collect(ground,new T.Vector3(head.x,level+.09,head.z),level-.001);
     const originals=new Set(meshes.map(m=>m.geometry));
@@ -69,12 +70,15 @@ it("bounds uploads during a flooded turn and sway at 72 Hz",async()=>{
       });
       room.begin(renderer,scene,model,pair,b);
       room.end();
-      const keep=room.floodedLand(reflected,b,level)!;
+      const views=motion==="doors"?reflected.map(c=>new T.Frustum().setFromProjectionMatrix(
+        new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))):undefined;
+      const keep=room.floodedLand(reflected,b,level,views)!;
       expect(keep).toBeDefined();
-      mirror.trim(keep);
+      mirror.trim(box=>keep(box,true),views&&keep);
       // trim leaves the safe ends-only range on each original geometry.
       for(const g of originals)ends+=g.drawRange.count*2/3;
       let changes=0;
+      const before=total;
       for(const {geometry:g} of meshes){
         total+=g.drawRange.count*2/3;
         if(originals.has(g))continue;
@@ -88,6 +92,15 @@ it("bounds uploads during a flooded turn and sway at 72 Hz",async()=>{
       }
       peak=Math.max(peak,changes);
       uploads+=changes;
+      if(motion==="turn"){
+        if(frame===0)turnStart=total;
+        if(frame===3)turnSettled=total-before;
+      }
+      if(motion==="doors"&&(frame===0||frame===3)){
+        const reference=frame===0?turnStart:turnSettled;
+        console.log("flooded",frame,{reference,current:total-before});
+        expect.soft(total-before).toBeLessThan(reference*.5);
+      }
       mirror.trim();
     }
     console.log(motion,{uploads,bytes,peak,total,ends});
@@ -96,6 +109,8 @@ it("bounds uploads during a flooded turn and sway at 72 Hz",async()=>{
     expect.soft(versions.size).toBe(3);
     expect.soft(bytes).toBeLessThan(pivot?1000000:640000);
     expect.soft(ends-total).toBeGreaterThanOrEqual((ends-exact)/2);
+    if(motion==="turn")turnTotal=total;
+    if(motion==="doors")expect.soft(total).toBeLessThan(turnTotal*.85);
     mirror.dispose();
   }
 },30000);
@@ -109,6 +124,25 @@ function patch(x:number,count=6000){
   g.computeBoundingBox();
   return new T.Mesh(g);
 }
+
+it("narrows both ends of a packed range on a turn with no index upload",()=>{
+  const mirror=new MirrorGround();
+  const [m]=mirror.collect([1,2,3,4,5].map(x=>patch(x)),new T.Vector3(),-1);
+  const stable=(box:T.Box3)=>[1,3,5].includes(box.min.x);
+  mirror.trim(stable,box=>box.min.x===3);
+  const g=m.geometry;
+  expect(g.drawRange).toEqual({start:6000,count:6000});
+  expect(g.index!.array[6000]).toBe(6);
+  mirror.trim();
+  mirror.trim(stable,()=>false);
+  expect(g.drawRange.count).toBe(0);
+  mirror.trim();
+  mirror.trim(stable,()=>true);
+  expect(m.geometry).toBe(g);
+  expect(g.drawRange).toEqual({start:0,count:18000});
+  expect(g.index!.version).toBe(0);
+  mirror.dispose();
+});
 
 it("holds a 25% superset, trims a larger one in place and falls back until every group catches up",()=>{
   const mirror=new MirrorGround();

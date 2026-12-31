@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HeadsetClock, type CostPage } from "../src/room-costs.js";
-import { copyTime, summary, measureEngine, probeEngine, type EngineAPI } from "../src/x10-engine.js";
-import { enginePiece, engineStep, type EnginePath } from "../src/x10-engine-body.js";
+import { copyTime, focusSummary, summary, measureEngine, probeEngine, type EngineAPI } from "../src/x10-engine.js";
+import { enginePiece, engineStep, type EnginePath, type EngineStep } from "../src/x10-engine-body.js";
 
 const reply = (level = 0, copyTrial = false, backendPath: EnginePath = "angle-gles") => ({
   backendPath, copyTrial, route: "base", width: 1680, height: 1760, samples: 4, resolve: "inPlace",
@@ -103,4 +103,58 @@ describe("X10 new engine", () => {
       expect(settings.at(-1)).toBeNull();
       expect(draw).toBeUndefined();
     });
+});
+
+describe("X10 local sharp-center comparison", () => {
+  async function visit(level:6|7, refusal=false, cancel=false) {
+    let now=performance.now(), draw:Parameters<CostPage["listen"]>[0], actual:number|null=null;
+    const calls:number[]=[], rows:EngineStep[]=[];
+    const page:CostPage={inXR:()=>true, picture:()=>"1680,1760,base", seen:()=>true, interruptions:()=>0,
+      listen:f=>{draw=f;},hold(){},load:()=>undefined,graphics:()=>null,programs:()=>1};
+    const api:EngineAPI={can:()=>true,testSofterEdges(l){if(refusal && l===level)return false;actual=l;return true;},
+      async gpuTime(seconds,copy){expect(copy).toBe(false);calls.push(actual!);
+        return {...reply(actual!),seconds,gpuMs:actual===5?2150:1920};}};
+    const run=measureEngine(page,{ready:()=>true,inPlace:()=>true},api,"angle-gles",new HeadsetClock(page,()=>{}),
+      ()=>{},(_,s)=>rows.push(s),false,level);
+    run.start();
+    for(let i=0;i<3000 && run.running;i++){
+      draw?.(now+=50,80,100000,10);await Promise.resolve();await Promise.resolve();
+      if(cancel && actual===level)run.stop();
+    }
+    expect(run.running).toBe(false);
+    expect(actual).toBeNull();
+    expect(draw).toBeUndefined();
+    return {calls,rows,why:(await run.done).why};
+  }
+  for(const level of [6,7] as const) it("compares "+level+" with Strongest in both directions and restores the visitor's setting",async()=>{
+    const {calls,rows,why}=await visit(level);
+    expect(why).toBe("");
+    expect(calls).toEqual([5,level,level,5]);
+    expect(rows.every(s=>s.accepted)).toBe(true);
+    expect(enginePiece(head,0,rows.slice(0,3))).toBeUndefined();
+    expect(focusSummary(rows,level).join(" ")).toContain("2.3 ms");
+    expect(focusSummary(rows,level===6?7:6).join(" ")).not.toContain("2.3 ms");
+    rows[1]=engineStep(1,reply(5),turn,true,level);
+    expect(rows[1].accepted).toBe(false);
+    expect(focusSummary(rows,level).join(" ")).not.toContain("2.3 ms");
+  });
+  it("requires confirmation and comparable visits before claiming a gain",()=>{
+    const rows=[5,6,6,5].map((l,i)=>engineStep(i,reply(l),{...turn,gpuMs:l===5?22:20},true,l as 5|6));
+    expect(focusSummary(rows,6).join(" ")).toContain("Saved at least 2 ms");
+    for (const patch of [{MHz:599},{draws:200},{triangles:90000},{readings:1},{gpuMs:18}]) {
+      rows[2]=engineStep(2,reply(6),{...turn,gpuMs:20,...patch},true,6);
+      expect(focusSummary(rows,6).join(" ")).not.toContain("Saved");
+    }
+    for (const patch of [{foveationDriver:5},{foveationWhy:512},{interrupted:2},{width:1000}]) {
+      rows[2]=engineStep(2,{...reply(6),...patch},{...turn,gpuMs:20},true,6);
+      expect(focusSummary(rows,6).join(" ")).not.toContain("Saved");
+    }
+    expect(engineStep(3,reply(6),turn,true).drawing.foveation).toBeNull();
+  });
+  it("stops on refusal and resets on cancellation",async()=>{
+    const refused=await visit(6,true);
+    expect(refused.why).toMatch(/refused/i);
+    expect(refused.calls).toEqual([5]);
+    expect((await visit(7,false,true)).why).toBe("Stopped.");
+  });
 });

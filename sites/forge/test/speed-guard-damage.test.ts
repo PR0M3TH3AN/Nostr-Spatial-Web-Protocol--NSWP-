@@ -4,6 +4,28 @@ import { RoomDamage } from "../src/damage.js";
 import { guardDamage } from "../src/close-room.js";
 import { FineWalls } from "../src/surface-detail.js";
 
+it("keeps rim shadows in relief and uses the same zero rim at every angle on flat damage", () => {
+  const coat = { fine: new FineWalls(), shade: { programs: { own: (m: T.Material) => m }, bind(s: { vertexShader: string }) {
+    s.vertexShader += "roomP=position;\n       contactP=position+normal*.32;";
+  } } };
+  const d = new RoomDamage(guardDamage, coat as never);
+  try {
+    for (const far of [false, true]) {
+      const mesh = d.group.getObjectByName(far ? "forge-damage-far" : "forge-damage") as T.Mesh<T.BufferGeometry, T.Material>;
+      const shader = { uniforms: {}, vertexShader: T.ShaderLib.lambert.vertexShader, fragmentShader: T.ShaderLib.lambert.fragmentShader };
+      mesh.material.onBeforeCompile(shader as never, {} as never);
+      const shadow = shader.fragmentShader.split("float dmgSeen(")[1]!.split("}")[0]!;
+      expect(shadow).toContain("mix(1.,smoothstep(high-.10,high+.10,facing),vDmgAmount)");
+      expect(shadow.includes("float high=0.;")).toBe(far);
+      expect(shadow.includes("atan(")).toBe(!far);
+      for (const attr of ["dmgRimA", "dmgRimB"]) {
+        expect(mesh.geometry.hasAttribute(attr)).toBe(!far);
+        expect(shader.vertexShader.includes(attr)).toBe(!far);
+      }
+    }
+  } finally { d.dispose(); }
+});
+
 it("trims only damage triangles entirely beyond a side of each eye, including full and faded relief", () => {
   vi.stubGlobal("__guardCull",true);
   const coat={fine:new FineWalls(),shade:{programs:{own:(m:T.Material)=>m}}};

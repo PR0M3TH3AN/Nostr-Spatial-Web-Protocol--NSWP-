@@ -8,7 +8,7 @@ type Tile={g:T.BufferGeometry;cut:Cut;wanted?:boolean;included?:boolean};
 /** What shades the ground: the wood around a place, and the crowns right above it (shade.ts). */
 export type GroundShade={wood:{map?:WoodMap};crowns:number;crownAt(x:number,z:number):number};
 type Group={tiles:Tile[];mesh?:T.Mesh;wood?:WoodMap;crowns?:number;
-  wait?:number;subset?:{source:T.BufferGeometry;cut:T.BufferGeometry}};
+  wait?:number;subset?:{source:T.BufferGeometry;cut:T.BufferGeometry;count:number}};
 /** Up to here every triangle of the ground is drawn: the waterline and the bank above it. */
 const nearM=48;
 
@@ -117,7 +117,7 @@ export class MirrorGround {
   // order depends on streaming, so two visible tiles can bracket a mountain.
   interior=true;
   private readonly margin=new T.Box3();
-  trim(keep?:(box:T.Box3)=>boolean){
+  trim(keep?:(box:T.Box3)=>boolean,visible?:(box:T.Box3)=>boolean){
     let next:Group|undefined,wanted=0,gain=0;
     for(const group of this.groups.values()){
       const {mesh,tiles,subset}=group;
@@ -145,8 +145,9 @@ export class MirrorGround {
         group.wait=0;
         continue;
       }
-      if(subset&&covered&&subset.cut.drawRange.count<=count*1.25){
-        if(subset.cut.drawRange.count<end-start)mesh.geometry=subset.cut;
+      if(subset&&covered&&subset.count<=count*1.25){
+        subset.cut.setDrawRange(0,subset.count);
+        if(subset.count<end-start)mesh.geometry=subset.cut;
         group.wait=0;
         continue;
       }
@@ -158,6 +159,23 @@ export class MirrorGround {
       }
     }
     if(next&&keep)this.refill(next,wanted,gain,keep);
+    // Head turns may shorten either end of the submitted span, but never
+    // change which tiles are packed or trigger an index upload.
+    if(visible)for(const {mesh,tiles,subset} of this.groups.values()){
+      if(!mesh||!mesh.geometry.drawRange.count)continue;
+      const cut=mesh.geometry===subset?.cut;
+      let at=0,start=0,end=0;
+      for(const tile of tiles){
+        if(cut&&!tile.included)continue;
+        const n=tile.cut.count;
+        if(tile.wanted&&(!tile.g.boundingBox||visible(tile.g.boundingBox))){
+          if(!end)start=at;
+          end=at+n;
+        }
+        at+=n;
+      }
+      mesh.geometry.setDrawRange(start,end-start);
+    }
   }
   private refill(group:Group,wanted:number,gain:number,keep:(box:T.Box3)=>boolean){
     group.wait=0;
@@ -191,7 +209,7 @@ export class MirrorGround {
       cut.setIndex(new T.BufferAttribute(index,1).setUsage(T.DynamicDrawUsage));
       cut.attributes=source.attributes;
       cut.boundingSphere=source.boundingSphere;
-      group.subset={source,cut};
+      group.subset={source,cut,count};
     }
     const index=cut.index!;
     let at=0,to=0;
@@ -209,6 +227,7 @@ export class MirrorGround {
       index.needsUpdate=true;
     }
     cut.setDrawRange(0,count);
+    group.subset!.count=count;
     mesh.geometry=cut;
   }
   collect(ground:Iterable<T.Mesh>,center:T.Vector3,level:number,shade?:GroundShade){

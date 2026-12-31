@@ -5,6 +5,8 @@ import type { CostTurn } from "./room-costs-plan.js";
 export type EnginePath = "angle-gles" | "angle-vulkan";
 export type EngineHead = Pick<RunHead, "run" | "ran" | "session" | "hz" | "hzSource" | "lamps"> &
   { build: string; backendPath: EnginePath };
+// The two narrower centers are local trials only. Keep the v18 order and limits.
+export type Focus = 6 | 7;
 export const levels = [0,3,4,5,0,5,4,3,0,0,0,0,0] as const;
 export const choices = {none:"Not at all", little:"A little", much:"Too much"} as const;
 export type Blur = keyof typeof choices;
@@ -26,12 +28,13 @@ function counters(r: Reading) {
 // the GL doesn't offer it, or it never reached the picture.
 const untaken = 64 | 128 | 256 | 512 | 1024 | 16384 | 32768;
 /** Preserve a negative answer without crediting the previous strength or exposing a saved preference. */
-export function engineStep(i: number, reply: Reading, turn: CostTurn<string>, requested: boolean) {
-  const r: Reading = requested ? reply : {}, level = levels[i]!, copyTrial = copyAt(i);
+export function engineStep(i: number, reply: Reading, turn: CostTurn<string>, requested: boolean, local?: 5 | Focus) {
+  const r: Reading = requested ? reply : {}, level = local ?? levels[i]!, copyTrial = local === undefined && copyAt(i);
+  const limit = local === undefined ? 5 : 7;
   const width = whole(r.width,8192,1), height = whole(r.height,8192,1);
   const drawing = {
-    foveation: !requested || r.foveation === "refused" ? "refused" : whole(r.foveation,5),
-    foveationDriver: whole(r.foveationDriver,5), foveationWhy: whole(r.foveationWhy,65535),
+    foveation: !requested || r.foveation === "refused" ? "refused" : whole(r.foveation,limit),
+    foveationDriver: whole(r.foveationDriver,limit), foveationWhy: whole(r.foveationWhy,65535),
     foveationTest: whole(r.foveationTest,100), pointTest: whole(r.pointTest,400,1),
   };
   // A step without its numbers isn't confirmed: it would hold back the two or three around it.

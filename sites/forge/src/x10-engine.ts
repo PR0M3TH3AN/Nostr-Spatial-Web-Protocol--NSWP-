@@ -1,11 +1,11 @@
 import { soon } from "./headset-load.js";
 import { HeadsetClock, MeasuredRun, type CostPage, type RunRoom } from "./room-costs.js";
-import { copyAt, engineStep, levels, whole, type EnginePath, type EngineStep } from "./x10-engine-body.js";
+import { copyAt, engineStep, levels, whole, type EnginePath, type EngineStep, type Focus } from "./x10-engine-body.js";
 
 type Reading = Record<string,unknown>;
 export type EngineAPI = {
   can(name:string):unknown;
-  testSofterEdges(level:typeof levels[number] | null):unknown;
+  testSofterEdges(level:typeof levels[number] | Focus | null):unknown;
   gpuTime(seconds:number, copyTrial?:boolean):Promise<unknown>;
 };
 export const browser = () => (globalThis as {nswp?:EngineAPI}).nswp;
@@ -47,14 +47,18 @@ export function copyTime(r:Reading) {
 
 type Step = `${number}`;
 export const watchSides = "Look to the sides with your eyes only. Don't turn your head.";
-export const names = ["Off","","","Strong","Stronger","Strongest"];
+export const names = ["Off","","","Strong","Stronger","Strongest","Extreme","Maximum"];
+export const focusOrder = (level:Focus) => [5,level,level,5] as const;
+
 export function measureEngine(page:CostPage, room:Pick<RunRoom<Step>,"ready"|"inPlace"|"waitingFor">, api:EngineAPI, path:EnginePath, clock:HeadsetClock,
-                              progress:(i:number)=>void, receive:(i:number,s:EngineStep)=>void, quick=false) {
+                              progress:(i:number)=>void, receive:(i:number,s:EngineStep)=>void, quick=false, focus?:Focus) {
+  if(focus && path!=="angle-gles")throw Error("Sharp-center trials require OpenGL ES.");
+  const local=focus && focusOrder(focus);
   const start = path==="angle-vulkan" ? 9 : 0;
-  const order = levels.map((_,i)=>String(i) as Step).slice(start);
+  const order = (local ?? levels).map((_,i)=>String(i) as Step).slice(start);
   const pace = { warmMs:quick?200:10_000, settleMs:quick?100:2000, countMs:0 };
   let requested=false, at=start, answer:Reading | null=null, pending:object|undefined, draining:object|undefined;
-  const set = (level:typeof levels[number] | null) => {
+  const set = (level:typeof levels[number] | Focus | null) => {
     try { return api.testSofterEdges(level)===true; } catch { return false; }
   };
   const switches:RunRoom<Step> = {
@@ -65,9 +69,12 @@ export function measureEngine(page:CostPage, room:Pick<RunRoom<Step>,"ready"|"in
       if(what==="full"){set(null);return;}
       at=Number(what);
       answer=null;
-      requested=set(levels[at]!);
+      requested=set((local ?? levels)[at]!);
       // Never measure the previous level when the browser refuses a change.
-      if (!requested) set(null);
+      if (!requested) {
+        if (local) { run.stop("The browser refused "+names[local[at]!] + ". Use a BitBrowser build with narrower centers."); return; }
+        set(null);
+      }
       pace.countMs=!requested ? 0 : quick?1100 : at<9?16_500:18_500;
       progress(at);
     },
@@ -95,22 +102,52 @@ export function measureEngine(page:CostPage, room:Pick<RunRoom<Step>,"ready"|"in
       run.stop("The browser could not confirm the same renderer. Try again in VR.");
       return;
     }
-    receive(Number(t.name),engineStep(Number(t.name),answer??{},t,requested));
+    const i=Number(t.name), step=engineStep(i,answer??{},t,requested,local?.[i]);
+    if (local && step.drawing.foveation!==local[i]) {
+      run.stop("The browser did not apply "+names[local[i]!] + ".");
+      return;
+    }
+    receive(i,step);
   },pace,()=>["full"],true,clock);
   return run;
+}
+
+const stable = (group:readonly EngineStep[]) => {
+  const first=group[0]!;
+  return group.every(s=>s?.accepted && s.counted?.[3] && s.counted[4] && s.counted[5]>=2 &&
+    s.picture.slice(0,5).every(v=>v!==null) &&
+    s.counted[4]===first.counted?.[4] && JSON.stringify(s.picture)===JSON.stringify(first.picture));
+};
+const ms=(s:EngineStep)=>s.counted![3]!/100;
+const even=(a:number,b:number)=>Math.abs(a-b)*2 < .03*(a+b);
+
+/** Only compare the same two views in both directions. No local step is sent. */
+export function focusSummary(rows:readonly EngineStep[], level:Focus) {
+  const order=focusOrder(level);
+  if(rows.length!==4 || !order.every((n,i)=>rows[i]?.level===n) || !stable(rows) ||
+      rows.some(s=>s.counted![5]<15 || s.counted![10]!==0 || s.copyTrial))
+    return ["Could not confirm both settings, clock and picture. No comparison."];
+  const [a,b,c,d]=rows.map(r=>r.counted![3]!) as [number,number,number,number];
+  const line=(i:number,j:number)=>{
+    const u=rows[i]!.counted!, v=rows[j]!.counted!;
+    const fps=100*(u[0]+v[0])/(u[1]+v[1]);
+    return names[order[i]!] + " · "+fps.toFixed(1)+" fps · "+ms(rows[i]!).toFixed(2)+" / "+ms(rows[j]!).toFixed(2)+" ms";
+  };
+  const lines=[line(0,3),line(1,2)];
+  const changed=[7,8].some(k=>{
+    const counts=rows.map(r=>r.counted![k] ?? 0);
+    return !even(Math.min(...counts),Math.max(...counts));
+  });
+  const saved=Math.min(a-b,d-c);
+  lines.push(changed || !even(a,d) || !even(b,c) ? "View or timing varied too much." :
+    saved>Math.abs(a-d)+Math.abs(b-c) ? "Saved at least "+(saved/100)+" ms both ways." :
+    "No clear saving over Strongest.");
+  return lines;
 }
 
 /** Include the middle Off. A changed view, a changed clock or a missing reading cannot become a saving. */
 export function summary(rows:readonly EngineStep[]) {
   const controls = [0,4,8].map(i=>rows[i]);
-  const stable = (group:readonly EngineStep[]) => {
-    const first=group[0]!;
-    return group.every(s=>s?.accepted && s.counted?.[3] && s.counted[4] && s.counted[5]>=2 &&
-      s.picture.slice(0,5).every(v=>v!==null) &&
-      s.counted[4]===first.counted?.[4] && JSON.stringify(s.picture)===JSON.stringify(first.picture));
-  };
-  const ms=(s:EngineStep)=>s.counted![3]!/100;
-  const even=(a:number,b:number)=>Math.abs(a-b)*2 < .03*(a+b);
   const lines:string[]=[];
   if(controls[0]){
     const off=controls as EngineStep[];

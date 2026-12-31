@@ -13,6 +13,21 @@ const cone: BeamShape = { kind: "cone", from: v(0, 3, 0), along: v(0, -1, 0), le
 const tube: BeamShape = { kind: "tube", from: v(0, 3, 0), along: v(0, -1, 0), half: v(0, 0, .6), thick: .05, angle: Math.PI / 4, ends: .1, length: 3 };
 const shaft: BeamShape = { kind: "shaft", from: v(0, 2, 2), along: v(0, -1, -1), across: v(.5, 0, 0), up: v(0, .25, 0), length: 3 };
 
+it("chooses a constant beam shape outside the seven masked samples in a single air program", () => {
+  const beams = [cone, tube, shaft].map(shape => new Beam(new BeamLight(shape, look, room)));
+  try {
+    const programs = beams.map(b => b.air.material);
+    expect(new Set(programs.map(m => m.fragmentShader)).size).toBe(1);
+    expect(new Set(programs.map(m => JSON.stringify(m.defines)))).toEqual(new Set([JSON.stringify({ STEPS: 7 })]));
+    const source = programs[0]!.fragmentShader;
+    const march = source.split("float beamSum(")[1]?.split("void main()")[0];
+    expect(march).toContain("i<STEPS");
+    expect(march).toContain("beamMasked(q,2.2)");
+    expect(march).not.toMatch(/beamSpan\.z>|beamThin>/);
+    for (const kind of ["CONE", "TUBE", "SHAFT"]) expect(source).toContain("beamSum(o,d,t0,part," + kind + ")");
+  } finally { for (const beam of beams) beam.dispose(); }
+});
+
 it("knows where a place is in a spotlight's cone, and in light through a window", () => {
   const spot = new BeamLight(cone, look, room);
   // At the lens its edge is a decimetre out, and three metres on it has opened by thirty degrees.

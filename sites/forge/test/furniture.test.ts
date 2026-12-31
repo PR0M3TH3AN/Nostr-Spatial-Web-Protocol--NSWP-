@@ -14,6 +14,7 @@ import { checked } from "../src/library.js";
 import { previewTint } from "../src/world-preview.js";
 import { FORMAT, recipeText } from "../src/voxel/recipe.js";
 import { PlacedModels } from "../src/studio-instances.js";
+import { x10 } from "../src/x10-spots.js";
 import { furnishedExample } from "../src/furniture-examples.js";
 import { cage } from "../src/studio-cage.js";
 import { Blockout, groundMaterial } from "../src/blockout.js";
@@ -227,6 +228,51 @@ it("bakes and reuses the building finishes without changing the five original ch
     expect(material.bumpMap).toBeTruthy();
   });
   parts.dispose();
+});
+
+it("drops the bunk outside the guard desk view, keeping a piece if either eye can see it", () => {
+  const group = new T.Group(), models = new PlacedModels(group), desk = x10[0];
+  const assets = putModel(undefined, furnitureModels.bunk(), { x: 4370, y: 0, z: 4870, yaw: 0, scale: 100, solid: 1 }, true);
+  const head = new T.Vector3(desk.x, 1.6, desk.z);
+  models.apply(assets, () => 0);
+  models.viewer(head);
+  group.updateMatrixWorld();
+  // IWER in forge-x10-seen, 1280 x 900 split between the eyes.
+  const eyes = [-.0315, .0315].map(offset => {
+    const eye = new T.PerspectiveCamera(90, 640 / 900, .01, 100);
+    eye.position.copy(head);
+    eye.rotation.y = T.MathUtils.degToRad(desk.yaw);
+    eye.translateX(offset);
+    eye.updateMatrixWorld();
+    return eye;
+  });
+  const view = () => new T.FrustumArray().setFromArrayCamera(new T.ArrayCamera(eyes));
+  const pair = view(), bunk = group.children.filter(o => o.name.startsWith("forge-object-")) as T.InstancedMesh[];
+  const offered = bunk.filter(m => pair.intersectsObject(m));
+  expect(offered.map(m => m.geometry.index!.count / 3)).toEqual([1364, 440]);
+  for (const m of offered) {
+    const matrix = new T.Matrix4();
+    m.getMatrixAt(0, matrix);
+    m.geometry.computeBoundingBox();
+    expect(pair.intersectsBox(m.geometry.boundingBox!.clone().applyMatrix4(matrix))).toBe(false);
+    expect(m.intersectsFrustum(pair)).toBe(false);
+  }
+  eyes[1]!.lookAt(4.37, 1, 4.87);
+  eyes[1]!.updateMatrixWorld();
+  for (const m of offered) expect(m.intersectsFrustum(view())).toBe(true);
+  // A quarter turn around the viewer brings the bunk from the left to straight ahead.
+  group.rotation.y = -Math.PI / 2;
+  group.position.copy(head).sub(head.clone().applyQuaternion(group.quaternion));
+  group.updateMatrixWorld();
+  for (const m of offered) expect(m.intersectsFrustum(pair)).toBe(true);
+  group.rotation.y = 0;
+  group.position.set(0, 0, 0);
+  group.updateMatrixWorld();
+  for (const m of offered) {
+    m.setMatrixAt(0, new T.Matrix4().makeTranslation(6, 0, 6.6));
+    expect(m.intersectsFrustum(pair)).toBe(true);
+  }
+  models.apply([], () => null);
 });
 
 it("reduces the actual table batches after a few metres and keeps full collision", () => {

@@ -1,7 +1,7 @@
 // Render-only aggregation for adaptive terrain. Original chunks still serve
 // collision, support, brush previews, editing and shadow refreshes.
 import * as T from "three";
-import { firstIndex, endIndex } from "./triangle-bands.js";
+import { firstIndex, endIndex, bandIndices } from "./triangle-bands.js";
 import { wireBand } from "./editor-preview.js";
 import { TerrainMesh } from "./visibility.js";
 import { FarLand } from "./land-far.js";
@@ -69,11 +69,12 @@ function groundPlanes(camera:T.Camera,mesh:T.Mesh){
 }
 function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
   const g=mesh.geometry, index=g.index!, position=g.attributes.position as T.BufferAttribute;
-  let changed=false;
+  let original=0;
   mesh.onBeforeRender = (renderer,scene,camera,geometry,material) => {
     // Full, unedited terrain only. Leave alternate levels, bake passes,
     // wire overlays and auxiliary cameras with their original ranges.
-    if (geometry!==g || g.drawRange.start || g.drawRange.count!==full ||
+    const offsets:Uint16Array|undefined=geometry.userData.bandOffsets;
+    if ((geometry!==g && !offsets) || g.drawRange.start || g.drawRange.count!==full ||
         index!==g.index || index.version || position!==g.attributes.position || position.version ||
         scene.overrideMaterial || "isArrayCamera" in camera || !("isPerspectiveCamera" in camera) ||
         ("wireframe" in material && material.wireframe) || ("displacementMap" in material && material.displacementMap)) return;
@@ -83,13 +84,16 @@ function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
     const start=firstIndex(planes,boxes,full);
     const end=start===full ? full : endIndex(planes,boxes,full);
     if (start || end!==full) {
-      g.setDrawRange(start,end-start);
-      changed=true;
+      original=geometry.drawRange.count;
+      if(offsets){
+        const from=offsets[Math.ceil(start/bandIndices)];
+        geometry.setDrawRange(from,offsets[Math.ceil(end/bandIndices)]-from);
+      }else geometry.setDrawRange(start,end-start);
     }
   };
-  mesh.onAfterRender = () => {
-    if (changed) g.setDrawRange(0,full);
-    changed=false;
+  mesh.onAfterRender = (_renderer,_scene,_camera,geometry) => {
+    if (original) geometry.setDrawRange(0,original);
+    original=0;
   };
 }
 
@@ -208,7 +212,7 @@ export class TerrainBatches {
   private drop(cluster:Cluster){
     const packet=cluster.packet;
     if(!packet)return;
-    this.stats.bytes-=packet.bytes;
+    this.stats.bytes-=packet.bytes+this.far.forget(packet.mesh);
     packet.mesh.removeFromParent();
     packet.mesh.geometry.dispose();
     cluster.packet=undefined;
@@ -216,8 +220,9 @@ export class TerrainBatches {
 
   rebuild(chunks:ReadonlyMap<string,T.Mesh>, adaptive:boolean) {
     this.dirty=false;
-    this.stats.bytes-=this.far.bytes;
+    const before=this.far.bytes;
     this.far.rebuild(chunks,adaptive);
+    this.stats.bytes+=this.far.bytes-before;
     const old=this.groups, groups=new Map<string,Cluster>();
     const parts=new Map<string,number>();
     let sourceBytes=0, horizonBytes=0;
@@ -283,11 +288,10 @@ export class TerrainBatches {
     // and retire expensive cached packets first as the landscape shrinks.
     const ranked=[...groups].sort(([,a],[,b])=>a.bound*(b.members.length-1)-b.bound*(a.members.length-1));
     this.groups=new Map(ranked);
-    for(let i=ranked.length-1;i>=0 && this.stats.bytes>this.limit;i--){
+    for(let i=ranked.length-1;i>=0 && this.stats.bytes-this.far.bytes>this.limit;i--){
       this.drop(ranked[i][1]);
     }
-    this.far.fit(this.limit-this.stats.bytes);
-    this.stats.bytes+=this.far.bytes;
+    this.stats.bytes-=this.far.fit(this.limit-(this.stats.bytes-this.far.bytes));
   }
 
   begin(group:T.Group,view?:T.Frustum|T.FrustumArray,eyes?:T.ArrayCamera) {
@@ -343,7 +347,7 @@ export class TerrainBatches {
     }
     if(eyes){
       const before=this.far.bytes;
-      this.far.begin(group,view,eyes,this.limit-this.stats.bytes,perFrame-created);
+      this.far.begin(group,view,eyes,this.limit-this.stats.bytes,perFrame-created,this.drawn);
       this.stats.bytes+=this.far.bytes-before;
     }
   }
