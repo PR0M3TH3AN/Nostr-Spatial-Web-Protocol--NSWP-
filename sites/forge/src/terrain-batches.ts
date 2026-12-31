@@ -4,6 +4,7 @@ import * as T from "three";
 import { firstIndex, endIndex } from "./triangle-bands.js";
 import { wireBand } from "./editor-preview.js";
 import { TerrainMesh } from "./visibility.js";
+import { FarLand } from "./land-far.js";
 import { parseKey } from "./voxel/field.js";
 import type { Recipe } from "./voxel/recipe.js";
 import type { MeshAnswer } from "./voxel/worker.js";
@@ -194,6 +195,7 @@ function select(packet:Packet, members:Member[], mask:number, remap:Uint16Array)
 }
 
 export class TerrainBatches {
+  readonly far=new FarLand();
   private readonly hidden:T.Mesh[]=[];
   private readonly drawn:T.Mesh[]=[];
   private remap=new Uint16Array(0);
@@ -214,6 +216,8 @@ export class TerrainBatches {
 
   rebuild(chunks:ReadonlyMap<string,T.Mesh>, adaptive:boolean) {
     this.dirty=false;
+    this.stats.bytes-=this.far.bytes;
+    this.far.rebuild(chunks,adaptive);
     const old=this.groups, groups=new Map<string,Cluster>();
     const parts=new Map<string,number>();
     let sourceBytes=0, horizonBytes=0;
@@ -255,6 +259,8 @@ export class TerrainBatches {
     // Keep both additions below 15% of the original chunk buffers. Small
     // scenes can spend up to one frame's upload allowance instead.
     this.limit=Math.min(maxBytes,Math.max(perFrame,Math.floor(sourceBytes*.145))-horizonBytes);
+    if(this.far.bytes>this.limit*.4)this.far.rebuild(chunks,false);
+    this.stats.bytes+=this.far.bytes;
     let scratch=0;
     for(const [key,group] of groups){
       if(group.members.length<2 || group.bound+group.scratch*2>this.limit){
@@ -283,18 +289,19 @@ export class TerrainBatches {
     }
   }
 
-  begin(group:T.Group,view?:T.Frustum|T.FrustumArray) {
+  begin(group:T.Group,view?:T.Frustum|T.FrustumArray,eyes?:T.ArrayCamera) {
     this.stats.groups=this.stats.savedCalls=0;
     if(this.dirty || !view)return;
     let created=0;
     const reclaim=this.pressure;
     this.pressure=false;
     const start=performance.now();
+    const reserve=eyes ? Math.min(perFrame,this.limit*.4) : 0;
     for(const cluster of this.groups.values()){
       const {members}=cluster;
       let packet=cluster.packet;
       if(!packet){
-        if(this.stats.bytes+cluster.bound>this.limit){this.pressure=true;continue;}
+        if(this.stats.bytes+cluster.bound>this.limit-Math.max(0,reserve-this.far.bytes)){this.pressure=true;continue;}
         if(created+cluster.bound>perFrame || (created && performance.now()-start>1))continue;
       }
       let mask=0, visible=0;
@@ -331,8 +338,14 @@ export class TerrainBatches {
       this.stats.groups++;
       this.stats.savedCalls+=visible-1;
     }
+    if(eyes){
+      const before=this.far.bytes;
+      this.far.begin(group,view,eyes,Math.min(reserve-before,this.limit-this.stats.bytes),perFrame-created);
+      this.stats.bytes+=this.far.bytes-before;
+    }
   }
   end(){
+    this.far.end();
     for(const mesh of this.drawn)mesh.visible=false;
     for(const mesh of this.hidden)mesh.visible=true;
     this.drawn.length=this.hidden.length=0;

@@ -6405,7 +6405,8 @@ export class Forge {
         const sky=this.blockout.atmosphere;
         const frustum=this.visibility.begin(this.group, camera, this.tiles && !preview ? sky.terrainDepth() : Infinity);
         if(this.blockout.floorVolume)this.floorCover.hide(this.blockout.floorVolume,this.meshes.values());
-        this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined);
+        this.terrainBatches.begin(this.group,this.tiles && sky.terrainShadowsCached() ? frustum : undefined,
+          this.playing && !this.view.active && renderer.xr.isPresenting && camera===renderer.xr.getCamera() ? renderer.xr.getCamera() : undefined);
       }
       if (preview) this.previewMode.begin(this.kit.scene, this.group, this.blockout.water, this.previewExclusions());
       if(this.elevation.active)this.elevation.before();
