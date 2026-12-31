@@ -161,3 +161,29 @@ it("shows no edge of a cell on a wall, whichever way it is read there", () => {
   // 1 cm (5 mm upwards) from one to the next.
   for (const line of lines) for (let i = 1; i < line.length; i++) expect(Math.abs(line[i]! - line[i - 1]!)).toBeLessThan(.012);
 });
+
+it("keeps the same exterior sky light on both sides of the fine probe transition under a gutter", () => {
+  const r = roomFrame();
+  r.studio.atmosphere.minutes = 1080;
+  const piece = r.studio.blocks[1]!;
+  r.studio.blocks.push(
+    { ...piece, x:-2800, y:3860, z:3420, w:5600, h:110, d:360, thickness:100 },
+    { ...piece, x:-1000, y:100, z:3000, w:150, h:2580, d:320, thickness:150 },
+    { ...piece, x:480, y:1000, z:3000, w:2040, h:170, d:290, thickness:150 },
+  );
+  const walk = field(r), job = walk.jobs[0]!;
+  expect(job.light.lamps).toHaveLength(0);
+  expect(job.light.day).toBeDefined();
+  // Outside the wall the sky is already present. Keep ordinary bounced light
+  // in the reference and isolate only the daylight restored through windows.
+  const plain = new ProbeSolver().solve({ ...job, light:{ ...job.light, day:undefined } }).data;
+  for (const at of [[-1.5,1.5,3],[-.925,1.5,3.32],[1.5,1.085,3.29]] as const) {
+    const near = walk.at(at,4), base = sample(job,plain,at,4);
+    expect(near.share).toBeGreaterThan(.12);
+    const gain = (z:number) => 1 - T.MathUtils.smoothstep(z-at[2]-.16,4.3,6);
+    const extra = (z:number) => near.rgb.map((v,i) => (v-base.rgb[i]!)*gain(z));
+    expect.soft(extra(7), String(at)).toEqual(extra(9.5));
+  }
+  // Daylight still reaches the inside of this very wall from the window opposite.
+  expect(walk.at([0,1.5,2.8],5).rgb[1]).toBeGreaterThan(sample(job,plain,[0,1.5,2.8],5).rgb[1]!);
+});

@@ -2,6 +2,8 @@
 // lobes, one a direction, and how far it can see along the axes. Both lie one behind the other in one picture, as a room's own field
 // does (room-radiance.ts). Every place lies on a lattice that stands still in the world, so a grid that goes along with somebody
 // says the same of the same spot as before.
+import type { Point as PlanPoint } from "./voxel/outline.js";
+import type { Frame } from "./voxel/frame.js";
 import type { RoomSky } from "./room-depth.js";
 import type { RGB } from "./probe-grid.js";
 import type { RoomGlass } from "./room-glass.js";
@@ -21,8 +23,13 @@ export type Source = { x: number; y: number; z: number; rgb: RGB; range: number;
 /** What falls on the world, beside its walls: all that a place's light is reckoned from. */
 export type Light = { sun: RGB; axis: RGB; sky: RGB; terrain: RGB; lamps: Source[]; /** Stained panes. */ glass?: RoomGlass;
   /** The sky and the land as one sees them from under a roof. */ day?: RoomSky };
+/** The roofed volumes that lose outdoor sky in Shade.cover, in plan millimetres. */
+export type ProbeRoom = {
+  x: number; y: number; z: number; w: number; h: number; d: number;
+  frame?: Frame; rim?: PlanPoint[];
+};
 /** `heights`: the ground under each column of either grid, NaN where nobody knows. `walls`: only when they are others than last time. */
-export type ProbeJob = { probes: Field; id: number; heights: Float32Array; light: Light; walls?: Float32Array };
+export type ProbeJob = { probes: Field; id: number; heights: Float32Array; light: Light; walls?: Float32Array; rooms?: readonly ProbeRoom[] };
 export type ProbeAnswer = { id: number; data: Uint8Array; live: number; fresh: number; workerMs: number };
 /** Numbers a wall takes: its middle, its halves, its turn and its colour. */
 export const wallSize = 11;

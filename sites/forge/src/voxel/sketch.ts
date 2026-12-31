@@ -1,11 +1,13 @@
 import { doorFits, entrance, fitted, stairWidth, standardDoor, wideDoor, widestDoor } from "./openings.js";
 import { roomStyle } from "../catalog.js";
 import { toPlan } from "./frame.js";
+import { contains, type Point } from "./outline.js";
 import type { Block, Brush, Finish } from "./studio.js";
+
+export { contains, type Point };
 
 // Control points are integer millimetres relative to the brush origin.
 // The same contours feed the renderer, picking, clearance and foot support.
-export type Point = [number, number];
 export type Sketch = { points: Point[]; width?: number; entrance?: number; grades?: number[] };
 export type Solid = {
   role?: "foundation" | "trim" | "band" | "step" | "roof";
@@ -33,20 +35,6 @@ export function meets(a: Point, b: Point, c: Point, d: Point) {
   for (const i of [0, 1])
     if (Math.max(a[i], b[i]) < Math.min(c[i], d[i]) || Math.max(c[i], d[i]) < Math.min(a[i], b[i])) return false;
   return cross(a, b, c) * cross(a, b, d) <= 0 && cross(c, d, a) * cross(c, d, b) <= 0;
-}
-export function contains(rim: Point[], x: number, z: number, radius = 0) {
-  let inside = false;
-  for (let i = 0, j = rim.length - 1; i < rim.length; j = i++) {
-    const a = rim[j],
-      b = rim[i];
-    if (a[1] > z !== b[1] > z && x < a[0] + ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1])) inside = !inside;
-    if (!radius) continue;
-    const u = b[0] - a[0],
-      v = b[1] - a[1];
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * v) / (u * u + v * v || 1)));
-    if ((x - a[0] - u * t) ** 2 + (z - a[1] - v * t) ** 2 < radius * radius) return true;
-  }
-  return inside;
 }
 export function intersectRims(a: Point[], b: Point[]) {
   if (contains(a, ...b[0]) || contains(b, ...a[0])) return true;

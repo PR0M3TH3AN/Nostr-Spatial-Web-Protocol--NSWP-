@@ -1,13 +1,22 @@
 // What comes back to places in the air from walls and ground around them. Cast against structural boxes in recipe metres. Rotate rays
 // about Y into each box's own frame, including hinges and openings represented by separate wall pieces.
+import { toPlan } from "./voxel/frame.js";
+import { contains } from "./voxel/outline.js";
 import { roomSkyLight } from "./room-sky.js";
 import type { Box, RGB } from "./probe-grid.js";
-import { across, high, sites, slabs, sight, bytes, byteOf, columnOf, siteAt, stepOf, wallSize, type Light, type ProbeAnswer, type ProbeJob, type Source } from "./probe-field.js";
+import { across, high, sites, slabs, sight, bytes, byteOf, columnOf, siteAt, stepOf, wallSize, type Light, type ProbeAnswer, type ProbeJob, type ProbeRoom, type Source } from "./probe-field.js";
 import { roomTransmit } from "./room-glass.js";
 const epsilon=.001;
 function inside(b:Box,x:number,y:number,z:number) {
   x-=b.x;z-=b.z;
   return Math.abs(y-b.y)<=b.h && Math.abs(b.c*x-b.s*z)<=b.w && Math.abs(b.s*x+b.c*z)<=b.d;
+}
+
+function inRoom(room: ProbeRoom, x: number, y: number, z: number) {
+  if (y * 1000 < room.y || y * 1000 > room.y + room.h) return false;
+  const { x: u, z: v } = toPlan(room.frame, x * 1000, z * 1000, true);
+  return u >= room.x && u <= room.x + room.w && v >= room.z && v <= room.z + room.d &&
+    (!room.rim || contains(room.rim, u, v));
 }
 
 export function probeTracer(boxes:Box[],dense=false) {
@@ -136,6 +145,7 @@ export function lampReaches(trace: ReturnType<typeof probeTracer>, l: { x: numbe
 /** Keeps what it reckoned: a grid that goes along with somebody asks only for the places it hasn't had. */
 export class ProbeSolver {
   private boxes: Box[] = [];
+  private rooms?: readonly ProbeRoom[];
   private trace = probeTracer([]);
   private lit = "";
   private kept = [new Map<number, Kept>(), new Map<number, Kept>()];
@@ -149,7 +159,7 @@ export class ProbeSolver {
 
   solve(job: ProbeJob): ProbeAnswer {
     const start = performance.now(), { probes: f, light } = job, lit = JSON.stringify(light);
-    if (job.walls) this.walls(job.walls);
+    if (job.walls) { this.walls(job.walls); this.rooms = job.rooms; }
     if (job.walls || lit !== this.lit || f.pitch !== this.pitch) for (const k of this.kept) k.clear();
     this.lit = lit; this.pitch = f.pitch;
     const data = new Uint8Array(bytes);
@@ -235,7 +245,12 @@ export class ProbeSolver {
     // Under a roof the world's own light from the sky is taken away, all but a trace (shade.ts). What the windows let in is counted here:
     // the sky and the land seen from this place, and what the walls throw back of them. The same as in a room's own field and in its finished light.
     const day = new Float32Array(18);
-    if (light.day && !under && trace(x, y, z, 0, 1, 0, beyond).box) roomSkyLight(light.day, trace, day, 1, glass)(x, y, z, 0);
+    // A lintel, balcony or gutter can block the vertical ray outdoors too.
+    // Restore sky only where the room took it away in the first place.
+    if (light.day && !under && trace(x, y, z, 0, 1, 0, beyond).box &&
+        (!this.rooms || this.rooms.some(room => inRoom(room, x, y, z)))) {
+      roomSkyLight(light.day, trace, day, 1, glass)(x, y, z, 0);
+    }
     const again = 1 / (1 - Math.min(.6, shut));
     for (let i = 0; i < 6; i++) {
       for (let c = 0; c < 3; c++) out[4 * i + c] = Math.round(255 * Math.sqrt(Math.min(1, again * sums[4 * i + c]! / whole[i]! + day[3 * i + c]!)));
