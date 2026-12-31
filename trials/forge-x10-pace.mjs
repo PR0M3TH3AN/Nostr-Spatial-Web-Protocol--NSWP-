@@ -33,7 +33,8 @@ export async function measure(page,out,profile,hardware,build){
       rows.push({spot,...data});
       writeFileSync(resolve(out,"results.json"),JSON.stringify({profile,build,hardware,label,rows},null,2));
     }
-    if(profile!=="full")assert.ok(rows.some(r=>r.mask),"Distant shader must be active");
+    if(profile==="native" || profile==="full")assert.ok(rows.every(r=>!r.mask),"Full-size views must use exact slope rules");
+    else assert.ok(rows.some(r=>r.mask),"Distant shader must be active");
   }finally{await page.evaluate(()=>window.__forge.theForge().group.userData.x10Tour.host.restore());}
 }
 

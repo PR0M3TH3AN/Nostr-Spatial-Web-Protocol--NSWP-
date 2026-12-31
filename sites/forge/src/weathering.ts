@@ -1,5 +1,5 @@
 import { renderDefaults } from "./render-defaults.js";
-import { questBudget, reducedTerrain } from "./quest-budget.js";
+import { questBudget, questPace, reducedTerrain } from "./quest-budget.js";
 import { TerrainDistance } from "./terrain-distance.js";
 import type { MapBox } from "./terrain-footprint.js";
 import { waterTurns } from "./landscape.js";
@@ -102,10 +102,13 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     rock = new T.Color(),
     soil = new T.Color();
   const terrainPressure={value:0};
-  const distance=questBudget&&!grid?new TerrainDistance():undefined;
+  // At native size retain the exact slope rules. The filtered lookup can
+  // change last-bit colours even on dry, distant, unpainted ground.
+  const optimized=questBudget&&!grid;
+  const distance=optimized && questPace!=="native"?new TerrainDistance():undefined;
   if(distance)mat.addEventListener("dispose",()=>distance.dispose());
   const land=new LandLayers(distance);
-  let direct=renderDefaults.landFast || !!distance;
+  let direct=renderDefaults.landFast || optimized;
   const layout=()=>direct?land.worldLayers:0;
   // Natural ground owns its finish table. A wall finish alone cannot
   // enable it on geological terrain. Legacy ground also uses coatOn for
@@ -121,13 +124,13 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const regions={value:null as T.DataTexture|null},regionOn={value:false},regionWidth={value:64};
   const everywhere:MapBox=[-1e6,-1e6,1e6,1e6];
-  const footprint=distance ? {
+  const footprint=optimized ? {
     forgeRegionBox:bound(regions,everywhere),forgeRoadBox:bound(roads,everywhere),forgeDryAbove:bound<number>(map,1e6),
   } : undefined;
   // Fold only absent texture sources on specialized ground. The compiler
   // can discard their samplers and the entire dynamic regional layer loop.
   // A stroke or palette edit within an existing map keeps the same program.
-  const specialize=()=>!!distance && !!layout();
+  const specialize=()=>optimized && !!layout();
   const maps=()=>specialize()?"-maps-"+(+roadOn.value+2*(+enabled.value)+4*(+regionOn.value)):"";
   const mapFlag=(name:string,on:boolean)=>specialize()&&!on?"const bool "+name+"=false;":"uniform bool "+name+";";
   function setMap(map:{value:T.DataTexture|null},flag:{value:boolean},texture:T.DataTexture|null){
@@ -257,15 +260,15 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
-    (layout()?"-layers-"+layout():"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+maps();
+    (layout()?"-layers-"+layout():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+maps();
   mat.onBeforeCompile = (shader, renderer) => {
     const count=layout();
     // A nonzero count in the Quest program key guarantees a live layer
     // stack. setLand and landFast invalidate that key on any transition
     // to the legacy palette. Keep the uniform switch on the original path
     // because removing it can affect the last bit of color rounding.
-    const layers=distance?landSource(count,true,cached(),!!footprint):count?landSource(count):landGLSL;
-    const ground=distance && count ? "{"+layers+"}" : `
+    const layers=optimized?landSource(count,!!distance,cached(),true):count?landSource(count):landGLSL;
+    const ground=optimized && count ? "{"+layers+"}" : `
       if(forgeLandOn){
         ${layers}
       }else{
