@@ -171,6 +171,7 @@ try {
       await stand(target);
       let hit=result.hits[i];
       if(light==="day"){
+        if(!await page.evaluate(()=>window.__nswpTest.playReady()))throw Error("What runs items never came");
         const shot=await page.evaluate(t=>window.holes.fire(t),target);
         await page.waitForFunction(seed=>{const h=window.holes.last();return h && h.seed!==seed;},shot.previous??null);
         hit={...shot,...await page.evaluate(()=>window.holes.last())};

@@ -124,6 +124,15 @@ describe("asked for at the first sign of a thing that acts", () => {
 });
 
 describe("what happens before it has come", () => {
+  it("a trial's bullet strikes nothing before it is here, sends for it, and goes straight through after", async () => {
+    const p = open();
+    expect(p.play.strike([0, 1, 0], [0, 1, 1])).toBeNull();
+    expect(p.asks).toHaveLength(1);
+    await p.asks[0]!.come();
+    p.play.strike([0, 1, 0], [0, 1, 2]);
+    expect(p.real.told).toContainEqual(["strike", [0, 1, 0], [0, 1, 2]]);
+  });
+
   it("is handed on in its order, once, and then everything goes straight through", async () => {
     const p = open({ rule: "play" });
     const landed: unknown[] = [];

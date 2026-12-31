@@ -657,6 +657,8 @@ type TestHooks = {
   refill?: (name: string, n: number) => void;
   /** What a bullet leaves that flies from one place to another (`Play.strike`), with nothing in hand. */
   strike?: (from: readonly [number, number, number], to: readonly [number, number, number]) => unknown;
+  /** What runs items comes in a file of its own: whether it is here, asked for and waited for (play-late.ts). */
+  playReady?: () => Promise<boolean>;
   itemSecond?: () => void;
   /** Take an item in hand by its coordinate, as Hold in the bag does (`presence.setHolding`); "" puts it away. */
   hold?: (item: string) => Promise<{ ok: boolean; said: string }>;
@@ -3303,6 +3305,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   hooks.supply = (name, given) => presence.play?.supply(name, given);
   hooks.refill = (name, n) => presence.play?.refill(name, n);
   hooks.strike = (from, to) => presence.play?.strike(from, to) ?? null;
+  hooks.playReady = async () => (await presence.play?.ready()) ?? false;
   hooks.itemSecond = () => presence.play?.second();
   hooks.hold = (item) => presence.setHolding(item);
   hooks.wear = (item, tints) => presence.setWearing(item, tints);

@@ -165,7 +165,8 @@ async function shine(page) {
     });
     throw Error("The flashlights never shone. " + JSON.stringify(now) + " " + [...new Set(faults.get(page))].slice(0, 3).join(" | ").replace(/\s+/g, " "));
   });
-  // What a bullet leaves is lit by all of them too, and by the light of the place.
+  // What a bullet leaves is lit by all of them too, and by the light of the place. What runs items comes in a file of its own.
+  if (!await page.evaluate(() => window.__nswpTest.playReady())) throw Error("What runs items never came");
   await page.evaluate(() => {
     const e = window.__forge.it().camera?.matrixWorld.elements ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.6, 0, 1], eye = [e[12], e[13], e[14]], met = [];
     for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, down = i % 3 - 1; met.push(window.__nswpTest.strike?.(eye, [eye[0] + 40 * Math.sin(a), eye[1] - 12 * down, eye[2] - 40 * Math.cos(a)]) ?? "nothing"); }

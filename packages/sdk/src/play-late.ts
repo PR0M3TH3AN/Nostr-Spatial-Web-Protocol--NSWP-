@@ -237,6 +237,11 @@ export function latePlay(o: PlayOptions, load: () => Promise<Pick<typeof import(
       return !!real?.laserDotSeen;
     },
     sentBy: (pubkey) => real?.sentBy(pubkey) ?? 0,
+    strike(from, to) {
+      if (real) return real.strike(from, to);
+      come(true);
+      return null;
+    },
     info: () =>
       real?.info() ?? {
         flying: 0,
