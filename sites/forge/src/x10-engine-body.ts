@@ -33,7 +33,7 @@ export function engineStep(i: number, reply: Reading, turn: CostTurn<string>, re
   const limit = local === undefined ? 5 : 7;
   const width = whole(r.width,8192,1), height = whole(r.height,8192,1);
   const drawing = {
-    foveation: !requested || r.foveation === "refused" ? "refused" : whole(r.foveation,limit),
+    foveation: !requested ? null : r.foveation === "refused" ? "refused" : whole(r.foveation,limit),
     foveationDriver: whole(r.foveationDriver,limit), foveationWhy: whole(r.foveationWhy,65535),
     foveationTest: whole(r.foveationTest,100), pointTest: whole(r.pointTest,400,1),
   };

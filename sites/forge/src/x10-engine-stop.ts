@@ -1,4 +1,5 @@
 // This module is reachable only from the isolated /x10/ build.
+import {x10Menu} from "./address.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -31,7 +32,7 @@ export function guardCosts(...args:Parameters<typeof ordinaryCosts>) {
   const [kit,forge,mood,close]=args;
   // Asking a browser for its new readings takes its one timer for three seconds, and a test that begins right then would lose
   // its first reading. So only the builds made for this test are asked, and they answer for themselves.
-  if (capable(browser()) && /-speed$/.test(ranAs("xr").browserBuild ?? "")) {
+  if (!x10Menu && capable(browser()) && /-speed$/.test(ranAs("xr").browserBuild ?? "")) {
     const room=new GuardCosts(forge,kit.scene,mood,close,guardOpening(kit,forge,()=>mood,()=>close));
     attachEngine(kit,forge,costPage(kit,forge),room,()=>mood.timing||close.timing||costs.running||
       !!costs.tour?.running||!!forge.group.userData.softer?.running);

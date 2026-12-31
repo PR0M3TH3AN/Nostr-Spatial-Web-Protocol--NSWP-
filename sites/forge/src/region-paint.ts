@@ -1,4 +1,5 @@
 import type { Mark } from "./voxel/studio.js";
+import { extendMap, type MapBox } from "./terrain-footprint.js";
 
 // Where each painted ground layer set holds (world format 1). One RGBA texel
 // per cell: red, green and blue are the weights of sets 1, 2 and 3; the
@@ -22,6 +23,7 @@ export class GroundRegions {
   }
   data?: Uint8Array;
   version = 0;
+  footprint?:MapBox;
   private saved = "";
   /** Rasterise the region strokes in order. Returns whether anything changed. */
   update(marks?: Mark[]) {
@@ -30,6 +32,7 @@ export class GroundRegions {
     if (key === this.saved) return false;
     this.saved = key;
     this.version++;
+    this.footprint=undefined;
     if (!strokes.some((m) => m.set)) {
       this.data = undefined;
       return true;
@@ -55,6 +58,8 @@ export class GroundRegions {
           i1 = Math.min(side - 1, Math.floor((Math.max(x, u) + r + this.half) / cell)),
           j0 = Math.max(0, Math.floor((Math.min(z, v) - r + this.half) / cell)),
           j1 = Math.min(side - 1, Math.floor((Math.max(z, v) + r + this.half) / cell));
+        // Regional edges shift by up to .8 m with the shader's noise.
+        this.footprint=extendMap(this.footprint,i0,j0,i1,j1,cell,this.half,800);
         for (let j = j0; j <= j1; j++)
           for (let i = i0; i <= i1; i++) {
             const a = (i + 0.5) * cell - this.half - x,

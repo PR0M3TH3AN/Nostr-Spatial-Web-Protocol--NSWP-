@@ -41,6 +41,7 @@ import { drawZone, type Zone, type Cue } from "./zones.js";
 import { entrance, type Spawn } from "./entities.js";
 import { surfaces3D,highland } from "./geology.js";
 import {waterTurns, Landscape, N, small, waterHeight, type Tried } from "./landscape.js";
+import type { MapBox } from "./terrain-footprint.js";
 import { paintedLevel } from "./water-level.js";
 import { waterJoins } from "./new-kinds.js";
 import { pourInto, settleWater } from "./water-lay.js";
@@ -518,7 +519,7 @@ export class Blockout {
         else this.roadTexture.needsUpdate=true;
       }else this.roadTexture.needsUpdate=true;
     }
-    this.natural.roads?.(this.roadTexture??null);
+    this.natural.roads?.(this.roadTexture??null,this.plan?.roads.footprint);
     this.wornGrid.roads(this.roadTexture??null);
   }
   facingAt?:(x:number,y:number,z:number)=>number;
@@ -595,7 +596,7 @@ export class Blockout {
     this.regionTexture=r.data?new THREE.DataTexture(r.data,r.side,r.side):undefined;
     if(this.regionTexture)this.regionTexture.needsUpdate=true;
     const width=2*r.half/1000;
-    this.natural.regions?.(this.regionTexture??null,width);
+    this.natural.regions?.(this.regionTexture??null,width,r.footprint);
     this.wornGrid.regions(this.regionTexture??null,width);
   }
   private applyLand(s:Studio){
@@ -643,9 +644,9 @@ export class Blockout {
       if(maps?.mask)maps.mask=undefined;
       else if(this.mask)this.mask.needsUpdate=true;
       if(this.mask)this.mask.magFilter=this.mask.minFilter=THREE.LinearFilter;
-      this.natural.layers?.(this.mask??null);
       this.wornGrid.layers(this.mask??null);
     }else if(this.mask)this.mask.needsUpdate=true;
+    this.natural.layers?.(this.mask??null,this.plan?.maxWaterCode);
   }
   private waterDirty=false;
   /** While a landing refreshes: it changed no water, nor how deep it is anywhere. */
@@ -1241,7 +1242,7 @@ export class Blockout {
   constructor(
     private scene: THREE.Scene,
     private model: THREE.Group,
-    private natural: THREE.Material & { pigments?:Pigments;coating?:CoatingShader;roads?:(t:THREE.DataTexture|null)=>void;regions?:(t:THREE.DataTexture|null,width?:number)=>void;layers?:(t:THREE.DataTexture|null)=>void;land?:(p:Paint)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
+    private natural: THREE.Material & { pigments?:Pigments;coating?:CoatingShader;roads?:(t:THREE.DataTexture|null,box?:MapBox)=>void;regions?:(t:THREE.DataTexture|null,width?:number,box?:MapBox)=>void;layers?:(t:THREE.DataTexture|null,high?:number)=>void;land?:(p:Paint)=>void;paint?: (p: Paint,heading?:number,horizon?:THREE.Color) => void },
   ) {
     if(natural.coating){natural.coating.atlas=this.cladding.atlas;natural.coating.shade=this.cladding.shade;}
     // The ground was made before this building's shade was: from now on it changes with the walls.

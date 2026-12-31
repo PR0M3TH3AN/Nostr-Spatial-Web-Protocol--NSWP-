@@ -9,6 +9,7 @@
 // Things in the room hide a beam behind them. A thing inside one doesn't cut it: the light in the air goes on to the wall.
 import * as T from "three";
 import { maskTexture, type Mask } from "./light-masks.js";
+import { questBudget } from "./quest-budget.js";
 
 /** Beams are on a layer of their own, which the visitor's camera has to be given. A shadow map or a reflection that draws the whole scene in one material doesn't see them. */
 export const LIGHT_LAYER = 12;
@@ -108,7 +109,7 @@ uniform vec3 beamLow,beamHigh;
 const int CONE=0,TUBE=1,SHAFT=2;
 vec3 beamPlace(vec3 q,int kind){
   if(kind==CONE)q.xy/=max(1e-4,q.z*beamSpan.z);
-  else q.xy/=beamWide.xz+beamWide.yw*max(0.,q.z);
+  else ${questBudget?"if(kind==TUBE) ":""}q.xy/=beamWide.xz+beamWide.yw*max(0.,q.z);
   return q;
 }
 float beamEdge(vec3 q,int kind){
@@ -184,14 +185,17 @@ export class Beam {
       defines: { STEPS: STEPS.full },
       uniforms: { ...light.uniforms, airGain: { value: light.look.air }, clock: this.time },
       vertexShader: `varying vec3 spot;varying vec3 eye;
+${questBudget?"uniform mat4 beamInto; flat out vec3 beamOrigin;":""}
 void main(){
   spot=position;
   // The eye that this picture is for, in the model's space.
   eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
+  ${questBudget?"beamOrigin=(beamInto*vec4(eye,1.)).xyz;":""}
   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`,
       fragmentShader: airPars + `
 varying vec3 spot;varying vec3 eye;
+${questBudget?"flat in vec3 beamOrigin;":""}
 uniform float airGain,clock;
 // One uniform branch per ray. Constant arguments let the compiler specialize
 // the sample loop for each shape without adding shader programs.
@@ -211,7 +215,7 @@ float beamSum(vec3 o,vec3 d,float t0,float part,int kind){
 void main(){
   vec3 ray=normalize(spot-eye);
   // Metres along the ray stay metres in the beam, even through a window's slanted shape.
-  vec3 o=(beamInto*vec4(eye,1.)).xyz,d=mat3(beamInto)*ray;
+  vec3 o=${questBudget?"beamOrigin":"(beamInto*vec4(eye,1.)).xyz"},d=mat3(beamInto)*ray;
   // The room's walls, floor and ceiling.
   vec3 turn=1./(ray+vec3(1e-6)),a=(beamLow-eye)*turn,b=(beamHigh-eye)*turn,lo=min(a,b),hi=max(a,b);
   float t0=max(.04,max(lo.x,max(lo.y,lo.z))),t1=min(hi.x,min(hi.y,hi.z));
@@ -234,10 +238,17 @@ void main(){
   }else{
     // Four flat sides, which may open outwards.
     vec4 slope=vec4(d.xy,-d.xy)-beamWide.ywyw*d.z,over=vec4(o.xy,-o.xy)-beamWide.xzxz-beamWide.ywyw*o.z;
+    ${questBudget?`// Intersect all four sides without four divergent branches.
+    vec4 s=mix(slope,vec4(1e-6),lessThan(abs(slope),vec4(1e-6)));
+    vec4 t=-over/s;
+    bvec4 exitSide=greaterThan(s,vec4(0.));
+    vec4 first=mix(t,vec4(t0),exitSide),last=mix(vec4(t1),t,exitSide);
+    t0=max(t0,max(max(first.x,first.y),max(first.z,first.w)));
+    t1=min(t1,min(min(last.x,last.y),min(last.z,last.w)));`:`
     for(int i=0;i<4;i++){
       float s=abs(slope[i])<1e-6?1e-6:slope[i],t=-over[i]/s;
       if(s>0.)t1=min(t1,t);else t0=max(t0,t);
-    }
+    }`}
   }
   float width=t1-t0;
   if(width<=0.){gl_FragColor=vec4(0.);return;}

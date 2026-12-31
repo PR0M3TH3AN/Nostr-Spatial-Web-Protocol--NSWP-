@@ -1,6 +1,7 @@
 import { renderDefaults } from "./render-defaults.js";
 import { questBudget, reducedTerrain } from "./quest-budget.js";
 import { TerrainDistance } from "./terrain-distance.js";
+import type { MapBox } from "./terrain-footprint.js";
 import { waterTurns } from "./landscape.js";
 import {slots} from "./environment.js";
 import {pavements,streets} from "./road-data.js";
@@ -82,6 +83,15 @@ const terrainNormalGLSL = `
 export type Pigments={layers:{value:T.DataTexture|null};painted:{value:boolean};edges:{value:number};slopes:T.Vector4;kind:T.Vector4;climate:T.Vector4}&
   Record<"grass"|"rock"|"soil"|"bedrock"|"sediment"|"carpet"|"sand"|"shore",T.Color>;
 
+// Unknown maps or writes outside the normal binding path keep the full
+// shader work until the owner supplies the new footprint.
+function bound<V>(map:T.IUniform<T.DataTexture|null>,fallback:V){
+  let version=-1,current=fallback,source=map.value;
+  return {
+    get value(){return map.value===source && source?.version===version?current:fallback;},
+    set(v?:V){source=map.value;version=source?.version??-1;current=v??fallback;}
+  };
+}
 export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = false,coating=new CoatingShader()) {
   const roads={value:null as T.DataTexture|null},roadOn={value:false},streetColors=streets.map(k=>new T.Color(pavements[k]));
   const map = { value: null as T.DataTexture|null }, enabled={value:false};
@@ -110,6 +120,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   };
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const regions={value:null as T.DataTexture|null},regionOn={value:false},regionWidth={value:64};
+  const everywhere:MapBox=[-1e6,-1e6,1e6,1e6];
+  const footprint=distance ? {
+    forgeRegionBox:bound(regions,everywhere),forgeRoadBox:bound(roads,everywhere),forgeDryAbove:bound<number>(map,1e6),
+  } : undefined;
   // Fold only absent texture sources on specialized ground. The compiler
   // can discard their samplers and the entire dynamic regional layer loop.
   // A stroke or palette edit within an existing map keeps the same program.
@@ -250,7 +264,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     // stack. setLand and landFast invalidate that key on any transition
     // to the legacy palette. Keep the uniform switch on the original path
     // because removing it can affect the last bit of color rounding.
-    const layers=distance?landSource(count,true,cached()):count?landSource(count):landGLSL;
+    const layers=distance?landSource(count,true,cached(),!!footprint):count?landSource(count):landGLSL;
     const ground=distance && count ? "{"+layers+"}" : `
       if(forgeLandOn){
         ${layers}
@@ -294,6 +308,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       shader.uniforms.forgeDistant={get value(){return !!mask();}};
       shader.uniforms.forgeBakeIndex={get value(){return mask()??bake.index.value;}};
     }
+    if(footprint)Object.assign(shader.uniforms,footprint);
     const varyings = `varying vec4 vLand;
       varying float vUp;
       varying vec4 vPaint, vLayers;
@@ -332,6 +347,11 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       uniform sampler2D forgeBakeIndex;${distance?"\n      uniform bool forgeDistant;":""}
       uniform highp sampler2DArray forgeBakeCoarse,forgeBakeFine;
       ${mapFlag("forgeRegionOn",regionOn.value)}
+      ${footprint?`uniform vec4 forgeRegionBox,forgeRoadBox;
+      uniform float forgeDryAbove;
+      bool forgeInside(vec2 p,vec4 b){
+        return all(greaterThanEqual(p,b.xy))&&all(lessThanEqual(p,b.zw));
+      }`:""}
       uniform float forgeRegionWidth;
       uniform vec4 forgeSetSlopes[3],forgeSetKinds[3];
       uniform vec2 forgeSetClimate[3],forgeSetMisc[3];
@@ -410,7 +430,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         // Filter leaf litter but never interpolate a dry cell's height
         // into water. Only wet areas need the exact elevation lookup.
         float laid=1.;
-        if(mask.a>0.){
+        ${footprint?"bool shorePossible=!paged||forgeTurns!=0.||p.y<=forgeDryAbove;":""}
+        if(mask.a>0.${footprint?" && shorePossible":""}){
           float soft=mask.a;
           mask.a=texelFetch(forgeLayers,ivec2(cell),0).a;
           // Beside the last of a lake's or river's cells, the level comes from them, and how many of them are near tells how
@@ -436,7 +457,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         stackWeight*=1.-needles*.85;
         diffuseColor.rgb=mix(diffuseColor.rgb,litter,needles*.85);
 
-        if(mask.a>0.){
+        if(mask.a>0.${footprint?" && shorePossible":""}){
           float depth=mask.a*31.875-8.-p.y;
           depth-=forgeTurns*31.75*floor(depth/31.75+.5);
           // Both shore blends and the coat override vanish here. Keep the
@@ -494,7 +515,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       stackWeight=1.;
       float coatShade=forgeShade;
       float stripe=0.;
-      if(forgeRoadOn){
+      ${footprint?"vec2 roadDx=dFdx(p.xz),roadDy=dFdy(p.xz);":""}
+      if(forgeRoadOn${footprint?" && forgeInside(p.xz,forgeRoadBox)":""}){
         // Filter lane markings and shoulder weights in hardware. Read
         // categorical finish indices from the same texel only on roads.
         ivec2 roadsSize=textureSize(forgeRoads,0);
@@ -508,9 +530,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
         }else{
           roadUV=p.xz/streetWidth+.5;
         }
-        vec4 route=texture2D(forgeRoads,roadUV);
+        vec4 route=${footprint?"textureLod(forgeRoads,roadUV,0.)":"texture2D(forgeRoads,roadUV)"};
         float coverage=route.g*smoothstep(.22,.58,vUp);
-        vec2 roadDx=dFdx(p.xz),roadDy=dFdy(p.xz);
+        ${footprint?"":"vec2 roadDx=dFdx(p.xz),roadDy=dFdy(p.xz);"}
         float fadeDetail=1.-smoothstep(.04,.32,length(abs(roadDx)+abs(roadDy)));
         if(coverage>0.){
           ivec2 last=textureSize(forgeRoads,0)-1;
@@ -584,15 +606,22 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       direct=on;
       if(layout()!==before)mat.needsUpdate=true;
     },
-    roads(texture:T.DataTexture|null){
+    roads(texture:T.DataTexture|null,box?:MapBox){
       if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;
       setMap(roads,roadOn,texture);
+      footprint?.forgeRoadBox.set(box);
     },
-    layers(texture:T.DataTexture|null){setMap(map,enabled,texture);},
+    layers(texture:T.DataTexture|null,high?:number){
+      setMap(map,enabled,texture);
+      // The highest wet texel plus .64 m of blending and .525 m of
+      // fleck. Wrapped water can repeat higher, so remains fully live.
+      footprint?.forgeDryAbove.set(high===undefined?undefined:high*.125-8+1.2);
+    },
     /** Where the painted ground layer sets hold (`GroundRegions`), across a map `width` metres wide. */
-    regions(texture:T.DataTexture|null,width=64){
+    regions(texture:T.DataTexture|null,width=64,box?:MapBox){
       if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;
       setMap(regions,regionOn,texture);regionWidth.value=width;
+      footprint?.forgeRegionBox.set(box);
     },
     paint(p: Paint,heading=90,horizon?:T.Color,prepared=false) {
       if(!prepared)coating.apply(p,horizon);

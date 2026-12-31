@@ -1,7 +1,7 @@
 declare const __x10Try: boolean;
 import { paceSummary } from "./quest-budget.js";
 import { frameProfile, type FrameProfile } from "./frame-profile.js";
-import { x10Try } from "./address.js";
+import { x10Try,x10Menu } from "./address.js";
 import type { UiAction } from "nswp-sdk/ui";
 import { closedAt, parts, whatItCosts, type CostTurn } from "./room-costs-plan.js";
 import { HeadsetClock, type CostEnd, type CostPage } from "./room-costs.js";
@@ -98,8 +98,8 @@ export class X10Tour {
       this.clock = undefined;
       this.running = false;
       if(typeof __x10Try !== "undefined" && __x10Try)this.bare=false;
-      // Only a tour that Travel can really go on with says so. The bare room test starts over.
-      this.host.finish(why && why + (this.paused ? " Continue from Travel." : ""));
+      // Only a tour that can resume says so. The bare room test starts over.
+      this.host.finish(why && why + (this.paused ? (x10Menu?" Continue from Tests.":" Continue from Travel.") : ""));
     }
   }
   private async go(generation: number) {

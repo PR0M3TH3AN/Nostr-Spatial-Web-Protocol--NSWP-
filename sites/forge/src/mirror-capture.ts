@@ -8,10 +8,41 @@ import {mirrorAirGLSL,mirrorAirVertex} from "./sky-horizon.js";
 import {woodVertex} from "./wood-shade.js";
 import {leafOf,turnedUp} from "./leaf-light.js";
 import {leafFragment,leafVertex} from "./leaf-size.js";
+import {questBudget} from "./quest-budget.js";
 
 export type Disc={x:number;z:number;radius:number};
 export type Bank=Disc&{y:number;surface?:Disc&{id:number;river:boolean;reach?:Disc[]}};
 type FloodedKeep=((box:T.Box3,allDirections?:boolean)=>boolean)&{limit?:import("./mirror-exits.js").MirrorLimit};
+
+// The mirror shader rejects every fragment below clipLevel. When the
+// reflected eye is lower still, a ray must point upwards to contribute.
+// For a perspective projection its world Y direction is a*x+b*y+c in
+// NDC. Maximise over x to bound rows, including off-axis lenses and roll.
+// Also keep the entire padded read window (water-windows.ts) on each side.
+export function mirrorScissor(eyes:T.Camera[],width:number,height:number,clipLevel:number,windows?:T.Box2[]){
+  const w=width/eyes.length;
+  let left=width,bottom=height,right=0,top=0;
+  for(let i=0;i<eyes.length;i++){
+    const eye=eyes[i]!,p=eye.projectionMatrix.elements,m=eye.matrixWorld.elements;
+    const box=windows?.[i];
+    if(box?.isEmpty())continue;
+    let low=box?.min.y??-1,high=box?.max.y??1;
+    if(m[13]<clipLevel-.02&&p[11]===-1&&p[15]===0&&p[3]===0&&p[7]===0&&
+        p[1]===0&&p[4]===0&&p[12]===0&&p[13]===0&&p[0]>0&&p[5]>0){
+      const a=m[1]/p[0],b=m[5]/p[5],c=a*p[8]+b*p[9]-m[9];
+      if(b<-.0001)high=Math.min(high,(Math.abs(a)+c)/-b);
+      if(b>.0001)low=Math.max(low,-(Math.abs(a)+c)/b);
+    }
+    left=Math.min(left,w*(i+.5+.5*(box?.min.x??-1)));
+    right=Math.max(right,w*(i+.5+.5*(box?.max.x??1)));
+    bottom=Math.min(bottom,height*(.5+.5*low));
+    top=Math.max(top,height*(.5+.5*high));
+  }
+  // Round outwards with a guard for rasterisation and float transforms.
+  const x=Math.max(0,Math.floor(left)-4),y=Math.max(0,Math.floor(bottom)-4);
+  const dx=Math.min(width,Math.ceil(right)+4)-x,dy=Math.min(height,Math.ceil(top)+4)-y;
+  if(dx>0&&dy>0&&dx*dy<.92*width*height)return new T.Vector4(x,y,dx,dy);
+}
 // Project the batch sphere from the mirrored eye through the water disc.
 // Multiply by height instead of dividing at the horizon. The last term
 // bounds the change in that distance anywhere inside the sphere.
@@ -540,8 +571,7 @@ export class BankCamera {
         const eye=eyes[i],vp=this.vp;
         vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
         this.light.pairEye.value[i].setFromMatrixPosition(eye.matrixWorld);
-        // Narrow only object selection. Keep both texture projections,
-        // atlas size and every surviving draw exactly as they were.
+        // Narrow object selection without changing either texture projection.
         const window=windows?.[i];
         if(window&&!window.isEmpty()){
           const {min,max}=window, x=max.x-min.x,z=max.y-min.y;
@@ -559,9 +589,23 @@ export class BankCamera {
       }
       this.draw(r,b,model,tiles,()=>{
         r.setRenderTarget(target);
-        if(!r.autoClear||!r.autoClearColor||!r.autoClearDepth)r.clear();
+        const crop=questBudget&&cull&&!target.scissorTest&&mirrorScissor(eyes,target.width,target.height,this.light.clipLevel.value,windows);
+        // Clear the whole atlas before restricting draws. The transparent
+        // sky and every mip level must start clean even after a head turn.
+        if(crop||!r.autoClear||!r.autoClearColor||!r.autoClearDepth)r.clear();
         const now=r.info.render,before=r.info.autoReset?[0,0]:[now.calls,now.triangles];
-        r.render(this.scene,eyes[0]);
+        if(crop){
+          const old=target.scissor.clone(),auto=r.autoClear;
+          try{
+            r.autoClear=false;
+            target.scissor.copy(crop);target.scissorTest=true;
+            r.setRenderTarget(target);
+            r.render(this.scene,eyes[0]);
+          }finally{
+            r.autoClear=auto;
+            target.scissor.copy(old);target.scissorTest=false;
+          }
+        }else r.render(this.scene,eyes[0]);
         calls=now.calls-before[0];triangles=now.triangles-before[1];
       });
     }finally{

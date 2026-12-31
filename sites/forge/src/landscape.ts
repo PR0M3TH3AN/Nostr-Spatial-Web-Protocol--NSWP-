@@ -197,6 +197,9 @@ export class Landscape {
   private waterKey="";
   private openSea?:ChannelPage;
   private seaMask?:Uint8Array;
+  // Include unchanged water pages on a partial recut. An older higher
+  // maximum only keeps extra shoreline checks until the next full pack.
+  maxWaterCode=0;
   /** The sea's level in mm, or none. */
   sea?:number;
   private waterPages=new Map<number,string>();
@@ -356,8 +359,9 @@ export class Landscape {
   }
   private stampWater(key:number,p:ChannelPage){
     if(p.sea!==undefined&&!this.cover.has(key)){
+      const code=waterCode(p.sea);
+      this.maxWaterCode=Math.max(this.maxWaterCode,code);
       if(!this.seaMask){
-        const code=waterCode(p.sea);
         this.seaMask=new Uint8Array(this.width**2*4);
         for(let i=3;i<this.seaMask.length;i+=4)this.seaMask[i]=code;
       }
@@ -365,13 +369,16 @@ export class Landscape {
       return;
     }
     let rgba:Uint8Array|undefined;
+    let high=this.maxWaterCode;
     const h=p.levels;
     for(let z=0;z<this.width;z++)for(let x=0;x<this.width;x++){
       const a=x+p.halo+(z+p.halo)*p.side;
       const code=h[a]!==DRY?waterCode(h[a]):
         ((x+p.halo>0&&h[a-1]!==DRY)||(x+p.halo<p.side-1&&h[a+1]!==DRY)||(h[a-p.side]??DRY)!==DRY||(h[a+p.side]??DRY)!==DRY)?1:0;
+      if(code>high)high=code;
       if(code)(rgba??=this.page(key).rgba)[(x+z*this.width)*4+3]=code;
     }
+    this.maxWaterCode=high;
   }
   compile(s:Studio,manual:Plant[],allow:Allow,ground?:(x:number,z:number)=>number){
     this.compiledPages=0;
@@ -382,6 +389,7 @@ export class Landscape {
       if(m.kind==="outcrop"||m.sow||m.facing||m.kind==="road"||m.kind==="unroad"||m.kind==="region"||waterTools.some(k=>k===m.kind))continue;
       this.visit(m,m.radius,key=>this.page(key).stamp(m,this.candidates,this.columns));
     }
+    this.maxWaterCode=0;
     for(const [key,p] of this.channels)this.stampWater(key,p);
     const result=this.scatter(s,manual,allow,ground);
     for(const p of this.cover.values())p.releaseScratch();

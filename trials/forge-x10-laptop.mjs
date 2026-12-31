@@ -28,7 +28,7 @@ try {
   page.setDefaultTimeout(110000);
   page.on("pageerror", e=>errors.push(e.message));
   page.on("console", m=>{if(m.type()==="error" || /GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push(m.text().slice(0,300));});
-  await page.goto(origin+"/x10/"+(process.argv[4]==="--bench"?"?costs=short":profile?"?pace="+profile:""));
+  await page.goto(origin+"/x10/"+(process.argv[4]==="--bench"?"?costs=short":profile?"?pace="+profile:"")+(["--bench","--looks","--pixels"].includes(process.argv[4])?"#diagnostics":""));
   await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"] && window.__forge.theForge().group.userData.costs);
   if(profile)await page.evaluate(()=>{
     window.XRWebGLLayer=class extends XRWebGLLayer{

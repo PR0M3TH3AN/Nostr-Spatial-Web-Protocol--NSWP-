@@ -281,6 +281,29 @@ function parentQuads({points,faces}: Cage): Cage | undefined {
   return result;
 }
 
+// Opaque built-in finishes have the same shader inputs for every placed
+// asset in one world. Sharing also lets Three sort these draws together.
+// Never pool an authored glaze or reorder glass. Prepared batches hold a
+// reference until discarded or transferred to the live scene.
+export class PlacedFinishes {
+  private entries = new Map<Part["finish"], {material:T.MeshStandardMaterial; owners:number}>();
+  acquire(name:Part["finish"], glaze?:FinishLayer) {
+    if(name==="Glass" || name==="Enamel")return surface(name,glaze);
+    let entry=this.entries.get(name);
+    if(!entry)this.entries.set(name,entry={material:surface(name),owners:0});
+    entry.owners++;
+    return entry.material;
+  }
+  release(name:Part["finish"], material:T.MeshStandardMaterial) {
+    const entry=this.entries.get(name);
+    if(entry && entry.material===material){
+      if(--entry.owners)return;
+      this.entries.delete(name);
+    }
+    disposeSurface(material);
+  }
+}
+
 export class Parts {
   readonly group = new T.Group();
   readonly meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
@@ -290,7 +313,7 @@ export class Parts {
   private shapes = new Map<Part["shape"], T.BufferGeometry>();
   private glazeKey="";
   /** `fine`: with the coordinates for what metals show from close by. */
-  constructor(private readonly fine=false) {}
+  constructor(private readonly fine=false, private readonly pool?:PlacedFinishes) {}
   draw(model: Model) {
     const key=JSON.stringify(model.glaze??null);
     if(this.glazeKey!==key){
@@ -303,7 +326,7 @@ export class Parts {
     const active = new Set<string>();
     model.parts.forEach((p, i) => {
       if (!this.shapes.has(p.shape)) this.shapes.set(p.shape, geometry(p.shape));
-      if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, surface(p.finish,model.glaze));
+      if (!this.surfaces.has(p.finish)) this.surfaces.set(p.finish, this.pool ? this.pool.acquire(p.finish,model.glaze) : surface(p.finish,model.glaze));
       const mat = this.surfaces.get(p.finish)!;
       let geo = this.shapes.get(p.shape)!;
       const mapped = p.shape === "Box" && (p.finish === "Oak" || p.finish === "Walnut" || p.finish === "Cloth" || p.finish === "Linen" || !!buildingLayer(p.finish));
@@ -432,8 +455,9 @@ export class Parts {
   dispose() {
     for (const g of this.edited.values()) g.dispose();
     for (const g of this.shapes.values()) g.dispose();
-    for (const m of this.surfaces.values()) {
-      disposeSurface(m);
+    for (const [name,m] of this.surfaces) {
+      if(this.pool)this.pool.release(name,m); else disposeSurface(m);
     }
+    this.surfaces.clear();
   }
 }

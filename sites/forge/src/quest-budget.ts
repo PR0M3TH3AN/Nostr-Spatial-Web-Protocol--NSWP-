@@ -1,6 +1,6 @@
 // One fixed configuration for the lifetime of the shaders and XR layer.
 // Switching profiles starts a fresh X10 page. No saved preferences or world fields.
-import { x10Try } from "./address.js";
+import { x10Try, x10Menu } from "./address.js";
 import { renderDefaults } from "./render-defaults.js";
 
 export const profiles = {
@@ -18,7 +18,7 @@ export function paceFor(trial:boolean, search:string, fallback:QuestPace):QuestP
   const choices=new URLSearchParams(search).getAll("pace");
   return choices.length===1 && Object.hasOwn(profiles, choices[0]) ? choices[0] as QuestPace : fallback;
 }
-export const questPace=paceFor(x10Try,typeof location==="undefined"?"":location.search,renderDefaults.questPace);
+export const questPace=paceFor(x10Try,typeof location==="undefined"?"":location.search,x10Menu ? "native" : renderDefaults.questPace);
 export const questBudget=questPace!=="full";
 export const reducedTerrain=profiles[questPace].scale<1;
 // Both lower-bound trials use the same terrain rules as speed priority.

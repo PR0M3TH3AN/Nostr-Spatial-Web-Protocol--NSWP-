@@ -42,13 +42,13 @@ export class X10Looks {
   private get current(): Choice { return { enhanced:this.close.setup.enhanced ?? false, shafts:this.mood.setup.shafts }; }
   private get original() { return !this.close.setup.enhanced && this.mood.setup.shafts === originalShafts; }
   private get candidate() { return this.original ? this.chosen : this.current; }
-  private set(choice: Choice) {
+  private set(choice: Choice,comparison=true) {
     if (this.running || this.busy()) return;
     if (!this.close.on || !this.mood.on) return this.controls.say("Turn on Close-up detail and Evening atmosphere first.");
     if (!this.original) this.chosen = this.current;
     this.close.setup.enhanced = choice.enhanced;
     this.mood.setup.shafts = choice.shafts;
-    this.controls.say((this.original ? "A · " : "B · ") + title(choice));
+    this.controls.say((comparison ? (this.original ? "A · " : "B · ") : "") + title(choice));
     this.controls.add();
   }
   // Snapshot before lending the room. Lending restores opening settings, which
@@ -92,6 +92,17 @@ export class X10Looks {
     });
     try { void run.start(); } catch (error) { leave(); throw error; }
     controls.add();
+  }
+  graphics(section:string):UiAction[]{
+    const hidden=()=>this.busy();
+    return [
+      {id:"fg-x10-depth",section,hidden,careful:false,
+       label:()=>"Parallax depth · "+depth(this.current),
+       act:()=>this.set({...this.current,enhanced:next(depths,this.current.enhanced)},false)},
+      {id:"fg-x10-shafts",section,hidden,careful:false,
+       label:()=>"Light shafts · "+this.current.shafts+"%",
+       act:()=>this.set({...this.current,shafts:next(rays,this.current.shafts)},false)},
+    ];
   }
   rows(): UiAction[] {
     const section = "travel", hidden = () => this.running || this.busy();

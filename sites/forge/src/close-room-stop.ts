@@ -1,3 +1,4 @@
+import {x10Menu} from "./address.js";
 import { renderDefaults } from "./render-defaults.js";
 // "Close-up detail" in the guard room's tour stop: the switches in Travel, and a timed run through the parts for a headset. On
 // when one arrives with the room's finished light, as the evening is (quest-stops.ts).
@@ -291,7 +292,7 @@ export function closeRows(kit: WorldKit, forge: Forge, mood: () => AtmosphereSto
     kit.note("forge-fine", { state, why, tries });
     kit.controls.add();
   };
-  kit.controls.add(
+  if(!x10Menu)kit.controls.add(
     { id: "fg-close", section, label: "Close-up detail", on: () => stop.on, hidden: busy, act: () => {
       stop.on = !stop.on;
     } },

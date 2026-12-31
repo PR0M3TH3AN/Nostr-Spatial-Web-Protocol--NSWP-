@@ -75,7 +75,7 @@ try {
     p.setDefaultTimeout(82000);
     p.on("pageerror",e=>errors.push(e.message));
     p.on("console",m=>{if(m.type()==="error"||/GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push(m.text().slice(0,300));});
-    await p.goto(origin+"/x10/");
+    await p.goto(origin+"/x10/#diagnostics");
     await p.waitForFunction(()=>window.__nswpTest?.state["forge-ready"]&&window.__forge.theForge().group.userData.engineVisit);
     await p.evaluate(()=>{
       if(window.labelFor("fg-engine"))throw Error("Offered outside VR");

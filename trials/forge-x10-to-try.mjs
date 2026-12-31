@@ -80,19 +80,28 @@ try {
         window.indexedDB || window.caches || navigator.locks || window.BroadcastChannel) throw Error("Live storage visible");
     const value=v=>typeof v==="function"?v():v;
     const rows=controls.view().sections.flatMap(s=>s.items).filter(i=>!value(i.hidden)).map(i=>[i.id,value(i.label)]);
+    const tabs=controls.view().sections;
+    const has=(label,id)=>tabs.some(s=>s.label===label && s.items.some(i=>i.id===id && !value(i.hidden)));
+    for(const id of ["fg-x10-depth","fg-x10-shafts","fg-access-trees","fg-access-water-reflections"])
+      if(!has("Graphics",id)) throw Error("Missing graphics choice "+id);
+    for(const id of ["fg-x10-speed","fg-costs-share","fg-x10-profile"])
+      if(!has("Tests",id)) throw Error("Missing benchmark control "+id);
+    if(rows.some(([id])=>/^fg-(x10-(bench-|bare|choice|compare|restart|look)|close-|evening-time|costs$)/.test(id))) throw Error("Old diagnostics visible");
+    if(!controls.run("fg-x10-depth") || f.group.userData.close.setup.enhanced!==2) throw Error("Cannot select double depth");
     t.spots=t.spots.slice(0,1);
-    if (!controls.run("fg-x10-speed")) throw Error("Travel did not start X10");
+    if (!controls.run("fg-x10-speed")) throw Error("Tests did not start X10");
     return rows;
   });
   await page.waitForFunction(()=>window.__forge.theForge().group.userData.x10Tour.running);
   assert.ok(rows.some(([id])=>id==="back-to-forge"));
   assert.ok(!rows.some(([,name])=>/^(my worlds|publish|save to account|co-op|save world|save as)\b/i.test(name)),JSON.stringify(rows));
   await page.waitForFunction(()=>window.__forge.theForge().group.userData.costs.run?.phase==="count");
+  assert.equal(await ev(()=>window.__forge.theForge().group.userData.close.setup.enhanced),true,"Use the reference depth");
   await page.screenshot({path:prefix+"-desk.png"});
   const result=await ev(async()=>{
     const f=window.__forge.theForge(), t=f.group.userData.x10Tour;
     await t.done;
-    return {list:t.list, restored:!f.standingTest && !f.sceneFrame && !f.frameBudget.holding};
+    return {list:t.list, restored:f.group.userData.close.setup.enhanced===2 && !f.standingTest && !f.sceneFrame && !f.frameBudget.holding};
   });
   assert.ok(result.restored && result.list.length===1 && result.list[0].fps>0,JSON.stringify(result));
   const turns=result.list[0].turns;

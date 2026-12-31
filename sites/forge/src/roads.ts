@@ -1,5 +1,6 @@
 import type { Mark } from "./voxel/studio.js";
 import { streets } from "./road-data.js";
+import { extendMap, type MapBox } from "./terrain-footprint.js";
 
 // Red identifies the finish. Green is edge coverage, blue is paint and
 // alpha is 255 on footways, otherwise a second finish (upper three bits)
@@ -35,6 +36,7 @@ export class Roads {
   get atlasWidth(){return this.packedWidth||this.side;}
   private cell(v:number){return Math.max(0,Math.min(this.side-1,Math.floor((v+this.half)*this.side/(2*this.half))));}
   version = 0;
+  footprint?:MapBox;
   private saved = "";
   data?: Uint8Array;
   has(x: number, z: number) {
@@ -59,6 +61,7 @@ export class Roads {
     if (key === this.saved) return false;
     this.saved = key;
     this.version++;
+    this.footprint=undefined;
     if (!strokes.some((m) => m.road)) {
       this.data = undefined;
       return true;
@@ -145,6 +148,7 @@ export class Roads {
         left=Math.min(left,col(x-extent));right=Math.max(right,col(x+extent));
         top=Math.min(top,row(z-extent));bottom=Math.max(bottom,row(z+extent));
       }
+      this.footprint=extendMap(this.footprint,x0+left,z0+top,x0+right,z0+bottom,step,this.half);
       const stride=right-left+1,needed=stride*(bottom-top+1);
       if(needed>dist.length){
         dist=new Float32Array(needed).fill(Infinity);

@@ -5,7 +5,8 @@ import { buildingLayer } from "./studio-finishes.js";
 import { closeUp, furniture } from "./studio-limits.js";
 import * as T from "three";
 import { ViewInstances, worldBounds } from "./visibility.js";
-import { Parts, prepareGlaze } from "./studio-mesh.js";
+import {questBudget} from "./quest-budget.js";
+import { Parts, PlacedFinishes, prepareGlaze } from "./studio-mesh.js";
 import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
@@ -60,7 +61,7 @@ class SolidInstances extends ViewInstances {
 // placement, never in the headset's movement loop. Materials are shared.
 class Batch {
   feet: T.Matrix4[] = [];
-  readonly parts = new Parts(closeUp() || furniture);
+  readonly parts: Parts;
   /** The ends of a long bulb in it, if it is a lamp with one. */
   tube?: [T.Vector3, T.Vector3];
   private levels: T.InstancedMesh[][] = [[], [], []];
@@ -72,7 +73,7 @@ class Batch {
   private miniature = false;
   private bevels = false;
   copies: Copy[] = [];
-  constructor(private parent: T.Group) {}
+  constructor(private parent: T.Group, pool?:PlacedFinishes) { this.parts=new Parts(closeUp() || furniture,pool); }
   *build(asset: Asset) {
     if (asset.model.parts.some(p => p.finish === "Enamel")) yield* prepareGlaze(asset.model.glaze);
     for (const name of new Set(asset.model.parts.map(p => p.finish))) {
@@ -330,10 +331,10 @@ class Batch {
 // Ownership transfers once, at apply. Discarded revisions never enter the scene.
 export class PreparedModels {
   private pending = new Map<string,Batch>();
-  constructor(private parent:T.Group, private missing:Asset[]) {}
+  constructor(private parent:T.Group, private missing:Asset[], private pool?:PlacedFinishes) {}
   *build() {
     for (const asset of this.missing) {
-      const batch = new Batch(this.parent);
+      const batch = new Batch(this.parent,this.pool);
       this.pending.set(asset.hash,batch);
       yield* batch.build(asset);
       yield;
@@ -562,7 +563,11 @@ export class PlacedModels {
     if (this.optedIn && this.assets.length) (this.pictures ??= new FarStudio(this.parent)).sync(this.assets);
     else { this.pictures?.dispose(); this.pictures=undefined; }
   }
-  constructor(private parent: T.Group) {}
+  private readonly pool?:PlacedFinishes;
+  constructor(private parent: T.Group, shared=questBudget) {
+    // The optional billboard pass installs a per-batch fade shader.
+    if(shared && (typeof __forgeFar==="undefined" || !__forgeFar))this.pool=new PlacedFinishes();
+  }
   /** A kind was taken away: its shadow is to go with it. */
   private gone = false;
   viewer(eye: T.Vector3) {
@@ -588,7 +593,7 @@ export class PlacedModels {
   prepare(assets: Asset[] = []) {
     if(this.previewDressing)assets=this.previewDressing(assets);
     const missing = assets.filter(a=>!this.groups.has(a.hash));
-    return missing.length ? new PreparedModels(this.parent,missing) : undefined;
+    return missing.length ? new PreparedModels(this.parent,missing,this.pool) : undefined;
   }
   apply(assets: Asset[] = [], ground: (x: number, z: number, from: number) => number | null, effects?: Site[], region = false, prepared?: PreparedModels) {
     for (const _ of this.placing(assets, ground, effects, region, prepared)) { /* all at once */ }
@@ -623,7 +628,7 @@ export class PlacedModels {
       if (!batch) {
         batch = prepared?.take(a.hash);
         if (!batch) {
-          batch = new Batch(this.parent);
+          batch = new Batch(this.parent,this.pool);
           for (const _ of batch.build(a)) { /* synchronous editor */ }
         }
         if(this.receive)batch.receive(this.receive);

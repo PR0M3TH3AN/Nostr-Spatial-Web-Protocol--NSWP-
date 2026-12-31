@@ -104,7 +104,7 @@ try{
   page.setDefaultTimeout(85000);
   page.on("pageerror",e=>errors.push(e.message));
   page.on("console",m=>{if(m.type()==="error"||/GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push((m.text()+" "+m.location().url).slice(0,300));});
-  await page.goto(origin+"/x10/");
+  await page.goto(origin+"/x10/#diagnostics");
   await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"]&&window.__forge.theForge().group.userData.costs);
   await page.evaluate(()=>{window.__xr.position.set(0,1.6,0);window.__nswpTest.controls.run("vr");});
   await page.waitForFunction(()=>{

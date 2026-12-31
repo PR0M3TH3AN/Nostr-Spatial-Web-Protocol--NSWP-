@@ -32,9 +32,10 @@ it("uses the guard palette at distance with one existing texture slot, preservin
   expect(s).toContain("forgeDistant&&!coatOn&&closeUp==0.");
   expect(s).toContain("smoothstep(22.,34.,length(vViewPosition))");
   expect(s).toContain("1.-smoothstep(0.,.004,landW)");
-  expect(s.indexOf("vec3 sets=texture2D(forgeRegions")).toBeLessThan(s.indexOf("if(distant<1.)"));
+  expect(s).toContain("vec3 sets=textureLod(forgeRegions,regionUV,0.)");
+  expect(s.indexOf("vec3 sets=textureLod(forgeRegions")).toBeLessThan(s.indexOf("if(distant<1.)"));
   expect(s.indexOf("if(distant>0.)")).toBeLessThan(s.indexOf("if(forgePainted)"));
-  expect(s).toContain("if(forgeRoadOn)");
+  expect(s).toContain("if(forgeRoadOn && forgeInside(p.xz,forgeRoadBox))");
   expect(s).toContain("oGround*=1.-.19*exposure");
 
   // Emulate linear filtering between texel centers and compare it with
@@ -116,7 +117,7 @@ it("specializes only a counted natural stack, and restores the legacy shader on 
   expect(stack).toContain("const int layers=2;");
   expect(stack).toContain("int area=landSet;");
   expect(stack).toContain("if(forgePainted)");
-  expect(stack).toContain("if(forgeRoadOn)");
+  expect(stack).toContain("if(forgeRoadOn && forgeInside(p.xz,forgeRoadBox))");
   m.land({...paint,layers:[{material:"humus"},{material:"talus",slope:[15,90]}]});
   expect(m.version).toBe(version);
   m.landFast(false);

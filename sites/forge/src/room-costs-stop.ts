@@ -4,7 +4,8 @@ declare const __x10Try: boolean;
 // with a room of its own (CostRoom); the guard quarters do (quest-stops.ts).
 import { openForgePage } from "./opening.js";
 import { profileLine, profiles, questPace, type QuestPace } from "./quest-budget.js";
-import { pageAddress } from "./address.js";
+import {x10Tests,graphics} from "./x10-menu.js";
+import { pageAddress,x10Menu } from "./address.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -316,9 +317,21 @@ export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, cl
   // The tour owns the rig even between rooms, when no CostRun is listening.
   const softer: SofterEdges = new SofterEdges(kit, forge, room, page, () => timing() || !!looks?.running || costs.running || !!costs.tour?.running,
     () => hurry() ? { ...short, countMs: 3000 } : softerPace, () => costs.measured);
-  kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });
+  if(!x10Menu)kit.controls.addSection?.({ id: SECTION, label: "What this room costs", icon: "vr" });
   const tour = costs.attachTour(room);
-  kit.controls.addSection?.({ id: tourSection, label: "X10 speed test", icon: "vr" });
+  if(!x10Menu)kit.controls.addSection?.({ id: tourSection, label: "X10 speed test", icon: "vr" });
+  if(x10Menu){
+    const busy=()=>timing()||costs.running||tour.running||!forge.ready||forge.transitioning||!forge.group.visible||
+      !!forge.sceneFrame||!!forge.benchmarkFrame||!!forge.standingTest||!!kit.crossingActive?.();
+    const settings=new X10Looks(kit.controls,close,mood,room,page,busy);
+    kit.controls.add(...settings.graphics(graphics),...x10Tests(kit,tour,()=>{
+      const d=drawnNow(kit.editorXR?.());
+      return profileLine(questPace,d.width,d.height);
+    },()=>costs.goes(),busy));
+    forge.group.userData.x10Tour=tour;
+    forge.group.userData.costs=costs;
+    return costs;
+  }
   const rows = costs.rows(/&costs=/.test(search));
   rows.splice(rows.findIndex(r => r.section === SECTION), 0, ...softer.first());
   if (typeof __x10Try !== "undefined" && __x10Try) {

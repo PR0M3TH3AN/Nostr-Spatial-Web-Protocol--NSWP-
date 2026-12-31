@@ -6,13 +6,14 @@
 // It has no shadow of its own: a surface behind another one in the beam is lit too.
 import * as T from "three";
 import { beamPars, LIGHT_LAYER, type BeamLight } from "./beam.js";
+import { questBudget } from "./quest-budget.js";
 
 export type Triangles = (add: (a: T.Vector3, b: T.Vector3, c: T.Vector3) => void) => void;
 /** `brighten`: a light of its own. `mask`: holds a picture in front of a light that is there already, and takes light away. */
 export type PoolKind = "brighten" | "mask";
 
 /** The triangles that a beam can reach: turned towards it, and not wholly to one side. */
-export function lit(light: BeamLight, all: Triangles) {
+export function lit(light: BeamLight, all: Triangles, crop=false) {
   const out: number[] = [], normals: number[] = [], q = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
   const ab = new T.Vector3(), ac = new T.Vector3(), n = new T.Vector3(), origin = new T.Vector3().setFromMatrixPosition(light.outOf), along = new T.Vector3().setFromMatrixColumn(light.outOf, 2);
   all((a, b, c) => {
@@ -26,7 +27,34 @@ export function lit(light: BeamLight, all: Triangles) {
     const w = light.wide, reach = (p: T.Vector3, k: "x" | "y") => (light.spread ? p.z * light.spread : k === "x" ? w.x + p.z * w.y : w.z + p.z * w.w);
     if (q.every((p) => p.z < light.start) || q.every((p) => p.z > light.end)) return;
     for (const k of ["x", "y"] as const) if (q.every((p) => p[k] > reach(p, k)) || q.every((p) => -p[k] > reach(p, k))) return;
-    for (const p of [a, b, c]) { out.push(p.x, p.y, p.z); normals.push(n.x, n.y, n.z); }
+    const emit = (p:T.Vector3) => { out.push(p.x, p.y, p.z); normals.push(n.x, n.y, n.z); };
+    if (!crop) { emit(a); emit(b); emit(c); return; }
+    // One narrow shaft may otherwise shade a whole floor twice. Intersect
+    // in beam space but interpolate the original surface, keeping its
+    // normal. A generous guard keeps the new edges in zero-strength air.
+    // The pool shader has a near plane but no far cut within a receiver.
+    let polygon = [{ p:a, at:q[0]! }, { p:b, at:q[1]! }, { p:c, at:q[2]! }];
+    const clip = (side:(v:T.Vector3)=>number) => {
+      if (!polygon.length) return;
+      const next:typeof polygon = [];
+      let prev=polygon[polygon.length-1]!, before=side(prev.at);
+      for (const point of polygon) {
+        const after=side(point.at);
+        if ((before<0)!==(after<0)) {
+          const t=before/(before-after);
+          next.push({ p:prev.p.clone().lerp(point.p,t), at:prev.at.clone().lerp(point.at,t) });
+        }
+        if (after>=0) next.push(point);
+        prev=point;before=after;
+      }
+      polygon=next;
+    };
+    clip(v=>v.z-light.start+.01);
+    for (const k of ["x","y"] as const) for (const sign of [-1,1])
+      clip(v=>reach(v,k)+.01+sign*v[k]);
+    for (let i=2;i<polygon.length;i++) {
+      emit(polygon[0]!.p); emit(polygon[i-1]!.p); emit(polygon[i]!.p);
+    }
   });
   return { positions: out, normals };
 }
@@ -34,7 +62,7 @@ export function lit(light: BeamLight, all: Triangles) {
 export class LightPool {
   readonly mesh: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
   constructor(readonly light: BeamLight, readonly kind: PoolKind, /** How strong. For a mask, how much light it takes. */ power: number, all: Triangles) {
-    const { positions, normals } = lit(light, all), g = new T.BufferGeometry();
+    const { positions, normals } = lit(light, all, questBudget), g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
     g.setAttribute("normal", new T.Float32BufferAttribute(normals, 3));
     // One pass can make a wall twice as bright at most. A light that asks for more goes over it twice, half the way each time.

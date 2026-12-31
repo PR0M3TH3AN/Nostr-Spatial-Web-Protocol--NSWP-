@@ -158,7 +158,7 @@ function layerStack(n:number, cached=false){
  * One area's layers, from the top down until the pixel is covered. Two or three of eight are usually worked out, and
  * none of it reads a texture. Uses the noise and pattern names weathering.ts has at that place.
  */
-export function landSource(worldLayers:number,distant=false, cached=false){
+export function landSource(worldLayers:number,distant=false, cached=false, sparse=false){
   const stack=layerStack(worldLayers,cached);
   return `
       float grain=bed.g+seam.g-1.;
@@ -191,9 +191,9 @@ export function landSource(worldLayers:number,distant=false, cached=false){
       // A painted area takes over from the world by its weight. Where it holds alone, only its own layers are worked out.
       int landSet=0;
       float landW=0.;
-      if(forgeRegionOn){
+      if(forgeRegionOn${sparse?" && forgeInside(p.xz,forgeRegionBox)":""}){
         vec2 regionUV=(p.xz+vec2(turf.r-.5,bed.g-.5)*1.6)/forgeRegionWidth+.5;
-        vec3 sets=texture2D(forgeRegions,regionUV).rgb;
+        vec3 sets=${sparse?"textureLod(forgeRegions,regionUV,0.)":"texture2D(forgeRegions,regionUV)"}.rgb;
         landW=min(1.,sets.r+sets.g+sets.b)*step(max(abs(p.x),abs(p.z)),forgeRegionWidth*.5);
         landSet=sets.g>sets.r?(sets.b>sets.g?3:2):(sets.b>sets.r?3:1);
       }

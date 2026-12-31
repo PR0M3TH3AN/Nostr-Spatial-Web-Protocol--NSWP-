@@ -14,6 +14,9 @@ export const rifleToTry: NostrEvent | null =
 
 declare const __x10Try: boolean;
 export const x10Try = typeof __x10Try !== "undefined" && __x10Try;
+// Dedicated developer fixtures use the old individual probes. They never
+// run on arrival and cannot activate outside the isolated trial page.
+export const x10Menu=x10Try && (typeof location==="undefined" || location.hash!=="#diagnostics");
 // Read just this comparison flag even on X10, which supplies its own tour address below.
 export const lightBaseline = typeof location !== "undefined" && new URLSearchParams(location.search).get("light") === "baseline";
 export type PageAddress = Pick<Location, "pathname" | "search">;

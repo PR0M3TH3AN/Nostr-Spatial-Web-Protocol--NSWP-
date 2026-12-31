@@ -1,6 +1,7 @@
 // The guard room's speed tests always measure the room as it opens on this device, whatever a visitor has switched: two runs then
 // compare. All that a row can change about the picture is set back before the first turn, and is the visitor's own again after the
 // last one or a stop. Nothing of it is stored, so a page that goes away in the middle has lost nothing.
+import {x10Menu} from "./address.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { CloseStop } from "./close-room-stop.js";
 import type { Forge } from "./forge.js";
@@ -40,7 +41,7 @@ export class RoomOpening {
 }
 
 /** To be made as the room opens: the lamps' shadows then stand as they come. */
-export function guardOpening(kit: Pick<WorldKit, "monitor"> & { controls?: Pick<WorldKit["controls"], "theme"> }, forge: Pick<Forge, "blockout" | "handButtons" | "inXR">, mood: () => AtmosphereStop | undefined, close: () => CloseStop | undefined) {
+export function guardOpening(kit: Pick<WorldKit, "monitor"> & { controls?: Pick<WorldKit["controls"], "theme"> }, forge: Pick<Forge, "blockout" | "handButtons" | "inXR" | "reflections">, mood: () => AtmosphereStop | undefined, close: () => CloseStop | undefined) {
   const { rooms } = forge.blockout.coatings.shade, { enabled, bounce, baked, sharp, flicker } = rooms, lamps = { enabled, bounce, baked, sharp, flicker };
   return new RoomOpening(() => {
     const { fine } = forge.blockout.coatings, m = mood(), c = close(), { planting, atmosphere } = forge.blockout, { monitor } = kit;
@@ -49,6 +50,8 @@ export function guardOpening(kit: Pick<WorldKit, "monitor"> & { controls?: Pick<
       ...(m ? [of(m, "on", true), ...all(m.setup, { ...m.comes, comfort: m.setup.comfort === "off" ? "off" : m.comes.comfort })] : []),
       ...(c ? [of(c, "on", true), ...all(c.setup, c.comes)] : []),
       // Kept on the device by their rows. Set here, they are not.
+      ...(x10Menu && forge.reflections ? [forge.reflections.lent()] : []),
+      ...(x10Menu && forge.blockout.coatings.shade.probes ? [of(forge.blockout.coatings.shade.probes,"here",undefined)] : []),
       ...(fine ? [of(fine, "things", true)] : []),
       ...(planting ? [of(planting, "lowPoly", false), of(planting, "middleLOD", true)] : []),
       ...(atmosphere ? [of(atmosphere, "shadowsHere", undefined)] : []),

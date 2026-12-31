@@ -1,3 +1,4 @@
+import {x10Menu} from "./address.js";
 // "Evening atmosphere" in the guard room's tour stop: the switches in Travel, and a timed run through the effects for a
 // headset. On when one arrives with the room's finished light (quest-stops.ts).
 import type { UiAction } from "nswp-sdk/ui";
@@ -157,7 +158,9 @@ export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseSt
   let asked = false;
   const section = "travel", s = stop.setup, busy = () => stop.timing || stop.lent || !!close()?.timing, shown = () => !stop.on || busy();
   const choice = (id: string, label: () => string, act: () => void, more: Partial<UiAction> = {}): UiAction => ({ id: "fg-evening-" + id, section, label, hidden: shown, act, ...more });
-  kit.controls.add(
+  const comfortRow=choice("comfort", () => "Flicker for you · " + (kit.controls.theme.motion ? comfortNames[s.comfort] : "Off with Motion"), () => { s.comfort = next(comforts, s.comfort); });
+  if(x10Menu)kit.controls.add({...comfortRow,section:"x10-graphics"});
+  else kit.controls.add(
     { id: "fg-evening", section, label: "Evening atmosphere", on: () => stop.on, hidden: busy, act: () => {
       stop.on = !stop.on;
       // It is made for the new lamp shadows. Whoever then chooses others in the rows above keeps them.
@@ -169,7 +172,7 @@ export function atmosphereRows(kit: WorldKit, forge: Forge, close: () => CloseSt
       s.typed = cleanPattern(typed); s.flicker = "own";
       kit.controls.say(tooFast(s.typed) ? "That pattern flashes fast, so it is shown softened." : "Your pattern: " + s.typed);
     }, { kind: "field", holds: () => s.typed, detail: `Letters from a, dark, to z, twice as bright. Ten a second, ${MAX_LETTERS} at most.`, hidden: () => shown() || s.flicker !== "own" }),
-    choice("comfort", () => "Flicker for you · " + (kit.controls.theme.motion ? comfortNames[s.comfort] : "Off with Motion"), () => { s.comfort = next(comforts, s.comfort); }),
+    comfortRow,
     choice("tube", () => "Tube light · " + qualityNames[s.tube], () => { s.tube = next(qualities, s.tube); }),
     choice("spot", () => "Spotlight · " + qualityNames[s.spot], () => { s.spot = next(qualities, s.spot); }),
     choice("mask", () => "In front of the spotlight · " + maskNames[s.mask], () => { s.mask = next(masks, s.mask); }, { hidden: () => shown() || s.spot === "off" }),

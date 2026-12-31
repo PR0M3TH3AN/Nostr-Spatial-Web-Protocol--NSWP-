@@ -31,7 +31,8 @@ import { waterHeight } from "./landscape.js";
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
 import { controlHeld } from "./control-held.js";
-import { x10Try, pageAddress, rifleToTry as toTry } from "./address.js";
+import { graphics, x10Tabs } from "./x10-menu.js";
+import { x10Menu, x10Try, pageAddress, rifleToTry as toTry } from "./address.js";
 import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
@@ -127,7 +128,7 @@ else void startWorld({
   localImpact:(object,at)=>forge?.impact(object,at),
   itemsActive: () => !x10Try && !!forge?.playing && forge.blockout.state.visitors?.items !== "none",
   avatar: level?.skins ? { formats: ["vrm", "glb"] } : undefined,
-  purpose: x10Try ? "Open Travel to run the X10 speed test or return to Forge." : alone ? "Hand something over or wave. Two characters do what you did." : stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View in VR to run the speed test." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
+  purpose: x10Try ? "Open Tests for the benchmark, Graphics to adjust the picture, or Travel to return to Forge." : alone ? "Hand something over or wave. Two characters do what you did." : stop ? stop.detail + ". Open Worlds for the next stop or to return to Forge." : typeof __chrExample!=="undefined" && __chrExample && chrVisit ? "Open Characters to choose who stays, walks around or follows you." : testMap ? "Press the Quest 3S test button at the entrance or open View in VR to run the speed test." : pump ? "Operate the gate and start the pump with a teammate." : stress ? "BitPulse · Walk to the falls, then east past the village fires. Open View in VR for local results or to share one run." : highlands ? "Bellwater Pass · Follow the lakeside path to the village. Look northwest for the ridge and southeast for the rock tunnel." :
     level?.summary ??
     "Choose Add ground, Dig or Erode. Hold the trigger or drag to sculpt. Undo with B, Y or Ctrl+Z. Open Forge → My Worlds for account saves. Use God’s eye to grab and scale the terrain.",
   palette: { ground: 0x222222, accent: 0xdadada, text: "#f5f5f5" },
@@ -167,6 +168,7 @@ else void startWorld({
     // Register travel before any scene code runs. A failed model or missing
     // chunk leaves both the wrist tile and the visitor’s Travel tab usable.
     if (stop && x10Try) {
+      if(x10Menu)x10Tabs(kit.controls);
       kit.controls.add({ id: "back-to-forge", section: "travel", icon: "raise", label: "Back to Forge",
         hidden: () => !!forge?.standingTest, act: () => { if (!forge?.standingTest) openForgePage("/", !!xr?.isPresenting); } });
     } else if (stop && alone) {
@@ -369,11 +371,13 @@ else void startWorld({
           label:"Distant models as pictures · This visit", on:()=>display.farPictures,
           act(){display.farPictures=!display.farPictures;},
         });
+        const testing=x10Menu ? ()=>!!display.standingTest : undefined;
+        const pictureTab=x10Menu?graphics:visiting?"travel":"world-settings";
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
         try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }
         kit.controls.add({
-          id: "fg-access-trees", section: visiting ? "travel" : "world-settings",
+          id: "fg-access-trees", section: pictureTab, hidden: testing,
           label: "Low-poly trees · This device", on: () => trees.lowPoly,
           act() {
             trees.lowPoly = !trees.lowPoly;
@@ -382,8 +386,8 @@ else void startWorld({
         });
         const middlePreference="forge.middlePlants";
         try{trees.middleLOD=localStorage.getItem(middlePreference)!=="0";}catch{ /* session only */ }
-        kit.controls.add({
-          id:"fg-access-middle-plants",section:visiting?"travel":"world-settings",
+        if(!x10Menu)kit.controls.add({
+          id:"fg-access-middle-plants",section:pictureTab,
           label:"Mid-range plant detail · This device",on:()=>trees.middleLOD,
           hidden:()=>trees.lowPoly || !trees.generated.active,
           act(){
@@ -396,7 +400,7 @@ else void startWorld({
         const air = forge.blockout.atmosphere, shade = "forge.sunShadows";
         try { const kept = localStorage.getItem(shade); if (kept !== null) air.shadowsHere = kept === "1"; } catch { /* session only */ }
         kit.controls.add({
-          id: "fg-access-sun-shadows", section: visiting ? "travel" : "world-settings",
+          id: "fg-access-sun-shadows", section: pictureTab, hidden: testing,
           label: "Sun shadows · This device", on: () => air.shadowsShown(),
           act() {
             air.shadowsHere = !air.shadowsShown();
@@ -407,15 +411,18 @@ else void startWorld({
         const { probes } = forge.blockout.coatings.shade, back = "forge.bouncedLight";
         try { if (localStorage.getItem(back) === "0") probes.here = false; } catch { /* session only */ }
         kit.controls.add({
-          id: "fg-access-bounced-light", section: visiting ? "travel" : "world-settings",
+          id: "fg-access-bounced-light", section: pictureTab, hidden: testing,
           label: "Bounced light · This device", on: () => probes.asked,
           act() {
             probes.here = !probes.asked;
             try { localStorage.setItem(back, probes.here ? "1" : "0"); } catch { /* session only */ }
           },
         });
-        if (forge.reflections) kit.controls.add({ ...forge.reflections.row(), section: visiting ? "travel" : "world-settings" });
-        kit.controls.add(roomLightRow(forge.blockout, visiting ? "travel" : "world-settings"));
+        if (forge.reflections) {
+          const row=forge.reflections.row();
+          kit.controls.add({ ...row, section: pictureTab, hidden:testing });
+        }
+        kit.controls.add(roomLightRow(forge.blockout, pictureTab));
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
         if (!visiting) {
@@ -441,7 +448,7 @@ else void startWorld({
           const spawn = entrance(o.recipe.studio?.entities), start = stop.spawn ?? defaultEntrance;
           forge.arrivePublished(spawn.x === start.x && spawn.z === start.z && spawn.yaw === start.yaw);
           kit.controls.setPlaying(true);
-          if (x10Try) kit.controls.say("Open Travel for the X10 speed test.");
+          if (x10Try) kit.controls.say("Open Tests to benchmark X10.");
           else if (!alone) kit.controls.say(stop.name + " · Open Worlds to travel or return to Forge.");
           kit.note("forge-tour", stop.id);
           if (!x10Try && !alone) refreshTools = deskTravel(kit, stop);

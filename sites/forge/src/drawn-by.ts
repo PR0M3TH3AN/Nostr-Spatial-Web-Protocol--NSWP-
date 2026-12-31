@@ -4,13 +4,17 @@ const whole = (x: unknown, most: number, least = 0) => (Number.isSafeInteger(x) 
 
 export type Drawing = {
   /** How much softer the edges of the view were asked of the driver: 0 off, 3 the most. */ foveation: number | "refused" | null;
-  /** Requested strength if the enable bit was confirmed. Null while off. */ foveationDriver: number | null;
+  /** Requested strength if the enable bit was confirmed. Null while off or unknown. */ foveationDriver: number | null;
   /** Percent of a fine pattern left at the edge of a test picture. */ foveationTest: number | null;
   /** How wide a point is drawn at that edge, percent. */ pointTest: number | null;
 };
 function reading(said: Record<string, unknown>): Drawing {
+  // A refused framebuffer never reached the texture query. Older BitBrowser builds also
+  // returned zero with "not sent" (32768) when ANGLE rejected the question (GPU time docs).
+  const driver = whole(said.foveationDriver, 3), why = whole(said.foveationWhy, 65535) ?? 0;
+  const unknown = said.foveation === "refused" || (why & (512 | 1024)) !== 0 || (driver === 0 && why === 32768);
   return {
-    foveation: said.foveation === "refused" ? "refused" : whole(said.foveation, 3), foveationDriver: whole(said.foveationDriver, 3),
+    foveation: said.foveation === "refused" ? "refused" : whole(said.foveation, 3), foveationDriver: unknown ? null : driver,
     foveationTest: whole(said.foveationTest, 100), pointTest: whole(said.pointTest, 400, 1),
   };
 }
