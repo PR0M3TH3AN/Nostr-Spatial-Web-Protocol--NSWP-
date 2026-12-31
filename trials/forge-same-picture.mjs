@@ -10,7 +10,7 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,once,outside,land,baseline}) {
+function install({doors,once,outside,land,baseline,farBaseline}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
   const ground = land && f.blockout.terrainMaterial(false);
@@ -50,7 +50,11 @@ function install({doors,once,outside,land,baseline}) {
   // Force distinct Three program keys, including on the first comparison against already warmed walls.
   function use(on) {
     // X10's two wall finishes held coatOn true in the original shader.
-    if (land) { ground.coating.groundActive = !on || baseline; return; }
+    if (land) {
+      ground.coating.groundActive = !on || baseline;
+      f.terrainBatches.far.enabled = on && !farBaseline;
+      return;
+    }
     if (once) { f.roomView.wallsOnce = on; return; }
     if (doors||outside) {
       plane.clear();
@@ -159,7 +163,7 @@ function install({doors,once,outside,land,baseline}) {
         }
         draw(false); draw(true);
         const before = draw(false, true), after = draw(true, true), repeat = draw(false, true);
-        if ((!once && !outside && before.ids !== after.ids) || before.ids !== repeat.ids) throw Error("Different draw lists");
+        if ((!once && !outside && !land && before.ids !== after.ids) || before.ids !== repeat.ids) throw Error("Different draw lists");
         const saved = before.lengths.map((n, i) => n - after.lengths[i]);
         if (saved.some(n => n < 0)) throw Error("Longer fragment source");
         const views = r.xr.getCamera().cameras.map(c => c.viewport.toArray());
@@ -200,6 +204,7 @@ function install({doors,once,outside,land,baseline}) {
 }
 
 const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways", once = check === "walls-once", outside=check==="outside";
+const farBaseline = process.env.LAND_FAR_BASELINE === "1";
 const land = check === "land", baseline = process.env.LAND_FINISH_BASELINE === "1";
 assert.ok(dist && out && mode === "headset", "Expected <joined dist> <out> headset");
 mkdirSync(resolve(out), { recursive: true });
@@ -226,7 +231,7 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,once,outside,land,baseline});
+  await page.evaluate(install, {doors,once,outside,land,baseline,farBaseline});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
   const poses = land ? {
     yard: { id: "yard" }, road: { id: "road" }, mountain: { id: "mountain" },
@@ -265,7 +270,10 @@ try {
       const [a,b,c] = pair.captures.map(rows => rows[i]);
       assert.equal(a.coatOn, true);
       assert.deepEqual(a, c);
-      assert.deepEqual(b, { ...a, coatOn: baseline });
+      assert.equal(b.coatOn, baseline);
+      assert.ok(b.calls <= a.calls && b.triangles <= a.triangles);
+      if (farBaseline) assert.equal(b.triangles, a.triangles);
+      else if (name === "mountain") assert.ok(b.triangles < a.triangles, "No distant land saved");
     }
     for (const k of ["before", "after"]) writeFileSync(resolve(out, name + "-" + k + ".png"), Buffer.from(await page.evaluate(k => window.png(k), k), "base64"));
     if (doors) {
