@@ -87,10 +87,14 @@ try {
     for(const id of ["fg-x10-speed","fg-costs-share","fg-x10-profile"])
       if(!has("Tests",id)) throw Error("Missing benchmark control "+id);
     if(rows.some(([id])=>/^fg-(x10-(bench-|bare|choice|compare|restart|look)|close-|evening-time|costs$)/.test(id))) throw Error("Old diagnostics visible");
-    if(!controls.run("fg-x10-depth") || f.group.userData.close.setup.enhanced!==2) throw Error("Cannot select double depth");
-    t.spots=t.spots.slice(0,1);
-    if (!controls.run("fg-x10-speed")) throw Error("Tests did not start X10");
+    if(!controls.run("fg-x10-depth")) throw Error("Cannot select double depth");
     return rows;
+  });
+  await page.waitForFunction(()=>window.__forge.theForge().group.userData.close.setup.enhanced===2);
+  await ev(()=>{
+    const t=window.__forge.theForge().group.userData.x10Tour;
+    t.spots=t.spots.slice(0,1);
+    if (!window.__nswpTest.controls.run("fg-x10-speed")) throw Error("Tests did not start X10");
   });
   await page.waitForFunction(()=>window.__forge.theForge().group.userData.x10Tour.running);
   assert.ok(rows.some(([id])=>id==="back-to-forge"));
