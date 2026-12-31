@@ -1,6 +1,7 @@
 // The rule (Decision 524): a model isn't finished until it has its card in the Library, with a picture, a title, tags and its true size,
 // so that anybody can put it into a level of their own. Every model in the repository has one, or stands below with the reason why not.
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
@@ -12,9 +13,10 @@ const shelf = vi.hoisted(() => {
   vi.stubGlobal("__libraryShelf", list);
   return list;
 });
-const { furnitureModels } = await import("../src/furniture-models.js"), { shelf: described } = await import("../src/store-shelf.js");
+const { furnitureModels } = await import("../src/furniture-models.js"), { libraryStock } = await import("../library-stock.js");
 // As build.mjs does it: what the shelf describes is what gets a card.
-for (const { id, hash, title, tags } of described()) shelf.push({ id, hash, title, tags });
+const stock = libraryStock();
+for (const { id, hash, title, tags } of stock) shelf.push({ id, hash, title, tags });
 const { noRoom, pieces } = await import("../src/library-models.js"), { bodyBounds } = await import("../src/studio-assets.js"), { chrNames } = await import("../src/character-examples.js");
 const { vanSize } = await import("../src/van-placement.js");
 
@@ -49,7 +51,11 @@ const without: Record<string, string> = {
   ...Object.fromEntries(["controller-left", "controller-right", "hand-left", "hand-right"].map((n) => ["packages/sdk/assets/hands/" + n + ".glb", "The visitor's own hands and controllers in a headset."])),
 };
 /** Where a card's model comes from, when it isn't one of the furniture. */
-const from: Record<string, string> = { "sites/forge/survey-van/near-": "van" };
+const from: Record<string, string> = {
+  "yard-stock: loadingPallets": "yard-pallets", "yard-stock: cableReel": "yard-reel",
+  "yard-stock: yardLight": "yard-light", "yard-stock: windrow": "yard-leaves",
+  "guard-things: pipeRun": "works-pipe", "guard-things: consoleDesk": "works-desk",
+};
 
 /** What stands in the source as a model: by name, in a table of them, or put together inside something else. */
 export function modelsIn(file: string, text: string): string[] {
@@ -68,7 +74,7 @@ export function modelsIn(file: string, text: string): string[] {
   return [...found];
 }
 /** All models of the repository: from the source, the tables and the files. Furniture and characters go by their tables. */
-function everything() {
+async function everything() {
   const found = new Set<string>();
   for (const f of readdirSync(src)) if (f.endsWith(".ts")) for (const m of modelsIn(f.slice(0, -3), readFileSync(new URL(f, src), "utf8"))) found.add(m);
   for (const id of Object.keys(furnitureModels)) found.add("furniture: " + id);
@@ -77,14 +83,15 @@ function everything() {
   const catalog = ["items", "hats"].map((f) => readFileSync(root + "sites/items/" + f + ".json", "utf8"));
   for (const c of catalog) for (const { title } of JSON.parse(c) as { title: string }[]) found.add("item: " + title);
   // Files, also one that nobody has committed yet. An item's own file goes by the item.
-  const files = execFileSync("git", ["-C", root, "ls-files", "-co", "--exclude-standard", ":(icase)*.glb", ":(icase)*.gltf", ":(icase)*.vrm", ":(icase)*.fbx", "*.forge-model.json", "sites/forge/**/near-*.bin"], { encoding: "utf8" });
+  const { stdout: files } = await promisify(execFile)("git", ["-C", root, "ls-files", "-co", "--exclude-standard", ":(icase)*.glb", ":(icase)*.gltf", ":(icase)*.vrm", ":(icase)*.fbx", "*.forge-model.json", "sites/forge/**/near-*.bin"], { encoding: "utf8" });
   for (const f of files.split("\n")) if (f && !(f.startsWith("sites/items/models/") && catalog.some((c) => c.includes(f.split("/").at(-1)!.slice(0, -4))))) found.add(f);
   return [...found];
 }
 const cards = pieces(), ids = new Set(cards.map((p) => p.id));
 /** The card a model has, if any. A furniture recipe's own function goes by its name. */
 const cardOf = (m: string) => {
-  const id = Object.entries(from).find(([start]) => m.startsWith(start))?.[1] ?? m.match(/^furniture(?:-\w+)?: (\w+)$/)?.[1];
+  const id = from[m] ?? (m.startsWith("sites/forge/survey-van/near-") ? "van" :
+    m.startsWith("guard-things: ") ? "works-" + m.slice("guard-things: ".length) : m.match(/^furniture(?:-\w+)?: (\w+)$/)?.[1]);
   return id !== undefined && ids.has(id) ? id : undefined;
 };
 const wrong = (models: string[]) => ({
@@ -93,10 +100,26 @@ const wrong = (models: string[]) => ({
   "It is gone: take its line out": Object.keys(without).filter((m) => !models.includes(m)),
 });
 
-it("has a card for every model, or the reason why not", () => {
-  const all = everything();
+it("has a card for every model, or the reason why not", async () => {
+  const all = await everything();
+  expect(new Set(stock.map(p=>p.hash)).size).toBe(stock.length);
   expect(wrong(all)).toEqual(wrong([...Object.keys(without)]));
   expect(new Set(all.map(cardOf).filter(Boolean))).toEqual(ids);
+});
+
+it("places the yard and equipment drawings at full size with their Library names", async () => {
+  const { putModel } = await import("../src/studio-assets.js");
+  const { titleOf } = await import("../src/library-models.js");
+  const additions = stock.filter(p => /^(works|yard)-/.test(p.id));
+  expect(additions).toHaveLength(13);
+  for (const entry of additions) {
+    const piece = cards.find(p => p.id === entry.id)!;
+    expect(piece.tags).toContain(entry.category.toLowerCase());
+    expect(piece.scale).toBe(100);
+    const [placed] = putModel([], entry.load(), { x:0, y:0, z:0, yaw:0, scale:piece.scale });
+    expect(placed.hash).toBe(entry.hash);
+    expect(titleOf(placed.model)).toBe(piece.title);
+  }
 });
 
 it("is red for a new model with neither", () => {
@@ -115,7 +138,7 @@ it.each(cards.map((p) => [p.id, p] as const))("%s: title, tags, picture and true
   expect(p.picture).toBe(shelf.some((s) => s.id === id) || p.own ? id : "own-" + id);
   let size = [vanSize.x, vanSize.y, vanSize.z];
   if (!p.own) {
-    const model = (shelf.some((s) => s.id === id) ? furnitureModels[id as keyof typeof furnitureModels]() : await p.load()) as Model, { w, h, d } = bodyBounds(model, p.scale);
+    const model = (stock.find(s => s.id === id)?.load() ?? await p.load()) as Model, { w, h, d } = bodyBounds(model, p.scale);
     size = [w, h, d];
     expect(noRoom([], model, 48)).toBeUndefined();
   }

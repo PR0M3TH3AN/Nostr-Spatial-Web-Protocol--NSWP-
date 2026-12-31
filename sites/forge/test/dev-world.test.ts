@@ -119,6 +119,9 @@ it("finds a door by any words of its sign or hall", () => {
   expect(ids("palm")).toEqual(["palmbay640-2", "speed-palmbay", "next-bay"]);
   expect(ids("PIPS camp")).toEqual(["camp"]);
   expect(ids("rooms guard")).toContain("guard");
+  expect(found(halls, doors, "rooms X10").filter(d=>d.id==="guard")).toMatchObject([
+    {name:"X10",to:{path:"/?tour=guard"}}
+  ]);
   expect(ids("nothing like it")).toEqual([]);
 });
 

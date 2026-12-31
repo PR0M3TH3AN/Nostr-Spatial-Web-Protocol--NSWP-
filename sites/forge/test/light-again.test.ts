@@ -7,6 +7,11 @@ import * as T from "three";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { damageShape } from "../src/damage-shapes.js";
 
+// Match place-switches before any static import freezes the Studio limits.
+vi.hoisted(() => {
+  for (const key of ["__forgeLibrary", "__readSurveyVan", "__surveyVan"]) vi.stubGlobal(key, true);
+});
+
 type Shader = T.WebGLProgramParametersWithUniforms;
 type Shown = { who: string; m: T.Material };
 let b: import("../src/blockout.js").Blockout, room: import("../src/close-room-stop.js").CloseRoom, group: T.Group, full: import("../src/close-room-stop.js").CloseSetup, none: typeof full, row: import("nswp-sdk/ui").UiAction;

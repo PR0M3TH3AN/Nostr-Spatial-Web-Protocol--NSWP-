@@ -29,7 +29,7 @@ const small: Piece[] = ([
 ] satisfies Omit<Piece, "picture">[]).map((p) => ({ ...p, picture: "own-" + p.id }));
 
 /**
- * The forty pieces of furniture. Their larger parts and their finishes need world format 35, which older pages can't open,
+ * Furniture and equipment. Their larger parts and their finishes need world format 35, which older pages can't open,
  * so they come only with `--library-furniture`: one release after the Forge that reads them is out.
  */
 const shelved = (): Piece[] => onShelf.map(({ id, hash, title, tags }) => ({

@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { crosses, panels } from "../src/solid-panels.js";
 import { RippleWalls } from "../src/ripple-walls.js";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -233,10 +234,23 @@ it("a round window has as many corners as a drawn circle, and a round door as a 
   expect(rim({ top: "circle" })).toEqual(rimOf(drawn).points);
   expect(rim({ top: "round" })).toEqual(rimOf(archIn("-Z", [0, 900], [1600, 2500], "round", -200)).points);
 });
+it("keeps water visible through an arch or a cut, with solid wall beside it", () => {
+  const hides = (more: Partial<Block>, x: number, y: number) => {
+    const eye = new Vector3(x, y, 2), patch = new Box3().setFromCenterAndSize(new Vector3(x,y,-2), new Vector3(.1,.04,.1));
+    return panels(build(more).roomGeometry).some(panel => crosses(panel, eye, patch, .12));
+  };
+  expect(hides({},3,3.2)).toBe(true);
+  expect(hides({cuts:[arch()]},3,3.2)).toBe(false);
+  expect(hides({cuts:[arch()]},1,3.2)).toBe(true);
+  expect(hides({cuts:[slanted()]},3,2.1)).toBe(false);
+});
 it("every file that reads a room's parts or cuts has said what it does with a shape", () => {
   // Boxes alone are enough: the guard room's own fixed walls, hung things that keep clear of the whole box, or only the count of cuts. Water and its mirror
   // ask no more than how far a room reaches. place-job.ts takes the doors' leaves and the beams of a stairway, which are boxes; the rest it has from room-light.ts. The lamps over water ask only how far a room reaches.
-  const boxes = ["guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts", "place-job.ts", "water-lamps.ts"];
+  // Terrain cover's cuts exclude excavations from a ridge. They never refer to room geometry.
+  // Outside water uses solid-panels, which takes only Blockout's actual boxes around openings.
+  // Free shapes and curved infill live separately on the plan and cannot hide water by their bounds.
+  const boxes = ["terrain-cover.ts", "outside-water.ts", "solid-panels.ts", "guard-ground.ts", "voxel/placed.ts", "roofs.ts", "voxel/storeys.ts", "room-view.ts", "surroundings.ts", "surface-mirrors.ts", "bed-light.ts", "place-job.ts", "water-lamps.ts"];
   // Tested above, or handing the parts on.
   const shapes = ["blockout.ts", "face-pen.ts", "agent-review.ts", "agent-shapes.ts", "landing-job.ts", "region-cover.ts", "room-atmosphere.ts", "room-light.ts", "room-sight.ts", "ripple-walls.ts", "close-room-stop.ts", "build-openings.ts", "vehicle-tools.ts", "floor-tools.ts", "shape-tools.ts",
     "workshop.ts", "voxel/architecture.ts", "voxel/face-cuts.ts", "voxel/free-shapes.ts", "voxel/fittings.ts", "voxel/openings.ts", "voxel/recipe.ts", "voxel/shape-edit.ts", "voxel/skin-rows.ts", "voxel/skins.ts", "voxel/studio.ts"];

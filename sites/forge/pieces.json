@@ -146,6 +146,30 @@
       "due": 75
     },
     {
+      "name": "X10 engine test results",
+      "gives": "Report the engine comparison from the X10 test page",
+      "where": ["switch:--engine-sent"],
+      "missing": "X10 test tool only. Closed in the ordinary Forge.",
+      "who": "Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "X10 edge test results",
+      "gives": "Report the softer edges comparison from the X10 test page",
+      "where": ["switch:--softer-sent"],
+      "missing": "X10 test tool only. Closed in the ordinary Forge.",
+      "who": "Orchestrator",
+      "due": 75
+    },
+    {
+      "name": "X10 speed tour",
+      "gives": "Measure the nine stops in X10 separately from the old guard room",
+      "where": ["switch:--x10-speed-tour"],
+      "missing": "X10 test tool only. Closed in the ordinary Forge.",
+      "who": "Orchestrator",
+      "due": 75
+    },
+    {
       "name": "Stop in the speed tests",
       "gives": "End a test at once and get the drawing, the tool and the settings back",
       "where": ["switch:--speed-tests"],
