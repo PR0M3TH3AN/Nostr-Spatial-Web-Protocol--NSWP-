@@ -229,6 +229,20 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     (layout()?"-layers-"+layout():"")+(distance?"-distance":"");
   mat.onBeforeCompile = (shader, renderer) => {
     const count=layout();
+    // A nonzero count in the Quest program key guarantees a live layer
+    // stack. setLand and landFast invalidate that key on any transition
+    // to the legacy palette. Keep the uniform switch on the original path
+    // because removing it can affect the last bit of color rounding.
+    const layers=distance?landSource(count,true):count?landSource(count):landGLSL;
+    const ground=distance && count ? "{"+layers+"}" : `
+      if(forgeLandOn){
+        ${layers}
+      }else{
+        ${groundGLSL}
+        ${regionGLSL}
+        oGround=groundColor;oCover=cover;oEarth=earth;oStrata=strata;oSand=sand;
+        oSlope=slope;oHeight=forgeHeight;oShade=forgeShade;oStack=stackWeight;oRipples=ripples;oSlot=coatSlot;
+      }`;
     prepare(shader, renderer);
     // Share coatNoise so the probe volume costs no extra terrain sampler slot.
     coating.bind(shader,weatherTile());
@@ -349,17 +363,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       vec3 oGround,oCover,oEarth,oStrata,oSand;
       float oSlope,oHeight,oShade,oStack,oRipples;
       int oSlot;
-      // The maker's own list of materials by slope and height, or the four rules of every world without one.
-      // Retain the uniform branch. Removing it changes rounding on
-      // the mountain even with identical layer operations.
-      if(forgeLandOn){
-        ${distance?landSource(count,true):count?landSource(count):landGLSL}
-      }else{
-        ${groundGLSL}
-        ${regionGLSL}
-        oGround=groundColor;oCover=cover;oEarth=earth;oStrata=strata;oSand=sand;
-        oSlope=slope;oHeight=forgeHeight;oShade=forgeShade;oStack=stackWeight;oRipples=ripples;oSlot=coatSlot;
-      }
+      ${ground}
       vec3 groundColor=oGround,cover=oCover,earth=oEarth,strata=oStrata,sand=oSand;
       float slope=oSlope,forgeHeight=oHeight,forgeShade=oShade,stackWeight=oStack,ripples=oRipples;
       int coatSlot=oSlot;

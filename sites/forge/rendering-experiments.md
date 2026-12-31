@@ -29,6 +29,12 @@ The normal tour still uses the established BitPulse format and sharing controls.
 
 Change one option in a candidate build. Compare both orders against repeated unchanged controls on the device, with the same eye dimensions, AA, browser, clocks and route. Confirm real use of the path. Inspect both eyes, shadows, reflections, moving viewpoints, edits, loading and context recovery. Compare tail latency and memory over a warm ten-minute run. Retain the original path when output differs or the gain falls within drift. The short laptop run alone cannot justify an engine-wide switch.
 
+## Finding a quality limit
+
+For each adjustable rendering optimization, start at the reference, then increase the savings in a local trial until the first clear visual failure. Keep one stronger sample as evidence. If the strongest trial still looks good, extend the range or document the hard limit. Step back, narrow the interval, and compare the best acceptable setting against the reference in both orders. Use a margin for motion and headset viewing. Keep settings with a repeatable frame-time benefit. Triangle counts alone cannot establish a speedup.
+
+Keep the camera, lighting, eye size and smoothing fixed. Share the reference, failure and selected views with matching close-ups. For terrain, include a distant silhouette against sky, ground under grazing light, roads, painted boundaries and the approach to a detail transition. Check slow turns and both eyes for cracks, shimmer and popping. Keep the original geometry for editing, support, collision and saves. Extreme samples stay in the test harness.
+
 ## Testing the 72 Hz target
 
 The shared startup setting is `renderDefaults.questPace`. It defaults to `full`. X10 alone accepts an explicit `pace` query and offers a profile choice in Travel. The restart button starts a new visit because Three creates the eye buffers when it attaches a session. Record local results before restarting. No setting is written to browser storage or to a recipe.
@@ -46,6 +52,7 @@ The trial has these tradeoffs.
 
 - Keep more terrain patches together within an 8 MiB ceiling for packed buffers and scratch. The per-frame upload allowance stays at 512 KiB. A longer view change can take several frames to populate. Source geometry keeps serving collision, shadows and editing. Larger packets may draw extra triangles.
 - Skip unchanged index prefixes. The upload comparison explicitly selects each method and restores the opening choice.
+- On natural ground with a known, positive layer count, compile just that layer stack. The shader key already changes when the count changes or the world returns to the older palette. Check color rounding at ridgelines and undo to a palette without layers.
 - Reuse a 257 × 257 mask texture for eligible distant natural ground. It occupies an otherwise idle sampler. It blends in from 22 to 34 metres and keeps live grain and heights. Painted regions, baking and unsupported material stacks use their existing rules. This is an approximation. Compare the mountain skyline and material boundaries before promotion.
 - In VR play only, scale the allowed far geometry error with the requested resolution up to the existing pressure cap. Keep exact paint, near distances, seam locks and simplifier constraints.
 - Keep the normal sun filtering on exteriors, moving lights and restored sunbeams. Use one sample for the dim remaining sun on fully baked, eligible Lambert receivers. Check shadow edges against the original. Skip concrete details beyond their support. The parallax and shaft controls are unchanged.

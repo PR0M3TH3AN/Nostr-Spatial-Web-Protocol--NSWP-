@@ -99,3 +99,31 @@ it("invalidates edited masks and returns the index slot during baking, grid, leg
   const dispose=vi.spyOn(t,"dispose");m.dispose();
   expect(dispose).toHaveBeenCalledOnce();
 });
+
+it("specializes only a counted natural stack, and restores the legacy shader on undo",()=>{
+  const m=weathered(new T.MeshLambertMaterial());
+  m.paint(original);
+  const legacy=m.customProgramCacheKey();
+  const base=compile(m).fragmentShader;
+  expect(base).toContain("if(forgeLandOn)");
+  const paint:Paint={...original,layers:[{material:"humus"},{material:"talus",slope:[30,90]}]};
+  m.land(paint);
+  const key=m.customProgramCacheKey(),version=m.version;
+  expect(key).not.toBe(legacy);
+  const stack=compile(m).fragmentShader;
+  expect(stack.includes("if(forgeLandOn)")).toBe(false);
+  expect(stack.includes("oGround=groundColor;")).toBe(false);
+  expect(stack).toContain("const int layers=2;");
+  expect(stack).toContain("int area=landSet;");
+  expect(stack).toContain("if(forgePainted)");
+  expect(stack).toContain("if(forgeRoadOn)");
+  m.land({...paint,layers:[{material:"humus"},{material:"talus",slope:[15,90]}]});
+  expect(m.version).toBe(version);
+  m.landFast(false);
+  expect(compile(m).fragmentShader).toBe(base);
+  m.landFast(true);
+  expect(m.customProgramCacheKey()).toBe(key);
+  m.land(original);
+  expect(m.customProgramCacheKey()).toBe(legacy);
+  expect(compile(m).fragmentShader).toBe(base);
+});
