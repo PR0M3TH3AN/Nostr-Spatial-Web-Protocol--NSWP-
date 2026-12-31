@@ -8,6 +8,8 @@ import { original } from "./catalog.js";
 import { carries } from "./light-programs.js";
 import { spacing, type RGB } from "./probe-grid.js";
 import { airPars, type AirVolume } from "./air-volume.js";
+import { envelope } from "./voxel/storeys.js";
+import { knots } from "./voxel/sketch.js";
 import { across, high, sites, bytes, byteOf, carryOver, coarse, columnOf, fieldAt, neutral, probeChunk, probePars, siteAt, stepOf, wallSize, type Field, type Light, type ProbeAnswer, type ProbeJob, type Source } from "./probe-field.js";
 import { sameGlass, stainedGlass } from "./stained.js";
 import type { Workshop } from "./fx.js";
@@ -64,6 +66,8 @@ export class LightingProbes {
   private again = 0;
   private failures = 0;
   private walls = new Float32Array(0);
+  private rooms: ProbeJob["rooms"];
+  private structure?: number;
   private sent = false;
   /** Shutters and lifts as the worker has them, where they were at the last look, and when the worker was last told. */
   private shutters: number[] = [];
@@ -156,7 +160,7 @@ export class LightingProbes {
         };
       }
       this.pending = asked;
-      if (!this.sent) { asked.job.walls = this.walls.slice(); this.sent = true; }
+      if (!this.sent) { asked.job.walls = this.walls.slice(); asked.job.rooms = this.rooms; this.sent = true; }
       const { heights, walls } = asked.job;
       this.worker.postMessage(asked.job, walls ? [heights.buffer, walls.buffer] : [heights.buffer]);
     } catch { this.fail(); }
@@ -275,7 +279,15 @@ export class LightingProbes {
     const list = b.coatings.shade.contacts.sources, closed = this.closed(fx, time), now = new Float32Array(wallSize * list.length + closed.length);
     now.set(closed, wallSize * list.length);
     list.forEach(({ p, half, cos, sin, tint }, i) => { this.color.setHex(tint); now.set([p.x, p.y, p.z, half.x, half.y, half.z, cos, sin, this.color.r, this.color.g, this.color.b], wallSize * i); });
-    if (now.length === this.walls.length && now.every((v, i) => v === this.walls[i])) return false;
+    if (this.structure === b.structureRevision && now.length === this.walls.length && now.every((v, i) => v === this.walls[i])) return false;
+    // Same volumes as Shade.cover. The worker keeps them until the structure changes.
+    if (this.structure !== b.structureRevision) {
+      this.structure = b.structureRevision;
+      this.rooms = b.state.blocks.filter(r => r.type === "room" && r.roof).map(r => {
+        const { x, y, z, w, h, d, frame } = r.sketch ? r : envelope(r);
+        return { x, y, z, w, h, d, frame, rim: r.sketch ? knots(r) : undefined };
+      });
+    }
     this.walls = now;
     this.sent = false;
     return true;
