@@ -19,6 +19,17 @@ export class LandLayers {
   readonly on = { value: false };
   private data = new Float32Array(LAND_FLOATS);
   get worldLayers(){return this.on.value?this.data[0]:0;}
+  // Up to four independent slope bands, a height gate on the top band,
+  // and an unconditional base. Only inspect the active world rows.
+  get simpleMasks(){
+    const n=this.worldLayers;
+    if(n<3||n>5)return false;
+    for(let i=0;i<n-1;i++){
+      const j=4+i*LAYER_FLOATS;
+      if(this.data[j+7]>0 || (i>0&&(this.data[j+4]>-1e4||this.data[j+5]<1e4)))return false;
+    }
+    return true;
+  }
   private gl?: WebGL2RenderingContext;
   /** Called as the material's program is made, and again after a lost context. */
   bind(renderer?: Pick<T.WebGLRenderer, "getContext">) {
@@ -51,21 +62,22 @@ export class LandLayers {
   }
 }
 
+const degrees=`sqrt(1.-x)*(89.9962+x*(-12.1533+x*(4.2548-1.0731*x)))`;
 export const landHeadGLSL = `
       uniform bool forgeLandOn;
       layout(std140) uniform ForgeLand{vec4 forgeLand[${LAND_FLOATS / 4}];};
       // Degrees from flat, for the up part of a normal: within a tenth of a degree, without the slow function.
       float forgeDegrees(float up){
         float x=min(abs(up),1.);
-        float d=sqrt(1.-x)*(89.9962+x*(-12.1533+x*(4.2548-1.0731*x)));
+        float d=${degrees};
         return up<0.?180.-d:d;
       }
 `;
 // The default and fixed-offset paths use exactly the same arithmetic,
-// order and early-out thresholds. Only the world count is specialized.
+// order and early-out thresholds. The world count and rule shape are specialized.
 // Artist edits still replace the data in the same uniform block.
-const accumulate=`
-          if(w>.002){
+const accumulate=(masked=false)=>`
+          if(${masked?"left>=.004&&":""}w>.002){
             left-=w;
             w*=share;
             vec4 f=forgeLand[at+5];
@@ -96,7 +108,7 @@ const shadeLayer=`
             if(b.w>0.)w=max(w,smoothstep(b.w-.23,b.w+.24,exposure));
             w*=left;
           }
-${accumulate}`;
+${accumulate()}`;
 const dynamicArea=`
         int layers=int(forgeLand[0][area]);
         int at=1+area*${maxGroundLayers * row};
@@ -107,10 +119,33 @@ const dynamicArea=`
           at+=${row};
         }`;
 
-// A cached slope mask replaces only the selection rule. The same
-// thresholds and grain, relief and ripple contributions apply at every
-// distance. Baking borrows the sampler, so keep the live world loop.
-function layerStack(n:number, cached=false){
+// Evaluate the independent slope rules together, before the sequential
+// coverage test. Keep scalar operation order, including height before
+// coverage. The open slope bounds saturate to one for all legal fades.
+function liveMasks(n:number){
+  const v="vec"+(n-1);
+  const column=(offset:number,channel:string)=>v+"("+Array.from({length:n-1},(_,i)=>
+    "forgeLand["+(1+i*row+offset)+"]."+channel).join(",")+")";
+  return `
+        ${v} ragged=edgeNoise*${column(2,"w")};
+        ${v} up=clamp(vUp+ragged,-1.,1.),x=min(abs(up),1.);
+        ${v} d=${degrees};
+        ${v} deg=mix(d,180.-d,lessThan(up,${v}(0.)));
+        ${v} k=clamp(min(deg-${column(0,"x")},${column(0,"y")}-deg)*${column(0,"z")}+.5,0.,1.);
+        k*=k*(3.-2.*k);
+        vec4 b=forgeLand[2];
+        if(b.x>-1e4||b.y<1e4){
+          float h=clamp(min(p.y+ragged.x*(8.+2./b.z)-b.x,b.y-p.y-ragged.x*(8.+2./b.z))*b.z+.5,0.,1.);
+          k.x*=h*(h*(3.-2.*h));
+        }
+        ${v} coverage=${column(0,"w")};
+        k*=clamp((coverage-patches)*5.+coverage,0.,1.);
+        masks.${"xyzw".slice(0,n-1)}=k;`;
+}
+
+// Baking borrows the sampler. With live masks, share one fixed-offset
+// color stack between the cached and exact decisions, even while baking.
+function layerStack(n:number, cached=false, vector=false){
   if(!n)return `
       for(int pass=0;pass<2;pass++){
         float share=pass==0?1.-landW:landW;
@@ -121,23 +156,30 @@ function layerStack(n:number, cached=false){
   // The first pass always uses area zero. Unroll it so the GPU can
   // address each row directly, including the unconditional bottom.
   const steps=Array.from({length:n},(_,i)=>`
-        if(left>=.004){
+        ${vector?"":"if(left>=.004)"}{
           const int i=${i},at=${1+i*row};
-          ${cached ? `
+          ${cached||vector ? `
           vec4 c=forgeLand[at+2];
           float w=left;
           ${i+1<n ? "w*=masks["+i+"];" : ""}
-          ${accumulate}` : shadeLayer}
+          ${accumulate(vector)}` : shadeLayer}
         }`).join("");
+  const masks=vector ? `
+        vec4 masks;
+        ${cached ? `if(forgeDistant){
+          ${cachedMasks.replace("vec4 masks=","masks=")}
+        }else` : ""}{
+          ${liveMasks(n)}
+        }` : cached ? cachedMasks : "";
   const world=`
       if(1.-landW>=.004){
         float share=1.-landW;
         const int layers=${n};
         float left=1.;
-        ${cached ? cachedMasks : ""}
+        ${masks}
         ${steps}
       }`;
-  const base=cached ? `
+  const base=cached&&!vector ? `
       if(forgeDistant){
         ${world}
       }else if(1.-landW>=.004){
@@ -158,8 +200,8 @@ function layerStack(n:number, cached=false){
  * One area's layers, from the top down until the pixel is covered. Two or three of eight are usually worked out, and
  * none of it reads a texture. Uses the noise and pattern names weathering.ts has at that place.
  */
-export function landSource(worldLayers:number,distant=false, cached=false, sparse=false){
-  const stack=layerStack(worldLayers,cached);
+export function landSource(worldLayers:number,distant=false, cached=false, sparse=false, vector=false){
+  const stack=layerStack(worldLayers,cached,vector);
   return `
       float grain=bed.g+seam.g-1.;
       float chip=smoothstep(.05,.22,abs(bed.r-seam.r));

@@ -115,11 +115,13 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   // its normals, so leave that uniform dynamic there and on the grid.
   let plain=false;
   const cached=()=>reducedTerrain && plain && !!layout() && !!distance?.active;
+  let masksEnabled=true;
+  const vector=()=>masksEnabled && plain && direct && land.simpleMasks;
   const setLand=(p:Paint)=>{
-    const before=layout(), wasCached=cached(), wasPlain=plain;
+    const before=layout(), wasCached=cached(), wasPlain=plain, wasVector=vector();
     land.set(p);
     plain=optimized && kind.x>=0 && !coating.groundActive;
-    if(layout()!==before || wasCached!==cached() || wasPlain!==plain)mat.needsUpdate=true;
+    if(layout()!==before || wasCached!==cached() || wasPlain!==plain || wasVector!==vector())mat.needsUpdate=true;
   };
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const regions={value:null as T.DataTexture|null},regionOn={value:false},regionWidth={value:64};
@@ -270,14 +272,14 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
-    (layout()?"-layers-"+layout():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+(optimized&&baking?"-baking":"")+maps();
+    (layout()?"-layers-"+layout():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+(vector()?"-vector":"")+(optimized&&baking?"-baking":"")+maps();
   mat.onBeforeCompile = (shader, renderer) => {
     const count=layout();
     // A nonzero count in the Quest program key guarantees a live layer
     // stack. setLand and landFast invalidate that key on any transition
     // to the legacy palette. Keep the uniform switch on the original path
     // because removing it can affect the last bit of color rounding.
-    const layers=optimized?landSource(count,!!distance,cached(),true):count?landSource(count):landGLSL;
+    const layers=optimized?landSource(count,!!distance,cached(),true,vector()):count?landSource(count):landGLSL;
     const ground=optimized && count ? "{"+layers+"}" : `
       if(forgeLandOn){
         ${layers}
@@ -618,6 +620,11 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       const before=layout();
       direct=on;
       if(layout()!==before)mat.needsUpdate=true;
+    },
+    landMasks(on:boolean){
+      const before=vector();
+      masksEnabled=on;
+      if(vector()!==before)mat.needsUpdate=true;
     },
     roads(texture:T.DataTexture|null,box?:MapBox){
       if(texture)texture.magFilter=texture.minFilter=T.LinearFilter;

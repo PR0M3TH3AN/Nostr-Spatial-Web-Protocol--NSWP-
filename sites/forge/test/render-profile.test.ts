@@ -67,13 +67,23 @@ it("reuses the slope cache without baking grain and restores live finishes on ed
   expect(code).toContain("w*=masks[1];");
   expect(code).not.toContain("w*=masks[2];");
   expect(code).toContain("if(forgeDistant)");
-  expect(code).toContain("int area=0;");
+  // The bake fallback uses the same fixed offsets and sequential stack.
+  expect(code).not.toContain("int area=0;");
+  expect(code).toContain("vec2 ragged=edgeNoise*vec2(forgeLand[3].w,forgeLand[9].w);");
+  expect(code.match(/w\*=masks\[1\];/g)).toHaveLength(1);
+  expect(code).toContain("masks=textureLod(forgeBakeIndex,maskUV,0.);");
+  expect(code.match(/vec4 masks\b/g)).toHaveLength(1); // the cached branch must assign the outer masks
   expect(code).toContain("int area=landSet;");
   expect(code).toContain("grainHeight=textureGrad(");
   expect(code).toContain("bump+=w*f.y;");
   expect(code).toContain("rippled+=w*forgeLand[at+4].w;");
   m.paint({...palette, finishes:{gray:{bump:45}}});
   expect(m.version).toBe(v);
+  m.landMasks(false);
+  expect(source()).toContain("int area=0;");
+  m.landMasks(true);
+  expect(source()).toBe(code);
+  expect(m.version).toBe(v+2);
   for (const paint of [
     {...palette, finishes:{rock:{bump:45}}},
     {...palette, finishes:{asphalt:{shine:22}}},
