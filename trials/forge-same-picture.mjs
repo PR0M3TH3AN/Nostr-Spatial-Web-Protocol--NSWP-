@@ -1,4 +1,4 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land|culling|batches|light|automatic]
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|pool|walls-once|outside|land|culling|batches|light|automatic]
 // LIGHT_BASELINE=1 with light tests the address switch and keeps old lighting in both pictures.
 // LAND_FINISH_BASELINE=1 keeps the old finish branch in both pictures of the land control run.
 // culling keeps the native ground shader and batching fixed. Each pose prints
@@ -14,7 +14,7 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline}) {
+function install({doors,pool,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
   const pack = batches && f.terrainBatches.begin;
@@ -105,7 +105,13 @@ function install({doors,once,outside,automatic,land,culling,batches,baseline,far
       // Compare against the exact individual tile draws, keeping the finish
       // fixed. Do not rebuild or flush the settled cache between pictures.
       if (batches) f.terrainBatches.begin = on ? pack : () => {};
-      ground.coating.groundActive = !culling && !batches && (!on || baseline);
+      const finish = !culling && !batches && (!on || baseline);
+      if (ground.coating.groundActive !== finish) {
+        ground.coating.groundActive = finish;
+        ground.land(f.blockout.palette(f.blockout.state));
+      }
+      // The reference has live bake samplers but no baked pages.
+      ground.bake.on.value = finish;
       f.terrainBatches.far.enabled = on && !farBaseline;
       return;
     }
@@ -119,7 +125,13 @@ function install({doors,once,outside,automatic,land,culling,batches,baseline,far
         f.roomView.fromOutside=name==="flooded" || on;
         plane.flooded=(!automatic && name==="flooded" || on) && !floodedBaseline;
       }
-      plane.inside = outside||on ? inside : undefined;
+      if (pool) {
+        const water = f.group.getObjectByName("forge-water").material;
+        if (on) water.defines.FG_STILL = 1;
+        else delete water.defines.FG_STILL;
+        water.needsUpdate = true;
+      }
+      plane.inside = outside||pool||on ? inside : undefined;
       plane.measure = "smaller"; // Same XR dimensions, no alternate-frame reuse.
       // Schedule a fresh ground iterator. A second use of the old iterator would omit terrain.
       f.surroundings.reflect(r, f.meshes.values(), f.localEye, 0);
@@ -146,7 +158,9 @@ function install({doors,once,outside,automatic,land,culling,batches,baseline,far
     r.render = function (s, c) {
       if (s !== scene || c !== drawnWith.camera || !r.xr.enabled) return render.call(this, s, c);
       r.render = render;
-      let walls, measureLand, plants;
+      let walls, measureLand, plants, poolDraws;
+      if (pool && !f.group.getObjectByName("forge-water")?.material.defines.FG_STILL)
+        throw Error("This sheet did not select the still shader");
       // Keep batching, finish, wind and pose fixed. Only switch the two
       // conservative culls off, on and back off inside this single frame.
       const crowns = new Map();
@@ -163,7 +177,12 @@ function install({doors,once,outside,automatic,land,culling,batches,baseline,far
             if (!walls[i].length) {
               const program = r.properties.get(m).currentProgram.program;
               const loc = gl.getUniformLocation(program, "coatOn");
-              if (!loc || gl.getUniform(program, loc) !== ground.coating.groundActive) throw Error("Stale land uniform");
+              const active = ground.coating.groundActive;
+              if (active ? !loc || gl.getUniform(program, loc) !== true : loc !== null)
+                throw Error("Stale land uniform");
+              for (const sampler of ["coatTable","coatStack","forgeBakeIndex","forgeBakeFine","forgeBakeCoarse"]) {
+                if (!!gl.getUniformLocation(program, sampler) !== active) throw Error("Unexpected binding for " + sampler);
+              }
             }
             const count = r.info.render.triangles - triangles;
             if (measureLand) countLand(sizes[i], eye, o, g, count);
@@ -173,6 +192,12 @@ function install({doors,once,outside,automatic,land,culling,batches,baseline,far
           if (once) {
             walls[i].push([o.id,0,r.info.render.triangles-triangles,!!o.wallSource,o.name==="forge-water"]);
             return result;
+          }
+          if (pool && o.name === "forge-water") {
+            const program = r.properties.get(m).currentProgram.program;
+            if ((gl.getAttribLocation(program, "impact") < 0) !== !!m.defines.FG_STILL)
+              throw Error("Wrong water program");
+            poolDraws[i]++;
           }
           if (doors||outside) { walls[i].push([o.id, 0, r.info.render.triangles-triangles]); return result; }
           const variant = sources.get(r.properties.get(m).currentProgram?.fragmentShader);
@@ -192,6 +217,7 @@ function install({doors,once,outside,automatic,land,culling,batches,baseline,far
           plants = [0, 0];
           for (const [tree, bounds] of crowns) tree.branches = on ? bounds : undefined;
         }
+        if (pool) poolDraws = [0,0];
         walls = [[], []];
         render.call(r, s, c);
         if (!capture) return;
@@ -215,6 +241,7 @@ function install({doors,once,outside,automatic,land,culling,batches,baseline,far
         if (doors) {
           if (plane.errors || plane.work || plane.reused || plane.status.water !== -2 || plane.status.share < 1)
             throw Error("Mirror unavailable or unsettled");
+          if (pool && !poolDraws.every(n => n > 0)) throw Error("No pool in one or both eyes");
           captures.push({ on, eyes: plane.count, calls: plane.calls, triangles: plane.triangles });
         }
         if (walls.some(a => !a.length)) throw Error("No verified draws in one or both eyes");
@@ -297,7 +324,7 @@ function install({doors,once,outside,automatic,land,culling,batches,baseline,far
   };
 }
 
-const [dist, out, mode, check] = process.argv.slice(2), doors = check === "doorways", once = check === "walls-once", automatic=check==="automatic", outside=check==="outside" || automatic;
+const [dist, out, mode, check] = process.argv.slice(2), pool = check === "pool", doors = pool || check === "doorways", once = check === "walls-once", automatic=check==="automatic", outside=check==="outside" || automatic;
 const againBaseline = process.env.FLOODED_AGAIN_BASELINE === "1";
 const floodedBaseline = process.env.FLOODED_MIRROR_BASELINE === "1";
 const farBaseline = process.env.LAND_FAR_BASELINE === "1";
@@ -330,9 +357,9 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline});
+  await page.evaluate(install, {doors,pool,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
-  const poses = automatic ? {
+  const poses = pool ? { flooded: { id: "flooded", pitch: -28 } } : automatic ? {
     desk:{id:"desk"}, corridor:{id:"corridor"}, control:{}, flooded:{id:"flooded",pitch:-28},
     yard:{id:"yard"}, road:{id:"road"}, mountain:{id:"mountain"},
     turn:{id:"mountain",turn:90}, ahead:{id:"mountain",forward:3}
@@ -414,6 +441,11 @@ try {
     if (doors) {
       const wet = pose.id === "flooded";
       assert.deepEqual(pair.captures.map(m => m.eyes), [2, wet ? 2 : 0, 2]);
+      if (pool) {
+        const [a,b,c] = pair.captures;
+        assert.deepEqual(a,c);
+        assert.deepEqual({...a,on:true},b);
+      }
       assert.ok(pair.captures[0].calls > 0 && pair.captures[1].calls <= pair.captures[0].calls);
     }
     if(outside && name==="flooded"){
