@@ -52,7 +52,7 @@ export class StereoDraw {
   private frame=0;
   readonly stats={oneEye:0,saved:0};
   constructor(private readonly perEye:boolean,private readonly batch:boolean){}
-  begin(group:T.Group,camera:T.Camera) {
+  begin(group:T.Group,camera:T.Camera,shadowPass=true) {
     this.end();
     this.stats.oneEye=this.stats.saved=0;
     if(!(camera instanceof T.ArrayCamera)||camera.cameras.length!==2)return;
@@ -64,20 +64,38 @@ export class StereoDraw {
     const groups=new Map<string,ViewInstances[]>();
     for(const m of group.children){
       if(!m.visible || m.children.length || !(m instanceof TerrainMesh || m instanceof ViewInstances) ||
-        m.castShadow || !m.frustumCulled || Array.isArray(m.material) || !m.material.visible || m.material.transparent)continue;
+        (m.castShadow && shadowPass) || Array.isArray(m.material) || !m.material.visible || m.material.transparent)continue;
       const studio=m instanceof ViewInstances;
+      if(!studio&&!this.perEye)continue;
       if(studio ? !m.staticStudio||m.count!==1||m.layers.mask!==1||m.submittedCount!==1 : m.layers.mask!==129)continue;
-      const bounds=studio?m.boundingBox:m.geometry.boundingBox;
-      if(!bounds||bounds.isEmpty())continue;
-      worldBounds(this.box,bounds,m.matrixWorld).expandByScalar(.01);
-      const a=l.intersectsBox(this.box), b=r.intersectsBox(this.box);
+      let a=false,b=false;
+      if(!m.frustumCulled){
+        // Packets disable automatic frustum culling. Their active members
+        // refer to exactly the selected index ranges for this submission.
+        const members=m.userData.members;
+        if(studio||m.name!=="forge-terrain-batch"||!Array.isArray(members))continue;
+        for(const part of members){
+          const bounds=part.geometry.boundingBox;
+          if(!bounds||bounds.isEmpty()){a=b=true;break;}
+          worldBounds(this.box,bounds,m.matrixWorld).expandByScalar(.01);
+          a ||= l.intersectsBox(this.box);
+          b ||= r.intersectsBox(this.box);
+          if(a&&b)break;
+        }
+      }else{
+        const bounds=studio?m.boundingBox:m.geometry.boundingBox;
+        if(!bounds||bounds.isEmpty())continue;
+        worldBounds(this.box,bounds,m.matrixWorld).expandByScalar(.01);
+        a=l.intersectsBox(this.box);
+        b=r.intersectsBox(this.box);
+      }
       if(!a&&!b)continue;
       if(this.perEye&&a!==b){
         this.masked.set(m,m.layers.mask);
         m.layers.mask=a?2:4;
         this.stats.oneEye++;
       }
-      if(!this.batch||!studio||!m.boundingSphere||m.instanceColor||m.morphTexture||
+      if(!this.batch||!studio||m.castShadow||!m.boundingSphere||m.instanceColor||m.morphTexture||
         !m.matrixWorld.equals(group.matrixWorld)||!m.material.depthWrite||!m.material.depthTest)continue;
       const g=m.geometry;
       if(g.drawRange.start||g.drawRange.count!==Infinity||g.groups.length||g.attributes.instanceMatrix||

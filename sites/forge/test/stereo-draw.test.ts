@@ -85,3 +85,26 @@ it("combines stable visible pieces by finish and preserves instance-space shader
   pass.clear();
   expect(g.children).toHaveLength(5);
 });
+it("checks actual shadow refreshes and all active terrain members for an eye-only packet",()=>{
+  const g=new T.Group(),m=new T.MeshStandardMaterial(),xr=eyes();
+  function terrain(x:number){
+    const t=new TerrainMesh(new T.BoxGeometry(.01,.01,.01).translate(x,0,-2),m);
+    t.geometry.computeBoundingBox();
+    return t;
+  }
+  const left=terrain(-2),right=terrain(2),packet=terrain(0);
+  left.castShadow=true;
+  packet.name="forge-terrain-batch";
+  packet.frustumCulled=false;
+  packet.userData.members=[left];
+  g.add(left,packet);
+  const pass=new StereoDraw(true,false);
+  pass.begin(g,xr,true);
+  expect([left.layers.mask,packet.layers.mask]).toEqual([129,2]);
+  pass.end();
+  packet.userData.members.push(right);
+  pass.begin(g,xr,false);
+  expect([left.layers.mask,packet.layers.mask]).toEqual([2,129]);
+  pass.end();
+  expect(left.layers.mask).toBe(129);
+});

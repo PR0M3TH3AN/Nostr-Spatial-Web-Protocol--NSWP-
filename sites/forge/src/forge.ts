@@ -75,7 +75,7 @@ import { cornersCarry } from "./pixel-work.js";
 import { cantDraw } from "./cant-draw.js";
 import { openThings } from "./things-choice.js";
 import {FrameBudget} from "./frame-budget.js";
-import {questBudget, terrainPressure as terrainLoadFor} from "./quest-budget.js";
+import {fullSizeCuts, questBudget, terrainPressure as terrainLoadFor} from "./quest-budget.js";
 import {TestClock} from "./test-readout.js";
 import {ViewSample,terrainDetail} from "./detail.js";
 import { scaleGuide } from "./scale-guide.js";
@@ -421,6 +421,7 @@ export class Forge {
   readonly frameBudget=new FrameBudget(questBudget);
   private readonly budgetEye=new THREE.Vector3();
   private terrainLoad=0;
+  private terrainXR=false;
   private readonly terrainSample=new ViewSample();
   private readonly terrainBatches=new TerrainBatches();
   private readonly floorCover=new FloorCover();
@@ -568,8 +569,11 @@ export class Forge {
     const {fine,shade}=this.blockout.coatings,travelled=this.budgetEye.distanceTo(this.localEye)>4;
     this.budgetEye.copy(this.localEye);
     if(!this.inXR || !this.playing || !this.ready || travelled || fine?.preparing || shade.programs.preparing)budget.arrive();
-    const targetLoad=terrainLoadFor(budget.level,this.inXR && this.playing);
-    if(targetLoad!==this.terrainLoad){
+    const terrainXR=this.inXR && this.playing;
+    const targetLoad=terrainLoadFor(budget.level,terrainXR);
+    // A stationary switch back to editing must restore the ordinary cuts.
+    if(targetLoad!==this.terrainLoad || (fullSizeCuts && terrainXR!==this.terrainXR)){
+      this.terrainXR=terrainXR;
       this.terrainLoad=targetLoad;
       this.terrainSample.invalidate();
     }
@@ -605,7 +609,7 @@ export class Forge {
       for(const m of this.meshes.values()){
         const g=m.geometry;
         const previous=g.drawRange.start;
-        terrainDetail(g,eye,this.terrainLoad,this.inXR && this.playing);
+        terrainDetail(g,eye,this.terrainLoad,terrainXR);
         if(previous!==g.drawRange.start)this.terrainBatches.dirty=true;
         if(g.drawRange.start)stats.reduced++;
         stats.triangles+=g.drawRange.count/3;
@@ -6455,7 +6459,8 @@ export class Forge {
       if(this.stereoDraw){
         if(renderer.xr.isPresenting&&renderer.xr.enabled&&this.playing&&this.ready&&this.group.visible&&
            !preview&&!this.view.active&&!this.viewOnMap&&!this.busyDrawing&&!this.transitioning&&!this.kit.scene.overrideMaterial)
-          this.stereoDraw.begin(this.group,camera);
+          this.stereoDraw.begin(this.group,camera,renderer.shadowMap.enabled&&
+            (renderer.shadowMap.autoUpdate||renderer.shadowMap.needsUpdate));
         else this.stereoDraw.clear();
       }
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
