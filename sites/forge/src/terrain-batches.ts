@@ -33,8 +33,12 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
   const { chunkCells, cellMm } = grid;
   const span = Number(tile?.[1]) || (chunkCells * cellMm) / 1000;
   g.boundingSphere = new T.Sphere(new T.Vector3(cx + 0.5, cy + 0.5, cz + 0.5).multiplyScalar(span), (span * Math.sqrt(3)) / 2 + 0.001);
-  if (data.bounds) g.boundingBox = new T.Box3(
-    new T.Vector3().fromArray(data.bounds), new T.Vector3().fromArray(data.bounds, 3),
+  // A list that came from a worker keeps its numbers as loose objects. Three reads its matrices with the same few lines as
+  // `fromArray`, and after one such list V8 kept every matrix of the page that way too: each sum then made garbage. So no list
+  // from a worker goes into a three.js `fromArray`.
+  const b=data.bounds;
+  if (b) g.boundingBox = new T.Box3(
+    new T.Vector3(b[0], b[1], b[2]), new T.Vector3(b[3], b[4], b[5]),
   ).expandByScalar(.001);
   if(tile && g.boundingBox)g.boundingBox.getBoundingSphere(g.boundingSphere);
   const m = new TerrainMesh(g, material);
