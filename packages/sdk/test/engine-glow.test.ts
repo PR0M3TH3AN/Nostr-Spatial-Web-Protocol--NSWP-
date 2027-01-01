@@ -7,7 +7,8 @@ import { doorGlowOf } from "@nswp/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const g = globalThis as Record<string, unknown>;
-const picture = new TextEncoder().encode("the Gallery's soft picture");
+// The Gallery's soft picture, as far as anything here reads it: a PNG's header, 256 by 128.
+const picture = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 0, 0, 0, 0, 128]);
 const hash = bytesToHex(sha256(picture));
 /** The far room the stand-in canvas reads: a warm orange, in 0 to 255. */
 const ORANGE = [220, 140, 60];

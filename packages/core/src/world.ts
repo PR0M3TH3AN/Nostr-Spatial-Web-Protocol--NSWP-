@@ -20,6 +20,7 @@ import {
   type Discovery,
   type ItemsRule,
 } from "./constants.js";
+import { pictureSize } from "./glb.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { PreviewType } from "./constants.js";
@@ -526,6 +527,10 @@ export function checkPreviewBytes(preview: Preview, bytes: Uint8Array): PreviewC
   const max = PREVIEW_LIMITS[preview.type].bytes;
   if (bytes.length > max) return { ok: false, code: "preview_too_large", message: `The preview file is larger than ${max} bytes.` };
   if (bytesToHex(sha256(bytes)) !== preview.sha256) return { ok: false, code: "preview_hash_mismatch", message: "The preview file doesn't match the hash in the announcement." };
+  // What an announcement says of a picture's size is its maker's word, and a few bytes can unpack to a gigabyte.
+  const size = pictureSize(bytes);
+  const most = PREVIEW_LIMITS[preview.type];
+  if (!size || size[0] > most.width || size[1] > most.height) return { ok: false, code: "preview_too_large", message: `The preview isn't a WebP, JPEG or PNG of at most ${most.width}x${most.height}.` };
   return { ok: true };
 }
 

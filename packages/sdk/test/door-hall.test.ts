@@ -41,8 +41,10 @@ afterEach(() => {
   delete g.Image;
 });
 
+/** A PNG's header, 256 by 128: small enough for either kind of picture. */
+const HEADER = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 1, 0, 0, 0, 0, 128];
 /** A picture's bytes: its own for each address (and each test). */
-const bytesOf = (url: string) => new TextEncoder().encode(`${url}#${salt}`);
+const bytesOf = (url: string) => new Uint8Array([...HEADER, ...new TextEncoder().encode(`${url}#${salt}`)]);
 const pictureAt = (i: number) => `https://pictures.example/${i}.webp`;
 const door = (i: number, o: Partial<HallDoor> = {}): HallDoor => ({ destination: { url: `https://world-${i}.example/` }, label: `World ${i}`, picture: { url: pictureAt(i), sha256: bytesToHex(sha256(bytesOf(pictureAt(i)))) }, pictureNow: true, ...o });
 /**
@@ -384,6 +386,30 @@ describe("a hall of doors", () => {
     const standing = hall.gates().map((gate) => hall.doorOf(gate)!.picture!.url);
     expect(standing.some((url) => !url.startsWith("https://pictures.example/"))).toBe(true);
     expect(hall.info().pictures).toBeLessThan(hall.info().gates);
+    hall.dispose();
+  });
+
+  it("never decodes a picture that is larger than its kind may be, whatever its announcement says: a few bytes can unpack to a gigabyte", async () => {
+    const { createDoorHall, hallPicturesInfo } = await import("../src/door-hall.js");
+    const at = (i: number) => `https://large.example/${i}.webp`;
+    // Its own hash is right and it is 24 bytes and a name long: only its header says 16383 by 16383.
+    const large = (url: string) => {
+      const bytes = bytesOf(url);
+      new DataView(bytes.buffer).setUint32(16, 16383);
+      new DataView(bytes.buffer).setUint32(20, 16383);
+      return bytes;
+    };
+    const f = feeder({ doorOf: (i) => door(i, { picture: { url: at(i), sha256: bytesToHex(sha256(large(at(i)))) } }) });
+    let fetched = 0;
+    const fetchFn = (async (url: string) => (fetched++, { ok: true, arrayBuffer: async () => large(String(url)).buffer })) as unknown as typeof fetch;
+    const before = hallPicturesInfo().kept;
+    const hall = createDoorHall({ feed: f.feed, fetch: fetchFn });
+    for (let i = 0; i < 30; i++) {
+      hall.update(0.1, head(0));
+      await settled(hall);
+    }
+    expect(fetched).toBeGreaterThan(0);
+    expect(hallPicturesInfo().kept).toBe(before);
     hall.dispose();
   });
 

@@ -4,6 +4,10 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A door's picture is measured before it is drawn** (core `checkPreviewBytes`, sdk `door-hall.ts`). What an announcement says of a picture's size is its maker's word: a WebP of 38 bytes, with a right hash, can
+  unpack to a gigabyte on a headset. The size is now read from the picture's own first bytes, and one larger than its kind may be (`PREVIEW_LIMITS`), or that isn't a WebP, JPEG or PNG, is left: the doorway stays as
+  water. Nothing to do for a world whose pictures are within the limits.
+
 ## 0.189.0
 
 - **The kit's plugin, cut for kit 0.189.0** (`plugins/bitportal-kit/`, version 0.189.0): nothing in it changed since kit 0.188.0, so there is nothing new to publish.

@@ -29,7 +29,7 @@
  * toward the mouth, and the first page is asked for again. Where motion is turned down, all of it is in place at once.
  */
 import * as THREE from "three";
-import { checkPreviewBytes, doorGlowOf, findable, hasEventShape, LED_THROUGH, PREVIEW_LIMITS, type FoundThrough, type NostrEvent, type PortalDestination } from "@nswp/core";
+import { checkPreviewBytes, doorGlowOf, findable, hasEventShape, LED_THROUGH, pictureSize, PREVIEW_LIMITS, type FoundThrough, type NostrEvent, type PortalDestination } from "@nswp/core";
 import { mayFetchUnasked } from "./unasked.js";
 import { DOOR_SPACING, PORTAL_HEIGHT, PORTAL_WIDTH } from "./gate-size.js";
 import { createFarNames, type FarNames } from "./far-names.js";
@@ -345,6 +345,8 @@ function pictureStore(o: { keptMost: number; size: { width: number; height: numb
   /** A picture's bytes against its hash and its kind's ceiling: by the browser's own hashing where it has it, which keeps the page's thread free. */
   const matches = async (url: string, sha: string, bytes: Uint8Array): Promise<boolean> => {
     if (bytes.length > PREVIEW_LIMITS[o.type].bytes) return false;
+    const size = pictureSize(bytes);
+    if (!size || size[0] > PREVIEW_LIMITS[o.type].width || size[1] > PREVIEW_LIMITS[o.type].height) return false;
     const subtle = globalThis.crypto?.subtle;
     if (subtle) return hex(await subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>)) === sha.toLowerCase();
     return checkPreviewBytes({ url, type: o.type, sha256: sha }, bytes).ok;

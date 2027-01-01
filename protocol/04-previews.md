@@ -62,6 +62,10 @@ instead of it ([`doors-come-to-be-seen`](../docs/plans/doors-come-to-be-seen.md)
 - **The hash is required.** It is inside the signed announcement. A client
   checks the bytes it received against it and refuses a mismatch, so any
   mirror can serve the file.
+- **The size is read from the picture itself.** The size in the tag is its
+  maker's word, and a few bytes can unpack to a gigabyte. Before it draws a
+  picture, a client reads its size from the file's own first bytes, and
+  refuses one larger than its type may be.
 - **Not from the world's own server while it is only listed.** Loading a
   picture tells its host that someone is looking. A client fetches a listed
   world's preview from a mirror or content-addressed storage, never from the

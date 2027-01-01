@@ -64,6 +64,16 @@ const manifestFor = (pubkey: string, url = "https://museum.example/world") => ({
   worlds: { "example-museum": { entry: { url, modes: ["immersive-vr"] }, entry_points: ["main-entrance"] } },
 });
 
+/** A picture's first bytes (a PNG's header, saying how large it is), then whatever else. */
+const pngOf = (width: number, height: number, rest: Uint8Array = new Uint8Array(0)): Uint8Array => {
+  const head = new Uint8Array(24 + rest.length);
+  head.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(head.buffer).setUint32(16, width);
+  new DataView(head.buffer).setUint32(20, height);
+  head.set(rest, 24);
+  return head;
+};
+
 describe("events", () => {
   it("signs and verifies, and rejects tampering", () => {
     const e = finalizeEvent(museum(), TEST_KEY_1, ZERO_AUX);
@@ -396,12 +406,27 @@ describe("previews (spec §5.8)", () => {
   });
 
   it("checks fetched bytes against the hash and the size ceiling", () => {
-    const bytes = new TextEncoder().encode("not really an image");
+    const bytes = pngOf(1280, 720);
     const real = "5bd6045b14f5cc06a8ab08f0f9ea76d0a8eb53a30a1d5cb5e2ed5a0a1b1dbe0a";
     const sha = createHash("sha256").update(bytes).digest("hex");
     expect(checkPreviewBytes({ url: "https://b.example/a", type: "flat", sha256: sha }, bytes)).toEqual({ ok: true });
     expect(checkPreviewBytes({ url: "https://b.example/a", type: "flat", sha256: real }, bytes)).toMatchObject({ ok: false, code: "preview_hash_mismatch" });
     expect(checkPreviewBytes({ url: "https://b.example/a", type: "flat", sha256: sha }, new Uint8Array(600 * 1024))).toMatchObject({ ok: false, code: "preview_too_large" });
+  });
+
+  it("goes by how large a picture is, not by what its announcement says: a few bytes can unpack to a gigabyte", () => {
+    const check = (type: "pano" | "flat" | "pano-soft", bytes: Uint8Array) => checkPreviewBytes({ url: "https://b.example/a", type, sha256: createHash("sha256").update(bytes).digest("hex") }, bytes);
+    for (const type of ["pano", "flat", "pano-soft"] as const) {
+      const { width, height } = PREVIEW_LIMITS[type];
+      expect(check(type, pngOf(width, height))).toEqual({ ok: true });
+      expect(check(type, pngOf(width + 1, height))).toMatchObject({ ok: false, code: "preview_too_large" });
+      expect(check(type, pngOf(width, height + 1))).toMatchObject({ ok: false, code: "preview_too_large" });
+    }
+    // The smallest WebP there is (lossless), saying 16383 x 16383: 38 bytes, and a gigabyte once drawn.
+    const webp = new Uint8Array(38);
+    webp.set([0x52, 0x49, 0x46, 0x46, 30, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4c, 17, 0, 0, 0, 0x2f, 0xfe, 0xbf, 0xff, 0x0f]);
+    expect(check("pano", webp)).toMatchObject({ ok: false, code: "preview_too_large" });
+    expect(check("flat", new TextEncoder().encode("not really a picture at all, only words"))).toMatchObject({ ok: false, code: "preview_too_large" });
   });
 
   it("a world owes the picture its doors show: a 360° still wherever there is somewhere to stand", () => {
@@ -433,7 +458,7 @@ describe("previews (spec §5.8)", () => {
   });
 
   it("holds a soft picture to its own ceiling, 16 KB, and its hash", () => {
-    const bytes = new Uint8Array(4 * 1024).fill(7);
+    const bytes = pngOf(256, 128, new Uint8Array(4 * 1024).fill(7));
     const sha = createHash("sha256").update(bytes).digest("hex");
     expect(PREVIEW_LIMITS["pano-soft"]).toEqual({ width: 256, height: 128, bytes: 16 * 1024 });
     expect(checkPreviewBytes({ url: "https://b.example/s.webp", type: "pano-soft", sha256: sha }, bytes)).toEqual({ ok: true });
