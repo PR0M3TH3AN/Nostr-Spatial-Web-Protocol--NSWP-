@@ -58,10 +58,15 @@ class Floor {
       }
     }
   }
+  /** Pieces of hill looked up since this was last set to nought: each takes long enough to look at the clock after it. */
+  fresh=0;
   top(i:number,j:number){
     const k=i+j*this.n;
-    if(Number.isNaN(this.base[k]))this.base[k]=Math.min(this.cuts[k]!,
-      hillRange(this.r,i*step-this.half-.5,j*step-this.half-.5,step+1)[0]/1000)-.32;
+    if(Number.isNaN(this.base[k])){
+      this.fresh++;
+      this.base[k]=Math.min(this.cuts[k]!,
+        hillRange(this.r,i*step-this.half-.5,j*step-this.half-.5,step+1)[0]/1000)-.32;
+    }
     return this.base[k]!;
   }
   // One cross section whose entire footprint is inside opaque ground
@@ -99,7 +104,9 @@ function* possible(g:T.BufferGeometry,r:Recipe,level:number,lift:number){
     for(let b=floor.at(z);b<=floor.at(v);b++)for(let c=floor.at(x);c<=floor.at(u);c++){
       const key=c+b*floor.n;
       if(Math.max(Math.abs(x),Math.abs(u),Math.abs(z),Math.abs(v))>floor.half)return;
-      if(top<floor.top(c,b))continue;
+      const buried=top<floor.top(c,b);
+      if(floor.fresh){floor.fresh=0;yield;}
+      if(buried)continue;
       const old=cells.get(key);
       if(old)old.top=Math.max(old.top,top);
       else cells.set(key,{x:c*step-floor.half,z:b*step-floor.half,top});
@@ -114,12 +121,13 @@ function* possible(g:T.BufferGeometry,r:Recipe,level:number,lift:number){
 const reaches=[{side:.4,up:.12},{side:.12,up:.025}] as const;
 
 export class OutsideWater {
-  get preparing(){return !!this.work||this.waiting;}
+  get preparing(){return !this.resting&&(!!this.work||this.waiting);}
   private walls?:Blockout["roomGeometry"];
   private solids=new Solids([]);
   private work?:ReturnType<typeof possible>;
   private map?:{floor:Floor;other:T.Box3;cells:Patch[]};
   private recipe?:Recipe;
+  private resting=true;
   private original?:T.BufferGeometry;
   private source?:T.BufferGeometry;
   private level=0;
@@ -147,17 +155,21 @@ export class OutsideWater {
     return both;
   }
   current(recipe:Recipe|undefined,water:Blockout["water"],walls:Blockout["roomGeometry"]){
-    return !!recipe&&recipe===this.recipe&&this.walls?.parts===walls.parts&&this.walls.plans===walls.plans&&
+    return !!recipe&&!this.resting&&recipe===this.recipe&&this.walls?.parts===walls.parts&&this.walls.plans===walls.plans&&
       water.stillSheet?.matrix.equals(identity)&&this.original===water.stillSheet.geometry&&
       this.level===water.stillLevel&&this.lift===water.mirrorRise-.056;
   }
   prepare(recipe:Recipe|undefined,sheet:T.Mesh|undefined,level:number|undefined,lift:number,walls?:Blockout["roomGeometry"],original?:T.BufferGeometry){
+    // No drawing: the ground is being fetched or edited, as happens every few steps of a walk. Nothing is left out meanwhile, but what was
+    // worked out stays, since as a rule the same drawing comes back. Any other is found out below.
+    this.resting=!recipe;
+    if(!recipe)return;
     this.original=original;
     if(this.walls?.parts!==walls?.parts||this.walls?.plans!==walls?.plans){
       this.walls=walls;this.solids=new Solids(walls?panels(walls).slice(0,48):[]);this.forget();
     }
-    const half=recipe?.boundsMm[3];
-    if(!recipe||!half||half>320000||half%1000||recipe.grid.cellMm>250||
+    const half=recipe.boundsMm[3];
+    if(!half||half>320000||half%1000||recipe.grid.cellMm>250||
        recipe.boundsMm[0]!==-half||recipe.boundsMm[2]!==-half||recipe.boundsMm[5]!==half||
        !sheet||!sheet.matrix.equals(identity)||level===undefined||recipe.studio?.motion?.ground===false||recipe.studio?.ocean||
        sheet.geometry.groups.length||!sheet.geometry.index||level-lift<recipe.boundsMm[1]/1000+.5){
@@ -181,7 +193,7 @@ export class OutsideWater {
     }
   }
   hidden(model:T.Object3D,eyes:T.Camera[],view:{intersectsBox(b:T.Box3):boolean},bank?:Bank){
-    if(!this.map||!eyes.length)return false;
+    if(this.resting||!this.map||!eyes.length)return false;
     const {floor,other,cells}=this.map,area=bank?.surface,{mid,eye}=this;
     this.inverse.copy(model.matrixWorld).invert();
     mid.set(0,0,0);
