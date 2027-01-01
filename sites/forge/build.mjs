@@ -12,7 +12,7 @@ import { grove } from "./grove.mjs";
 import { orchard } from "./orchard.mjs";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampBuild, stampPage, buildWorldEvent } from "@nswp/core";
+import { KIT_VERSION, parseManifest, parseWorldEvent, verifyOrigin, stampBuild, stampPage, buildWorldEvent, loadedAtStart, preloadCode } from "@nswp/core";
 import { build } from "esbuild";
 import { CHUNK, SHEETS, keepForGood, PREVIEW } from "./kept-for-good.mjs";
 import { appendFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -197,8 +197,10 @@ const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-
 // The dev world's doors, one list for its page (/dev/) and for the menu page in My Worlds. They lead to the tour's stops.
 const doors = !x10 && tour && !shooting && !preview && !actingAt ? await devList({ dir, root, out, common, sites: config, world }) : null;
 const terrainVersion = createHash("sha256").update(readFileSync(join(out, "forge-worker.js"))).digest("hex").slice(0, 16);
-await build({
+const page = await build({
   ...common,
+  metafile: true,
+  absWorkingDir: out,
   entryPoints: { app: join(dir, "src", preview ? "preview-entry.ts" : "main.ts") },
   ...(preview ? {plugins:[{
     name:"standalone-preview",
@@ -273,6 +275,8 @@ writeFileSync(
 </html>
 `,
 );
+// The files the page starts with are asked for together with its script, not after it, as every other world's are (core preload-code.ts).
+if (!vehicle) writeFileSync(join(out,"index.html"),preloadCode(readFileSync(join(out,"index.html"),"utf8"),loadedAtStart(page.metafile.outputs,"app.js").map(file=>"./"+file)));
 // Live Studio and cast pictures, plus the standalone comparison.
 if (!x10 && process.argv.includes("--far")) {
   await build({...common,entryPoints:["far-page","far-worker","far-live-worker"].map(name=>join(dir,"src",name+".ts")),outdir:out});
