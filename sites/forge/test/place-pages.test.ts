@@ -51,3 +51,22 @@ it("bakes Bellwater's interiors and outdoor light together under stable room IDs
   expect(row(1,1)[3]).toBe(span[1]);
   place.dispose();
 });
+
+it("uses the per-vertex air search only for unresolved furniture and wall lighting",()=>{
+  // The same padding used for doorway neighbours must guard individual
+  // and grouped slots, including the first slot and a live room.
+  const gap=placeVertex.match(/max\(under\[k\],over\[k\]\)<([.0-9]+)/)?.[1];
+  expect(gap).toBeDefined();
+  expect(placeVertex).toContain(`if(any(greaterThan(max(a.xyz-p,p-b.xyz),vec3(${gap}))))continue;`);
+  const piece=placeVertex.slice(placeVertex.indexOf("bool fgPiecePlaced("),placeVertex.indexOf("void fgPlaceLamps("));
+  expect(piece).toContain("if(!fgPlaceOn||origin.x>1e8)return false;");
+  expect(piece).toContain("fgPlaceBound(1,home).w<=0.)return false;");
+  expect(piece).not.toContain("fgPlaceAir(");
+  expect(piece).toContain("fgPlaceB=vec4(float(int(of.w)>>7),0.,0.,0.)");
+  expect(placeVertex).toContain("if(!fgPiecePlaced(origin))fgPlaceAir(p,n);");
+  const plane=placeVertex.slice(placeVertex.indexOf("void fgPlanePlaced("),placeVertex.indexOf("bool fgPiecePlaced("));
+  expect(plane).not.toContain("fgPlaceAir(p,n);");
+  expect(plane).toContain("if(room<0){fgPlaceRoom=fgPlaceIn(p+n*.06);fgPlaceK=room;return;}");
+  expect(plane.indexOf("if(i==0&&abs(n.y)>.5)continue;")).toBeGreaterThan(0);
+  expect(plane.indexOf("if(i==0&&abs(n.y)>.5)continue;")).toBeLessThan(plane.indexOf("int at=fgPlaceIn(e);"));
+});

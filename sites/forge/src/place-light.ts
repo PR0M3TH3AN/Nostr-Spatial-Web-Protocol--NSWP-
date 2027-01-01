@@ -65,7 +65,9 @@ int fgPlaceIn(vec3 p){
   for(int slot=0;slot<${placeRooms};slot++){
     vec4 a=fgPlaceMin[slot],b=fgPlaceMax[slot];
     bool group=a.w<0.;
-    if(group&&any(greaterThan(max(a.xyz-p,p-b.xyz),vec3(${gap}))))continue;
+    // A single room has the same doorway margin as a group. Beyond
+    // it the room can neither contain p nor contribute a doorway side.
+    if(any(greaterThan(max(a.xyz-p,p-b.xyz),vec3(${gap}))))continue;
     int first=group?int(-a.w)-1:slot,end=group?int(b.w):slot+1;
     for(int i=first;i<end;i++){
       vec4 lo=group?fgPlaceRow(0,i):a,hi=group?fgPlaceRow(1,i):b;
@@ -88,8 +90,10 @@ void fgPlaceAir(vec3 p,vec3 n){
   fgPlaceK=fgPlaceRoom<0?fgPlaceRoom:7;
 }
 void fgPlanePlaced(vec3 p,vec3 n){
-  fgPlaceAir(p,n);
-  if(!fgPlaceOn)return;
+  // The face lookup supplies its own room. Only an unresolved face
+  // still needs the corner's air room for its lamp and split-face state.
+  fgPlaceA=fgPlaceB=vec4(0.);
+  if(!fgPlaceOn){fgPlaceK=fgPlaceRoom=-2;return;}
   #ifdef USE_INSTANCING
   vec3 c=instanceMatrix[3].xyz;
   c+=n*dot(p-c,n);
@@ -103,11 +107,12 @@ void fgPlanePlaced(vec3 p,vec3 n){
   // looks at the same places in the same order. Each pixel then takes its own side (fgPlaceHere).
   vec3 reach=abs(p-c);
   for(int i=0;i<7&&fgPlacePast==-2;i++){
+    if(i==0&&abs(n.y)>.5)continue;
     vec3 e=c+n*${before};
     if(i>0){int k=(i-1)/2;if(reach[k]<.1)continue;e[k]+=(i%2==0?1.:-1.)*(reach[k]-.05);}
     int at=fgPlaceIn(e);
     // Straight ahead only the open air counts: a cupboard's back is close to the next room, too.
-    if(i==0&&(abs(n.y)>.5||at>=0&&at<fgPlaceInner))continue;
+    if(i==0&&at>=0&&at<fgPlaceInner)continue;
     // Directly outside a recessed face: look up its outdoor sheet, not the coarse air.
     // If the ends disagree, the split-face check below still chooses per pixel.
     if(i==0&&room>=0&&room<fgPlaceInner&&at>=fgPlaceInner){room=at;continue;}
@@ -119,7 +124,7 @@ void fgPlanePlaced(vec3 p,vec3 n){
     return;
   }
   #endif
-  if(room<0){fgPlaceK=room;return;}
+  if(room<0){fgPlaceRoom=fgPlaceIn(p+n*.06);fgPlaceK=room;return;}
   fgPlaceRoom=room;fgPlaceK=7;
   vec3 a=abs(n);
   int k=a.x>.999?0:a.y>.999?1:a.z>.999?2:-1;
@@ -140,16 +145,17 @@ void fgPlanePlaced(vec3 p,vec3 n){
     near=off;fgPlaceK=k+(entry.z>0.?3:0);fgPlaceA=at;fgPlaceB=of;
   }
 }
-void fgPiecePlaced(vec3 origin,vec3 p,vec3 n){
-  fgPlaceAir(p,n);
-  if(!fgPlaceOn||origin.x>1e8)return;
+// A baked piece already knows its room. Resolve by origin first so
+// its vertices only search the room bounds if the page cannot be used.
+bool fgPiecePlaced(vec3 origin){
+  if(!fgPlaceOn||origin.x>1e8)return false;
   ivec3 cell=ivec3(floor(origin*20.+fgPlaceHash.x));
   int slot=((cell.x*73+cell.y*179+cell.z*283)*int(fgPlaceHash.y)>>int(fgPlaceHash.z))&${slots - 1};
   vec4 of=fgPlacePage(fgPlaceAt.z+2*slot);
   int home=(int(of.w)&127)-1;
-  if(home<0||distance(of.xyz,origin)>.004||fgPlaceBound(1,home).w<=0.)return;
+  if(home<0||distance(of.xyz,origin)>.004||fgPlaceBound(1,home).w<=0.)return false;
   fgPlaceK=6;fgPlaceA=fgPlacePage(fgPlaceAt.z+2*slot+1);
-  fgPlaceRoom=home;fgPlaceB.x=float(int(of.w)>>7);
+  fgPlaceRoom=home;fgPlaceB=vec4(float(int(of.w)>>7),0.,0.,0.);
   // A negative depth tags a piece with a shorter list. Restore its true
   // depth even in the comparison shader. Spanning pieces keep their range.
   if(fgPlaceA.w<0.){
@@ -157,6 +163,7 @@ void fgPiecePlaced(vec3 origin,vec3 p,vec3 n){
     fgPlaceA.w=float(bits&255);
     fgPlaceB=vec4(-float((bits&~255)|(int(of.w)>>7)),of.xyz);
   }
+  return true;
 }
 // Few corners and many pixels: a wall's corners bring the numbers of their room's lamp along.
 #ifdef FG_LAMPS
@@ -179,7 +186,7 @@ void fgPlaceAround(){
   fgPlaceKs|=(fgPlacePast<0?1:fgPlacePast<fgPlaceInner?9:17)<<5;fgPlaceRooms|=(fgPlacePast+2)<<6;
 }
 void fgSharePlane(vec3 p,vec3 n){fgPlanePlaced(p,n);fgPlaceLamps();fgPlaceAround();}
-void fgSharePiece(vec3 origin,vec3 p,vec3 n){fgPiecePlaced(origin,p,n);fgPlaceLamps();fgPlaceAround();}
+void fgSharePiece(vec3 origin,vec3 p,vec3 n){if(!fgPiecePlaced(origin))fgPlaceAir(p,n);fgPlaceLamps();fgPlaceAround();}
 // A sketch extends to the outer edge of its walls. Even all three corners
 // of a floor or ceiling triangle can be outside its room. Carry both sides
 // just as for a long wall, so the outdoor strip still gets outdoor light.
