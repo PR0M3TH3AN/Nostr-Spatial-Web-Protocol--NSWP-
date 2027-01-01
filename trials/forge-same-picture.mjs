@@ -1,4 +1,6 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|pool|walls-once|outside|land|culling|batches|light|automatic|places]
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|pool|walls-once|outside|land|culling|batches|masks|windows|light|automatic|places]
+// For masks (terrain layers) and windows (terrain behind deep openings), append
+// 72 or native. Keep the profile, finish, batches and camera fixed in all three draws.
 // For places pass two further paths, the exact placeVertex GLSL from this build and its candidate.
 // In each revision, from the repository root, capture the chunk with:
 // node --import tsx --input-type=module -e 'await import("./sites/forge/place-switches.js");process.stdout.write((await import("./sites/forge/src/place-light.ts")).placeVertex)' > place.glsl
@@ -17,9 +19,10 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,pool,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline,places}) {
+function install({doors,pool,once,outside,automatic,land,culling,batches,masks,windows,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline,places}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
+  const maskPrograms = new Map();
   const pack = batches && f.terrainBatches.begin;
   const ground = (land || automatic) && f.blockout.terrainMaterial(false);
   if (land && ground.coating?.groundActive !== false) throw Error("Expected X10 ground without finishes");
@@ -108,6 +111,12 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,baselin
   // Force distinct Three program keys, including on the first comparison against already warmed walls.
   function use(on, name) {
     // X10's two wall finishes held coatOn true in the original shader.
+    if (masks) {
+      ground.landMasks(on);
+      if (ground.customProgramCacheKey().includes("-vector") !== on) throw Error("Expected simple world masks");
+      return;
+    }
+    if (windows) { f.roomView.outerTerrain = on; return; }
     if (land) {
       // Compare against the exact individual tile draws, keeping the finish
       // fixed. Do not rebuild or flush the settled cache between pictures.
@@ -184,6 +193,11 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,baselin
             if (m !== ground) return result;
             if (!walls[i].length) {
               const program = r.properties.get(m).currentProgram.program;
+              if (masks) {
+                const vector = ground.customProgramCacheKey().includes("-vector");
+                if (maskPrograms.get(!vector) === program) throw Error("Terrain mask program did not switch");
+                maskPrograms.set(vector,program);
+              }
               const loc = gl.getUniformLocation(program, "coatOn");
               const active = ground.coating.groundActive;
               if (active ? !loc || gl.getUniform(program, loc) !== true : loc !== null)
@@ -267,7 +281,7 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,baselin
           if (pool && !poolDraws.every(n => n > 0)) throw Error("No pool in one or both eyes");
           captures.push({ on, eyes: plane.count, calls: plane.calls, triangles: plane.triangles });
         }
-        if (walls.some(a => !a.length)) throw Error("No verified draws in one or both eyes");
+        if (!windows && walls.some(a => !a.length)) throw Error("No verified draws in one or both eyes");
         const bytes = new Uint8ClampedArray(w * h * 4);
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
         if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error("GL error or lost context");
@@ -358,14 +372,17 @@ if (places) {
   for (const source of Object.values(places)) assert.ok(source.includes("void fgPlanePlaced("));
 }
 const culling = check === "culling";
-const batches = check === "batches", land = check === "land" || batches || culling, baseline = process.env.LAND_FINISH_BASELINE === "1";
+const masks = check === "masks", windows = check === "windows";
+const pace = masks || windows ? process.argv[6] ?? "72" : undefined;
+if (pace) assert.ok(pace === "native" || pace === "72");
+const batches = check === "batches", land = check === "land" || batches || culling || masks || windows, baseline = process.env.LAND_FINISH_BASELINE === "1";
 if (culling) assert.ok(!baseline && !farBaseline, "Run culling without land baseline overrides");
 assert.ok(dist && out && mode === "headset", "Expected <joined dist> <out> headset");
 mkdirSync(resolve(out), { recursive: true });
 const timeout = setTimeout(() => { console.error("190 s deadline"); process.exit(2); }, 190000);
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: [...SEALED(), ...GRAPHICS, "--mute-audio"] });
 try {
-  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 3360, height: 1760 }, deviceScaleFactor: 1,
+  const ctx = await browser.newContext({ serviceWorkers: "block", viewport: pace === "72" ? { width: 2520, height: 1320 } : { width: 3360, height: 1760 }, deviceScaleFactor: 1,
     userAgent: "Mozilla/5.0 (X11; Linux x86_64; Quest 3S) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/41.0 Chrome/146.0.0.0 VR Safari/537.36" });
   await ctx.routeWebSocket(/^wss?:/, socket => socket.close());
   await headset(ctx);
@@ -378,14 +395,14 @@ try {
   page.setDefaultTimeout(80000);
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", m => { if (m.type() === "error" || /GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text())) errors.push((m.text()+" "+m.location().url).slice(0,500)); });
-  await page.goto(origin + "/x10/" + (lightBaseline ? "?light=baseline" : ""));
+  await page.goto(origin + "/x10/" + (pace ? "?pace="+pace : lightBaseline ? "?light=baseline" : ""));
   await page.waitForFunction(() => window.__nswpTest?.state["forge-ready"] && window.__forge.theForge().group.userData.x10Tour);
   await page.evaluate(() => { window.__xr.position.set(0, 1.6, 0); window.__nswpTest.controls.run("vr"); });
   await page.waitForFunction(() => {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,pool,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline,places});
+  await page.evaluate(install, {doors,pool,once,outside,automatic,land,culling,batches,masks,windows,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline,places});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
   const poses = pool ? { flooded: { id: "flooded", pitch: -28 } } : automatic ? {
     desk:{id:"desk"}, corridor:{id:"corridor"}, control:{}, flooded:{id:"flooded",pitch:-28},
@@ -394,7 +411,7 @@ try {
   } : places ? {
     desk:{id:"desk"}, control:{}, gate:{id:"lab",yaw:90}, corridor:{id:"corridor"}, lab:{id:"lab"},
     flooded:{id:"flooded",pitch:-28}, yard:{id:"yard"}, road:{id:"road"}, mountain:{id:"mountain"},
-  } : light ? {
+  } : light || windows ? {
     desk:{id:"desk"}, corridor:{id:"corridor"}, control:{}, lab:{id:"lab"}, plant:{id:"plant"}, flooded:{id:"flooded",pitch:-28},
   } : land ? {
     yard: { id: "yard" }, road: { id: "road" }, mountain: { id: "mountain" },
@@ -426,7 +443,7 @@ try {
     let pair;
     for (let attempt = 0; attempt < 3; attempt++) {
       await page.waitForTimeout(2000);
-      if (culling) await page.evaluate(async () => {
+      if (culling || masks || windows) await page.evaluate(async () => {
         // Large batches finish over several frames under a shared scan budget.
         const session = window.__forge.theForge().renderer.xr.getSession();
         for (let i = 0; i < 55; i++) await new Promise(resolve => session.requestAnimationFrame(resolve));
@@ -454,6 +471,11 @@ try {
     if (land) for (let i = 0; i < 2; i++) {
       const [a,b,c] = pair.captures.map(rows => rows[i]);
       assert.deepEqual(a, c);
+      if (masks) { assert.deepEqual(a,b); continue; }
+      if (windows) {
+        if (name === "desk") assert.ok(a.calls > 0 && b.calls < a.calls && b.triangles < a.triangles, "No terrain saved at desk");
+        continue;
+      }
       if (batches) {
         assert.equal(a.coatOn, false);
         assert.equal(b.coatOn, false);
@@ -511,7 +533,7 @@ try {
   }
   if (automatic) assert.deepEqual([...tested].sort(), ["beam","damage","shore"]);
   if (outside && !automatic) assert.ok(mirrored > 0, "Outdoors nothing was mirrored before either, so this showed nothing");
-  if (land) {
+  if (land && !windows) {
     await page.evaluate(holdLights);
     // Asked from outside: the live page's own rules refuse the reading's formulas inside a waiting function.
     const lit = () => page.evaluate(() => {
