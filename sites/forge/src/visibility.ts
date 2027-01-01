@@ -40,9 +40,28 @@ function treeInEye(boxes:T.Box3[], transpose:T.Matrix4, bend:number, eye:T.Frust
   return false;
 }
 
+// Tiles and instance batches usually store the entire pose in their vertices
+// or slots. Three still composes a local matrix and multiplies it by the
+// parent on every scene walk, even for invisible meshes. Only a plain
+// identity leaf can inherit the current parent matrix directly.
+function inheritTransform(m:T.Object3D){
+  const p=m.position, q=m.quaternion, s=m.scale;
+  if(!m.parent || m.children.length || !m.matrixAutoUpdate || !m.matrixWorldAutoUpdate ||
+     m.pivot!==null || m.updateMatrix!==T.Object3D.prototype.updateMatrix ||
+     p.x!==0 || p.y!==0 || p.z!==0 || q.x!==0 || q.y!==0 || q.z!==0 || q.w!==1 ||
+     s.x!==1 || s.y!==1 || s.z!==1)return false;
+  m.matrix.identity(); // A previous frame or a tool may have changed it.
+  m.matrixWorld.copy(m.parent.matrixWorld);
+  m.matrixWorldNeedsUpdate=false;
+  return true;
+}
+
 // Test both eyes once. The light's shadow pass and all gameplay still have
 // the complete batch. Only the colour draw uses the visible prefix.
 export class ViewInstances extends T.InstancedMesh {
+  override updateMatrixWorld(force?:boolean){
+    if(!inheritTransform(this))super.updateMatrixWorld(force);
+  }
   instanceRanges=renderDefaults.instanceRanges;
   private lastChanged=0;
   private selected = -1;
@@ -365,6 +384,9 @@ export class Visibility {
 // The full chunk sphere still controls LOD. A much thinner box can reject
 // empty space above a slope without having to change detail distances.
 export class TerrainMesh extends T.Mesh {
+  override updateMatrixWorld(force?:boolean){
+    if(!inheritTransform(this))super.updateMatrixWorld(force);
+  }
   private readonly box = new T.Box3();
   constructor(geometry?: T.BufferGeometry, material?: T.Material | T.Material[]) {
     super(geometry, material);
