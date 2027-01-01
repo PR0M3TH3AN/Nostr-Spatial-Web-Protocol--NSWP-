@@ -122,8 +122,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const setLand=(p:Paint)=>{
     const before=layout(), wasCached=cached(), wasPlain=plain, wasVector=vector();
     land.set(p);
-    plain=optimized && kind.x>=0 && !coating.groundActive;
+    plain=!grid && kind.x>=0 && !coating.groundActive;
     if(layout()!==before || wasCached!==cached() || wasPlain!==plain || wasVector!==vector())mat.needsUpdate=true;
+    noticed();
   };
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
   const regions={value:null as T.DataTexture|null},regionOn={value:false},regionWidth={value:64};
@@ -134,7 +135,13 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   // Fold only absent texture sources on specialized ground. The compiler
   // can discard their samplers and the entire dynamic regional layer loop.
   // A stroke or palette edit within an existing map keeps the same program.
-  const specialize=()=>optimized && !!layout();
+  // Natural ground of every world, at every pace: what its recipe lacks is left out of the program, not asked at each pixel.
+  const specialize=()=>!grid;
+  let facts=grid?"":"-land-0";
+  const noticed=()=>{
+    const now="-land-"+(+land.on.value+2*(+(kind.x>=0)));
+    if(specialize()&&facts!==now){facts=now;mat.needsUpdate=true;}
+  };
   const maps=()=>specialize()?"-maps-"+(+roadOn.value+2*(+enabled.value)+4*(+regionOn.value)):"";
   const mapFlag=(name:string,on:boolean)=>specialize()&&!on?"const bool "+name+"=false;":"uniform bool "+name+";";
   function setMap(map:{value:T.DataTexture|null},flag:{value:boolean},texture:T.DataTexture|null){
@@ -150,7 +157,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const bake={on:{
     get value(){return baking;},
     set value(on:boolean){
-      if(optimized && on!==baking)mat.needsUpdate=true;
+      if(!grid && on!==baking)mat.needsUpdate=true;
       baking=on;
     }
   },out:{value:false},slope:{value:Math.cos(55*Math.PI/180)},half:{value:32},pages:{value:2},
@@ -274,7 +281,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
-    (layout()?"-layers-"+layout():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+(vector()?"-vector":"")+(optimized&&baking?"-baking":"")+maps();
+    (layout()?"-layers-"+layout():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+(vector()?"-vector":"")+(!grid&&baking?"-baking":"")+maps()+facts;
   mat.onBeforeCompile = (shader, renderer) => {
     const count=layout();
     // A nonzero count in the Quest program key guarantees a live layer
@@ -387,7 +394,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       vec3 forgeBakedColor=vec3(0.);
       // Only the natural material owns a GroundBaker. Keep its three
       // unused samplers out of the worn grid, which also needs rain cover.
-      #if ${grid || (optimized&&!baking) ? 0 : 1}
+      #if ${grid || !baking ? 0 : 1}
       if(forgeBakeOn&&!forgeBakeOut&&vUp>forgeBakeSlope){
         vec2 pageCell=(vLand.xz+forgeBakeHalf)/32.;
         ivec2 page=ivec2(floor(pageCell));
@@ -610,7 +617,11 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       #include <dithering_fragment>
       // The bake reads the ground's own colour, before light and fog.
       if(forgeBakeOut)gl_FragColor=vec4(forgeAlbedo,1.);`);
-
+    if(specialize()){
+      shader.fragmentShader=shader.fragmentShader.replace("uniform bool forgeLandOn;",`const bool forgeLandOn=${land.on.value};`);
+      // A painted region has a kind of its own by this name, so there the question stays.
+      if(!regionOn.value)shader.fragmentShader=shader.fragmentShader.replaceAll("forgeKinds.x>=0.",String(kind.x>=0));
+    }
   };
   const material=Object.assign(mat, {
     coating,terrainPressure,bake,
