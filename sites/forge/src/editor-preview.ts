@@ -63,7 +63,9 @@ function mixedColors(mesh:T.Mesh, paint:PaintTiers) {
   const count = instanced ? source.count : mesh.geometry.getAttribute("position").count;
   const color = old?.color ?? (instanced
     ? new T.InstancedBufferAttribute(new Uint8Array(count * 3), 3, true)
-    : new T.BufferAttribute(new Uint8Array(count * 3), 3, true));
+    : mesh instanceof TerrainMesh
+      ? new T.BufferAttribute(new Float32Array(count * 3), 3) // match the single-tier uniform
+      : new T.BufferAttribute(new Uint8Array(count * 3), 3, true));
   paint((slot,band)=>{
     const c = colors[band];
     color.setXYZ(slot,c.r,c.g,c.b);
@@ -199,7 +201,8 @@ export class EditorPreview {
     for (let i = 0; i < this.tinted.length; i++) {
       const mesh = this.tinted[i];
       if (mesh instanceof T.InstancedMesh) mesh.instanceColor = this.colors[i] as T.InstancedBufferAttribute;
-      else mesh.geometry.setAttribute("color",this.colors[i]);
+      else if(this.colors[i])mesh.geometry.setAttribute("color",this.colors[i]);
+      else mesh.geometry.deleteAttribute("color");
     }
     this.tinted.length = this.colors.length = 0;
     this.keep.clear();

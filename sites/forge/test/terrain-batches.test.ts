@@ -4,7 +4,7 @@ import { terrainMesh, TerrainBatches } from "../src/terrain-batches.js";
 import { TerrainMesh, Visibility } from "../src/visibility.js";
 import { terrainLevels } from "../src/voxel/distant.js";
 import { terrainDetail } from "../src/detail.js";
-import { wireBand } from "../src/editor-preview.js";
+import { bands, EditorPreview, wireBand } from "../src/editor-preview.js";
 import { trackedTerrainBytes } from "../src/stream-pressure.js";
 import { hillGrid } from "../src/voxel/residency.js";
 import { normalize } from "../src/voxel/recipe.js";
@@ -224,8 +224,9 @@ it("excludes previewed and repainted chunks, evicts stale batches and accounts f
   expect(batch.stats.bytes).toBe(0);
 });
 
-it("combines neighbouring source tiers only for matching effective detail and material",()=>{
+it("keeps the original single-tier grouping when tier mixing is disabled",()=>{
   const {group,meshes,batch}=fixture();
+  batch.mixTiers=false;
   const [a,b,c,d]=[...meshes.values()];
   b.userData.patchTier=1;
   b.geometry.setDrawRange(0,6);
@@ -241,6 +242,66 @@ it("combines neighbouring source tiers only for matching effective detail and ma
   batch.begin(group,new T.Frustum());
   expect(batch.stats.savedCalls).toBe(0);
   batch.end();
+});
+
+it("mixes opaque terrain tiers in one draw and preserves wire colours across partial masks",()=>{
+  const {group,meshes,batch}=fixture();
+  const [a,b,c,d]=[...meshes.values()];
+  b.userData.patchTier=1;
+  b.geometry.setDrawRange(0,6);
+  c.userData.patchTier=2;
+  d.material=new T.MeshBasicMaterial();
+  const preview=new EditorPreview(), scene=new T.Scene();
+  const water={sky:new T.Color(),ambient:new T.Color(),sunlight:new T.Vector4()};
+  scene.add(group);
+  batch.rebuild(meshes,true);
+  preview.mode="wire";
+  for(const middle of [true,false,true]){
+    b.visible=middle;
+    batch.begin(group,new T.Frustum());
+    expect(batch.stats.savedCalls).toBe(middle?2:1);
+    expect([a.visible,b.visible,c.visible,d.visible]).toEqual([false,false,false,true]);
+    const packet=group.getObjectByName("forge-terrain-batch") as T.Mesh;
+    const g=packet.geometry;
+    expect(g.hasAttribute("color")).toBe(false);
+    expect(g.drawRange.count).toBe(middle?12:6);
+    preview.begin(scene,group,water,[]);
+    const tint=g.getAttribute("color");
+    const indices=g.index!.array;
+    let i=0;
+    for(const member of middle?[a,b,c]:[a,c]){
+      const color=new T.Color(bands[wireBand(member)][1]);
+      for(let j=0;j<member.geometry.drawRange.count;j++){
+        const v=indices[i++];
+        expect(tint.getX(v)).toBe(Math.fround(color.r));
+        expect(tint.getY(v)).toBe(Math.fround(color.g));
+        expect(tint.getZ(v)).toBe(Math.fround(color.b));
+      }
+    }
+    preview.end(scene,water);
+    expect(g.hasAttribute("color")).toBe(false);
+    expect(packet.material).toBe(a.material);
+    batch.end();
+  }
+  b.geometry.userData.exactPaint=true;
+  batch.rebuild(meshes,true);
+  batch.begin(group,new T.Frustum());
+  expect(batch.stats.savedCalls).toBe(1);
+  expect(b.visible).toBe(true);
+  batch.end();
+});
+
+it("retains tier boundaries for blending and depth-independent terrain",()=>{
+  for(const flags of [{transparent:true},{blending:T.AdditiveBlending},{depthTest:false},{depthWrite:false}]){
+    const {group,meshes,batch}=fixture();
+    let tier=0;
+    for(const mesh of meshes.values())mesh.userData.patchTier=tier++;
+    Object.assign([...meshes.values()][0].material,flags);
+    batch.rebuild(meshes,true);
+    batch.begin(group,new T.Frustum());
+    expect(batch.stats.savedCalls).toBe(0);
+    batch.end();
+  }
 });
 
 it("keeps small patches together when large neighbors arrive between them",()=>{

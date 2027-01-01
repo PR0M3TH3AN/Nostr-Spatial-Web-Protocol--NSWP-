@@ -2,7 +2,7 @@
 // collision, support, brush previews, editing and shadow refreshes.
 import * as T from "three";
 import { firstIndex, endIndex, bandIndices } from "./triangle-bands.js";
-import { wireBand } from "./editor-preview.js";
+import { registerWireTiers, wireBand } from "./editor-preview.js";
 import { TerrainMesh } from "./visibility.js";
 import { packetLimit,questBudget } from "./quest-budget.js";
 import { renderDefaults } from "./render-defaults.js";
@@ -101,7 +101,7 @@ function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
   };
 }
 
-type Member = { mesh:T.Mesh; source:T.BufferGeometry; index:T.BufferAttribute; version:number; start:number; count:number; base:number };
+type Member = { mesh:T.Mesh; source:T.BufferGeometry; index:T.BufferAttribute; version:number; start:number; count:number; band:number; base:number };
 type Packet = { mesh:T.Mesh; index:T.BufferAttribute; indices:Uint16Array; version:number; ready:boolean; reset:boolean; selected:number; bytes:number };
 type Cluster = { members:Member[]; packet?:Packet; bound:number; scratch:number };
 const maxPatches = 24; // one bit per patch
@@ -169,7 +169,15 @@ function pack(members:Member[], remap:Uint16Array) {
   for(const {mesh} of members)g.boundingBox.union(mesh.geometry.boundingBox!);
   g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere());
   const mesh=new TerrainMesh(g,members[0].mesh.material);
-  mesh.userData.patchTier=wireBand(members[0].mesh);
+  mesh.userData.patchTier=members[0].band;
+  // Packet vertices stay in contiguous member ranges even when visibility
+  // rewrites the index. Only wire preview needs a colour for those ranges.
+  if(members.some(m=>m.band!==members[0].band))registerWireTiers(mesh,paint=>{
+    for(let i=0;i<members.length;i++){
+      const {base,band}=members[i], end=members[i+1]?.base??vertices;
+      for(let v=base;v<end;v++)paint(v,band);
+    }
+  });
   mesh.name="forge-terrain-batch";
   mesh.userData.members=members.map(m=>m.mesh);
   mesh.visible=false;
@@ -204,6 +212,7 @@ function updateIndices(packet:Packet, members:Member[], remap:Uint16Array, prefi
 }
 
 export class TerrainBatches {
+  mixTiers=true;
   suffix=questBudget || renderDefaults.terrainSuffix;
   // Requested bytes, not driver timings. Each quartile counts changes
   // by the unchanged fraction of the new visible index stream.
@@ -265,7 +274,10 @@ export class TerrainBatches {
       if(bound>perFrame)continue;
       // A packet can hold maxPatches of these. A large neighbor streamed
       // between two small patches shouldn't force them into separate draws.
-      const cell=mesh.material.id+","+mesh.userData.cluster+","+wireBand(mesh)+","+(bound*maxPatches<=perFrame);
+      const band=wireBand(mesh);
+      const mixed=this.mixTiers && !mesh.material.transparent && mesh.material.depthTest && mesh.material.depthWrite &&
+        (mesh.material.blending===T.NormalBlending || mesh.material.blending===T.NoBlending);
+      const cell=mesh.material.id+","+mesh.userData.cluster+","+(mixed?"mixed":band)+","+(bound*maxPatches<=perFrame);
       let part=parts.get(cell)??0;
       let group=groups.get(cell+"/"+part);
       if(group && (group.members.length>=maxPatches || group.bound+bound>perFrame)){
@@ -275,7 +287,7 @@ export class TerrainBatches {
       if(!group)groups.set(cell+"/"+part,group={members:[],bound:0,scratch:0});
       group.bound+=bound;
       group.scratch=Math.max(group.scratch,vertices);
-      group.members.push({mesh,source:g,index:g.index!,version:g.index!.version,start:g.drawRange.start,count:g.drawRange.count,base:0});
+      group.members.push({mesh,source:g,index:g.index!,version:g.index!.version,start:g.drawRange.start,count:g.drawRange.count,band,base:0});
     }
     this.limit=packetLimit(sourceBytes,horizonBytes);
     let scratch=0;
@@ -287,7 +299,7 @@ export class TerrainBatches {
       scratch=Math.max(scratch,group.scratch);
       const prior=old.get(key);
       if(!prior?.packet || prior.members.length!==group.members.length)continue;
-      if(prior.members.every(({mesh,source,index,version,start,count},i)=>group.members[i].mesh===mesh&&
+      if(prior.members.every(({mesh,source,index,version,start,count,band},i)=>group.members[i].mesh===mesh&&group.members[i].band===band&&
         mesh.geometry===source&&source.index===index&&index.version===version&&group.members[i].start===start&&group.members[i].count===count)){
         groups.set(key,prior);
         old.delete(key);
