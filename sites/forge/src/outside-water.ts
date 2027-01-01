@@ -180,7 +180,10 @@ export class OutsideWater {
       this.map=undefined;this.waiting=false;
       this.work=possible(sheet.geometry,recipe,level,lift);
     }
-    const until=performance.now()+.55;
+    // Until the map exists, hidden() cannot spend its .45 ms checking
+    // sight lines. Use that share for the hills as well, still yielding
+    // after every new hill instead of running a whole triangle at once.
+    const until=performance.now()+1;
     while(this.work){
       const v=this.work.next();
       if(v.done){

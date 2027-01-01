@@ -142,10 +142,13 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     const now="-land-"+(+land.on.value+2*(+(kind.x>=0)));
     if(specialize()&&facts!==now){facts=now;mat.needsUpdate=true;}
   };
-  const maps=()=>specialize()?"-maps-"+(+roadOn.value+2*(+enabled.value)+4*(+regionOn.value)):"";
-  const mapFlag=(name:string,on:boolean)=>specialize()&&!on?"const bool "+name+"=false;":"uniform bool "+name+";";
+  // The optimized profile also has an explicit generic reference mode.
+  // Keep all three live map inputs when the benchmark selects that mode.
+  const foldMaps=()=>specialize()&&(!optimized||direct);
+  const maps=()=>foldMaps()?"-maps-"+(+roadOn.value+2*(+enabled.value)+4*(+regionOn.value)):"";
+  const mapFlag=(name:string,on:boolean)=>foldMaps()&&!on?"const bool "+name+"=false;":"uniform bool "+name+";";
   function setMap(map:{value:T.DataTexture|null},flag:{value:boolean},texture:T.DataTexture|null){
-    if(specialize()&&flag.value!==!!texture)mat.needsUpdate=true;
+    if(foldMaps()&&flag.value!==!!texture)mat.needsUpdate=true;
     map.value=texture;
     flag.value=!!texture;
   }
@@ -630,9 +633,9 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     /** Only the ground materials by slope and height: what a slider in the terrain editor moves. Saves and compiles nothing. */
     land:setLand,
     landFast(on:boolean){
-      const before=layout();
+      const before=layout(), folded=foldMaps();
       direct=on;
-      if(layout()!==before)mat.needsUpdate=true;
+      if(layout()!==before||foldMaps()!==folded)mat.needsUpdate=true;
     },
     landMasks(on?:boolean){
       const before=vector();

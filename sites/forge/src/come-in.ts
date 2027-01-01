@@ -5,13 +5,19 @@ import { frame, type Drawn } from "./surface-prepare.js";
 
 /** As much as goes over in one picture, bytes. */
 const most = 512 * 1024;
-type Level = { data: ArrayBufferView<ArrayBuffer>; width: number; height: number };
+type Level = { data: Uint8Array | Uint8ClampedArray; width: number; height: number };
 
 /** Its levels, where it brings them all itself and they are plain RGBA: then it can go over in parts. */
 function levels(map: T.Texture): Level[] | undefined {
   const image = map.image as Partial<Level> | null;
   if (!(map as T.DataTexture).isDataTexture || map.generateMipmaps || map.format !== T.RGBAFormat || map.type !== T.UnsignedByteType || !image?.data) return;
-  return map.mipmaps?.length ? map.mipmaps as unknown as Level[] : [image as Level];
+  const parts: unknown[] = map.mipmaps?.length ? map.mipmaps : [image];
+  const rgba = (entry: unknown): entry is Level => {
+    const level = entry as Partial<Level> | null;
+    return !!level && (level.data instanceof Uint8Array || level.data instanceof Uint8ClampedArray)
+      && !!level.width && !!level.height && level.data.byteLength === 4 * level.width * level.height;
+  };
+  return parts.every(rgba) ? parts : undefined;
 }
 function picturesOf(things: readonly T.Mesh[]) {
   const all = new Set<T.Texture>();
