@@ -102,7 +102,7 @@ function trimGround(mesh: TerrainMesh, boxes: Float32Array, full: number) {
 }
 
 type Member = { mesh:T.Mesh; source:T.BufferGeometry; index:T.BufferAttribute; version:number; start:number; count:number; band:number; base:number };
-type Packet = { mesh:T.Mesh; index:T.BufferAttribute; indices:Uint16Array; version:number; ready:boolean; reset:boolean; selected:number; bytes:number };
+type Packet = { mesh:T.Mesh; active:T.Mesh[]; index:T.BufferAttribute; indices:Uint16Array; version:number; ready:boolean; reset:boolean; selected:number; bytes:number };
 type Cluster = { members:Member[]; packet?:Packet; bound:number; scratch:number };
 const maxPatches = 24; // one bit per patch
 
@@ -179,7 +179,10 @@ function pack(members:Member[], remap:Uint16Array) {
     }
   });
   mesh.name="forge-terrain-batch";
-  mesh.userData.members=members.map(m=>m.mesh);
+  // RoomView tests these patches against doorways. Only a patch with
+  // submitted indices can keep the packet visible through an opening.
+  const active=members.map(m=>m.mesh);
+  mesh.userData.members=active;
   mesh.visible=false;
   mesh.raycast=()=>{};
   mesh.receiveShadow=true;
@@ -187,7 +190,7 @@ function pack(members:Member[], remap:Uint16Array) {
   mesh.matrixAutoUpdate=false;
   mesh.matrixWorldAutoUpdate=false;
   const index=g.index!;
-  const packet={mesh,index,indices,version:index.version,ready:false,reset:false,selected:(1<<members.length)-1,bytes:vertices*33+indices.byteLength};
+  const packet={mesh,active,index,indices,version:index.version,ready:false,reset:false,selected:(1<<members.length)-1,bytes:vertices*33+indices.byteLength};
   // Three clears ranges after bufferSubData, but not after the first
   // bufferData (including a restored context). Both acknowledge the data.
   index.onUpload(()=>{index.clearUpdateRanges();packet.ready=true;});
@@ -400,6 +403,10 @@ export class TerrainBatches {
           }
         }
         packet.reset=false;
+        if(changed){
+          packet.active.length=0;
+          for(let i=0;i<members.length;i++)if(mask&(1<<i))packet.active.push(members[i].mesh);
+        }
         packet.selected=mask;
         packet.mesh.geometry.setDrawRange(0,count);
         // Trimming the tail alone leaves any unsent range untouched.
@@ -408,8 +415,7 @@ export class TerrainBatches {
       packet.mesh.matrixWorld.copy(group.matrixWorld);
       packet.mesh.visible=true;
       this.drawn.push(packet.mesh);
-      for(let i=0;i<members.length;i++)if(mask&(1<<i)){
-        const m=members[i].mesh;
+      for(const m of packet.active){
         this.hidden.push(m);
         m.visible=false;
       }

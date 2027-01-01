@@ -114,7 +114,10 @@ it("packs only patches in either eye, preserving packed material data and exact 
   expect(batch.stats.bytes).toBe(12*2+12*33+4*2);
   const active=()=>Array.from(g.index!.array.slice(0,g.drawRange.count));
   const positions=()=>active().map(i=>g.getAttribute("position").getX(i));
+  const members=merged.userData.members;
+  const ids=()=>merged.userData.members.map((m:TerrainMesh)=>[...meshes.values()].indexOf(m));
   expect(positions()).toEqual([1,0,1,17,16,17]);
+  expect(ids()).toEqual([0,2]);
   expect(active().map(i=>g.getAttribute("exposureMask").array[i])).toEqual([30,20,40,32,22,42]);
   expect(active().map(i=>g.getAttribute("landLayers").array[8*i+7])).toEqual([23,15,31,87,79,95]);
   expect([...meshes.values()].map(m=>m.visible)).toEqual([false,true,false,true]);
@@ -127,14 +130,18 @@ it("packs only patches in either eye, preserving packed material data and exact 
   batch.end();vis.end(group);
   batch.begin(group,vis.begin(group,stereo(8,24)));
   expect(positions()).toEqual([9,8,9,25,24,25]);
+  expect(merged.userData.members).toBe(members);
+  expect(ids()).toEqual([1,3]);
   expect(g.index!.version).toBe(version+1);
   batch.end();vis.end(group);
   const all=new T.Frustum();
   batch.begin(group,all);
   expect(positions()).toEqual([1,0,1,9,8,9,17,16,17,25,24,25]);
+  expect(ids()).toEqual([0,1,2,3]);
   batch.end();
   batch.begin(group,vis.begin(group,camera));
   expect(positions()).toEqual([1,0,1,17,16,17]);
+  expect(ids()).toEqual([0,2]);
   batch.end();vis.end(group);
 });
 
