@@ -28,6 +28,21 @@ import { mirrorStrength, shineGLSL, waterMirrorLight, waterMirrorPars } from "./
 import { torchBeside, torchUniforms } from "./flashlight-shader.js";
 import { weatherTile } from "./weathering.js";
 
+// Check the actual replacement buffers, including worker results, once at lay.
+// Leave large sheets on the general path to bound the cost of a brush stroke.
+// The ocean ring sharing this material has zero current and impact by construction.
+function stillSheetProgram(g:T.BufferGeometry){
+  const n=g.getAttribute("position")?.count;
+  if(!n || n>65536)return false;
+  const zero=(a:T.BufferAttribute|T.InterleavedBufferAttribute,size:number)=>{
+    if(!(a instanceof T.BufferAttribute)||a.itemSize!==size||a.count!==n)return false;
+    const data=a.array;
+    for(let i=0;i<data.length;i++)if(data[i]!==0)return false;
+    return true;
+  };
+  return zero(g.getAttribute("current"),4)&&zero(g.getAttribute("impact"),1);
+}
+
 export class Water {
   readonly lamps=new WaterLamps();
   readonly bedLight=bedLightBuild?new BedLight():undefined;
@@ -160,8 +175,12 @@ export class Water {
       attribute vec4 current;
       attribute vec2 design;
       attribute float channel,shore,lateral,impact;
-      varying float bank,across,landing;
+      varying float bank;
+      #ifndef FG_STILL
+      varying float across,landing;
       varying vec2 pattern;
+      varying vec4 flow;
+      #endif
       uniform vec4 basin,stream;
       #ifdef SEA
       ${seaGLSL}
@@ -191,14 +210,17 @@ export class Water {
       #else
       #define flowSwell swell
       #endif
-      varying vec3 p,eye; varying vec4 flow;
+      varying vec3 p,eye;
       varying float lift;
       void main(){
+        #ifndef FG_STILL
         pattern=design;
+        flow=current;across=lateral;landing=impact;
+        #endif
         #ifdef OWN
         eased=max(0.,channel);
         #endif
-        p=position;flow=current;bank=shore;across=lateral;landing=impact;
+        p=position;bank=shore;
         // Within two metres of a current the river's waves turn into the still water's (see currents in water-geometry.ts).
         if(basin.x>0. && channel>=0. && channel<1.){
           float calm=0.;
@@ -230,12 +252,16 @@ export class Water {
         gl_Position=projectionMatrix*(viewMatrix*world);
       }`,
       fragmentShader: `${torchBeside}
-      varying vec3 p,eye; varying vec4 flow;
+      varying vec3 p,eye;
       uniform sampler2D grain;
       uniform bool submerged;
       uniform float clockS, pressure;
-      varying float bank,across,landing;
+      varying float bank;
+      #ifndef FG_STILL
+      varying float across,landing;
       varying vec2 pattern;
+      varying vec4 flow;
+      #endif
       uniform vec2 forgeDrift,drift,formation;
       varying float lift;
       uniform sampler2D shoreMap;
@@ -286,9 +312,14 @@ export class Water {
         float seas=reachAt(p.xz).y;
         if(seas>.996)discard;
         #endif
+        #ifdef FG_STILL
+        const float cascade=0.,rush=0.,channelMix=0.;
+        const vec2 pattern=vec2(0.);
+        #else
         float cascade=smoothstep(.0,.98,flow.w);
         float rush=smoothstep(.01,.86,flow.z);
         float channelMix=smoothstep(.0,.99,length(flow.xy));
+        #endif
         // Keep both clocks uniform, even if an author sets very different
         // wave speeds. Only the short transition at a river mouth needs both.
         float seconds=clockS*basin.z;
@@ -298,6 +329,7 @@ export class Water {
         vec2 base=p.xz*.8/basin.y-forgeDrift*basin.z;
         vec4 a=vec4(0.);
         if(channelMix<1.)a=texture2D(grain,base+vec2(.023,.011)*seconds);
+        #ifndef FG_STILL
         if(channelMix>0.){
           vec2 origin=p.xz*.8/stream.y;
           vec2 velocity=flow.xy*mix(.075,.53,rush)*pattern.x;
@@ -307,6 +339,7 @@ export class Water {
           vec4 current=mix(texture2D(grain,uv),texture2D(grain,other),abs(phase*2.-1.));
           a=mix(a,current,channelMix);
         }
+        #endif
         // Fade the fine chop as its wave pattern falls below a few pixels.
         // Keep depth, banks, reflections and the large current at every scale.
         // Blend samples instead of scaling the coordinates with speed:
@@ -323,6 +356,7 @@ export class Water {
         if(fine>0.){
           vec4 detail=vec4(.5);
           if(channelMix<1.)detail=textureGrad(grain,chop/basin.y-vec2(.014,.026)*seconds,chopDx/basin.y,chopDy/basin.y);
+          #ifndef FG_STILL
           if(channelMix>0.){
             float phase=fract(riverTime*.5);
             vec2 velocity=flow.yx*mix(.129,.912,rush)*pattern.x;
@@ -330,6 +364,7 @@ export class Water {
               textureGrad(grain,chop/stream.y-velocity*(fract(phase+.5)-.5)*2.,chopDx/stream.y,chopDy/stream.y),abs(phase*2.-1.));
             detail=mix(detail,advected,channelMix);
           }
+          #endif
           b=mix(b,detail,fine);
         }
         vec2 coast=texture2D(shoreMap,p.xz/waterSpan+.5).rg;
@@ -393,10 +428,15 @@ export class Water {
           c=ringLight(c,mirror<=0.&&waterRoom.x>-1e8?light*.5:sky,lit);
           mirror=max(mirror,max(ringShine(lit),-lit));
         }`:""}
+        float foam=0.;
+        #ifdef FG_STILL
+        // No current or waterfall. Only authored froth and shore wash remain.
+        if(froth.x>0. || optics.y>0.){
+        #endif
         float crest=smoothstep(.72,.94,1.-abs(a.r+b.g-1.)*4.);
         float lace=.5*a.r+.3*b.g+.2*b.r;
         float streak=smoothstep(.31,.81,lace);
-        float foam=rush*(.16+.61*streak+.2*crest);
+        foam=rush*(.16+.61*streak+.2*crest);
         foam*=1.+.4*pattern.y;
         foam=max(foam,mix(froth.x,froth.y,channelMix)*smoothstep(.56,.85,lace)*(.45+.55*crest));
         // Eight metres from land, or in a puddle, water that is merely shallow is no shore.
@@ -411,6 +451,9 @@ export class Water {
         float wash=optics.y*(surf+line*.67)*smoothstep(.22,.69,lace);
         foam=max(foam,wash);
         c+=light*wash*(.09+channelMix*.19);
+        #ifdef FG_STILL
+        }
+        #else
         if(cascade>0.){
           // Moving filaments across the slope. Blend the spray, never
           // interpolate unrelated UV coordinates or flip whole triangles.
@@ -438,6 +481,7 @@ export class Water {
           float bubbles=texture2D(grain,p.xz*.72+vec2(.12,.09)*riverTime).r;
           foam=max(foam,smoothstep(.12,.91,landing+.56*(bubbles-.5))*(.52+.48*streak));
         }
+        #endif
         ${rippleBuild?"foam=max(foam,rings.z);":""}foam=clamp(foam,0.,1.);
         ${bedLightApply}c=mix(c,vec3(.91,.99,1.)*light,foam);
         if(submerged)c=mix(c,depthColor*light,1.-exp(-.11*length(eye)));
@@ -634,6 +678,14 @@ export class Water {
     const { plan, own } = this, wet = !!plan?.wet;
     this.mesh.geometry.dispose();
     this.mesh.geometry = wet ? prepared ?? waterGeometry(plan!, this.swell, this.comes, this.mesh.geometry, own) : new T.BufferGeometry();
+    if(wet){
+      const still=stillSheetProgram(this.mesh.geometry);
+      for(const m of [this.base,...this.parts.values()]){
+        if(still===!!m.defines.FG_STILL)continue;
+        if(still)m.defines.FG_STILL=1;else delete m.defines.FG_STILL;
+        m.needsUpdate=true;
+      }
+    }
     this.sea = plan && (this.swell || this.comes) && !own?.lakes ? openSea(plan, true) : undefined;
     this.mesh.visible = wet;
     this.beside = undefined;

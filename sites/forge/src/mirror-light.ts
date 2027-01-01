@@ -278,12 +278,14 @@ export const waterMirrorLight=mirrored(`
   // Use the same indoor base as fgRoomFill. The water ambient includes the outdoor sky.
   sky=mirrorAbove(sky,vec3(.097,.088,.078)+lampLit,roof);
   vec2 footprint=abs(dFdx(p.xz))+abs(dFdy(p.xz));
+  #ifndef FG_STILL
   // At a bend the interpolated direction can change faster than the
   // water coordinates. Measure each actual phase before branching.
   vec2 acrossFlow=vec2(-flow.y,flow.x);
   vec2 dir=flow.xy+.53*acrossFlow;
   vec2 riverPhase=vec2(dot(p.xz,dir)*8.6,dot(p.xz,flow.xy-acrossFlow)*6.1);
   vec2 phaseWidth=fwidth(riverPhase);
+  #endif
   float plane=rainHalf.y>0.?0.:planeShare(p,lift,channelMix);
   bool atBank=plane>0. || rainHalf.y>0.;
   if(mirror>0. && atBank){
@@ -311,6 +313,7 @@ export const waterMirrorLight=mirrored(`
       vec2 waves=d*cos(dot(p.xz,d)*11.2-seconds*8.)+
         .74*crossing*cos(dot(p.xz,crossing)*7.5-seconds*6.4);
       slope+=ripple*(1.-channelMix)*(1.-wind)*min(.016,surface.x*.2)*waves;
+      #ifndef FG_STILL
       if(channelMix>0.){
         // Advect oblique crests even under a bridge, where there is
         // almost no change of colour across the reflected underside.
@@ -320,6 +323,7 @@ export const waterMirrorLight=mirrored(`
         vec2 crest=resolved*cos(riverPhase-riverTime*vec2(5.8,4.3));
         slope+=ripple*current*(.027*dir*crest.x+.018*acrossFlow*crest.y);
       }
+      #endif
     }
     if(basin.x>0. && channelMix<1.){
       // Analytic slopes of the two rolls in swellGLSL. A derivative of
