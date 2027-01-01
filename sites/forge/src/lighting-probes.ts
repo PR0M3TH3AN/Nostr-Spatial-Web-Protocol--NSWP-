@@ -254,7 +254,7 @@ export class LightingProbes {
     this.guide = mode;
     mesh.count = 0;
     for (let level = 0; level < 2; level++) for (let i = 0; i < sites; i++) {
-      const k = byteOf(level, 6, i), valid = !!(field[k]! + field[k + 1]!);
+      const k = byteOf(level, 6, i), valid = !!(field[k]! + (field[k + 1]! & 127));
       if (!valid && mode !== "validity") continue;
       if (mode === "validity") this.color.setHex(valid ? 0x67e1a9 : 0xff6655);
       else {

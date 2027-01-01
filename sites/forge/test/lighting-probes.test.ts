@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { EditorPreview, lightLabel } from "../src/editor-preview.js";
 import { ProbeSolver } from "../src/probe-solve.js";
 import { spacing, type Box, type RGB } from "../src/probe-grid.js";
-import { across, high, sites, bytes, byteOf, carryOver, fieldAt, neutral, sight, siteAt, wallSize, type Light, type ProbeAnswer, type ProbeJob } from "../src/probe-field.js";
+import { across, high, sites, bytes, byteOf, carryOver, fieldAt, neutral, sight, siteAt, stepOf, wallSize, type Light, type ProbeAnswer, type ProbeJob } from "../src/probe-field.js";
 import { Wrist } from "../src/wrist.js";
 import type { Forge } from "../src/forge.js";
 import { Group, PerspectiveCamera } from "three";
@@ -39,10 +39,25 @@ it("keeps every place on a lattice that stands still, so that a step changes not
 it("changes nothing in open land, by day, by night and on a hill", () => {
   for (const [sun, sky, y] of [[2, .8, 0], [0, .1, 0], [2, .8, 300], [2, .8, -100]] as const) {
     const { data } = new ProbeSolver().solve(job({ at: [0, y, 0], ground: y, sun: [sun, sun, sun], sky: [sky, sky, sky] })), none = neutral();
-    // Under the ground there is no place at all.
-    for (let level = 0; level < 2; level++) for (let i = 0; i < sites; i += 37) for (let side = 0; side < 6; side++)
-      expect(lobe(data, side, i, level)).toEqual(siteAt(fieldAt(0, y, 0, 1), level, i)[1] <= y ? [0, 0, 0, 0] : lobe(none, side, i, level));
+    for (let level = 0; level < 2; level++) for (let i = 0; i < sites; i += 37) {
+      const at = siteAt(fieldAt(0, y, 0, 1), level, i), deep = at[1] <= y - 2 * stepOf(fieldAt(0, y, 0, 1), level);
+      // A place in the soil sees nothing itself. The first two below the ground repeat what the open air above them says, and deeper ones say nothing.
+      if (at[1] <= y) { const k = byteOf(level, 6, i); expect([data[k], data[k + 1]! & 127, data[k + 2], data[k + 3]! & 127]).toEqual([0, 0, 0, 0]); }
+      for (let side = 0; side < 6; side++) expect(lobe(data, side, i, level)).toEqual(deep ? [0, 0, 0, 0] : lobe(none, side, i, level));
+    }
   }
+});
+
+it("marks a cell that open land runs through as one the chip may blend, and as one with nothing to say", () => {
+  const f = fieldAt(0, 0, 0, 1), data = new ProbeSolver().solve(job({ ground: 0, sun: [2, 2, 2], sky: [.8, .8, .8] })).data, walled = new ProbeSolver().solve(job({ ground: 0, shapes: [box({ y: 2, w: .1, h: 4, d: 20 })] })).data;
+  // The place straight below the ground, the same one two further down, and a cell with a wall across it.
+  const under = middle - across * Math.ceil(siteAt(f, 0, middle)[1]), mark = (d: Uint8Array, i: number) => { const k = byteOf(0, 6, i); return [d[k + 1]! >> 7, d[k + 3]! >> 7]; };
+  expect(siteAt(f, 0, under)[1]).toBeLessThan(0); expect(siteAt(f, 0, under + across)[1]).toBeGreaterThan(0);
+  expect(mark(data, under)).toEqual([1, 1]); expect(mark(data, under - 2 * across)).toEqual([0, 0]);
+  expect(mark(walled, middle - 1)).toEqual([0, 0]);
+  // To whoever takes over from this field, soil is still no place.
+  const next = neutral(); carryOver(f, data, f, next);
+  expect(lobe(next, UP, under)).toEqual([0, 0, 0, 255]);
 });
 
 it("throws back the colour of a floor, only toward what faces it, and shades what a roof covers", () => {

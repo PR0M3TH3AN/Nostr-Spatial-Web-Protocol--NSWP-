@@ -172,6 +172,8 @@ export class ProbeSolver {
   private pitch = 0;
   private sky?: SkyCache;
   private key?: number[];
+  /** Places in the soil: 1, and 2 or 3 once they have a neighbour's word. */
+  private readonly buried = new Uint8Array(sites);
   constructor(private readonly options: Pick<typeof renderDefaults, "giPacking" | "skyReuse"> = renderDefaults) {}
 
   private walls(list: Float32Array) {
@@ -222,14 +224,45 @@ export class ProbeSolver {
     return { id: job.id, data, live, fresh, workerMs: performance.now() - start };
   }
 
-  /** Marks each cell whose eight places all see across it: there the chip may blend by itself. */
+  /**
+   * Marks each cell whose places all see across it: there the chip may blend by itself. A place in the soil says nothing, and no wall
+   * hides it from the ones above: it takes on what they say, so a cell that the land runs through blends like any other. Out of doors
+   * that is nearly every cell somebody looks at. Where all eight have found nothing at all the chip needn't even ask.
+   */
   private clear(data: Uint8Array, level: number) {
     const open = (i: number, side: number, axis: number) => { const k = byteOf(level, 6, i) + 2 * side; return ((data[k]! + 256 * (data[k + 1]! & 127)) >> 5 * axis & 31) > sight; };
+    const { buried } = this, step = [1, across, across * high] as const, size = [across, high, across] as const;
+    for (let i = 0; i < sites; i++) { const k = byteOf(level, 6, i); buried[i] = data[k]! | data[k + 1]! | data[k + 2]! | data[k + 3]! ? 0 : 1; }
+    const sum = new Float64Array(4 * 6);
+    // Twice: what the first round filled says it on to a second place straight below or beside it.
+    for (let round = 0; round < 2; round++) for (let i = 0; i < sites; i++) {
+      if (buried[i] !== 1) continue;
+      const at = [i % across, Math.floor(i / across) % high, Math.floor(i / (across * high))];
+      let n = 0;
+      sum.fill(0);
+      for (let axis = 0; axis < 3; axis++) for (let side = 0; side < 2; side++) {
+        const to = at[axis]! + (side ? 1 : -1), j = i + (side ? step[axis]! : -step[axis]!);
+        // The neighbour on the far side (side 1) looks this way along the negative axis, which is its second word.
+        if (to < 0 || to >= size[axis]! || buried[j] === 1 || buried[j] === 2 + round || !buried[j] && !open(j, side, axis)) continue;
+        n++;
+        for (let lobe = 0; lobe < 6; lobe++) { const k = byteOf(level, lobe, j); for (let c = 0; c < 4; c++) sum[4 * lobe + c]! += data[k + c]!; }
+      }
+      if (!n) continue;
+      buried[i] = 2 + round;
+      for (let lobe = 0; lobe < 6; lobe++) { const k = byteOf(level, lobe, i); for (let c = 0; c < 4; c++) data[k + c] = Math.round(sum[4 * lobe + c]! / n); }
+    }
     for (let z = 0; z < across - 1; z++) for (let y = 0; y < high - 1; y++) for (let x = 0; x < across - 1; x++) {
       const first = x + across * (y + high * z);
-      let all = true;
-      for (let o = 0; all && o < 8; o++) { const i = first + (o & 1) + across * ((o >> 1 & 1) + high * (o >> 2)); all = open(i, o & 1, 0) && open(i, o >> 1 & 1, 1) && open(i, o >> 2, 2); }
-      if (all) data[byteOf(level, 6, first) + 1]! |= 128;
+      let all = true, seen = 0, nothing = true;
+      for (let o = 0; all && o < 8; o++) {
+        const i = first + (o & 1) + across * ((o >> 1 & 1) + high * (o >> 2));
+        // One in the soil that none of its neighbours could tell anything leaves the cell to the slow way.
+        if (buried[i]) { all = buried[i]! > 1; } else { seen++; all = open(i, o & 1, 0) && open(i, o >> 1 & 1, 1) && open(i, o >> 2, 2); }
+        for (let lobe = 0; nothing && lobe < 6; lobe++) { const k = byteOf(level, lobe, i); nothing = !data[k] && !data[k + 1] && !data[k + 2] && data[k + 3]! > 253; }
+      }
+      if (!all || !seen) continue;
+      data[byteOf(level, 6, first) + 1]! |= 128;
+      if (nothing) data[byteOf(level, 6, first) + 3]! |= 128;
     }
   }
 

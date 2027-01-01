@@ -66,7 +66,8 @@ export function carryOver(old: Field, was: Uint8Array, next: Field, data: Uint8A
     const i = Math.round((p[0] - at[0]) / step + (across - 1) / 2), j = Math.round((p[1] - at[1]) / step + (high - 1) / 2), k = Math.round((p[2] - at[2]) / step + (across - 1) / 2);
     if (i < 0 || j < 0 || k < 0 || i >= across || j >= high || k >= across) return -1;
     const site = i + across * (j + high * k), s = byteOf(level, 6, site);
-    return was[s] || was[s + 1] || was[s + 2] || was[s + 3] ? site : -1;
+    // Two top bits are marks for the cell, not sight (ProbeSolver.clear): a place in the soil has them too.
+    return was[s] || was[s + 1]! & 127 || was[s + 2] || was[s + 3]! & 127 ? site : -1;
   };
   for (let level = 0; level < 2; level++) for (let i = 0; i < sites; i++) {
     const p = siteAt(next, level, i);
@@ -110,6 +111,8 @@ vec4 fgProbeField(vec3 p,vec3 n,vec4 grid,int page,out float share){
   vec3 f=fract(g),axes=n*n;
   ivec3 side=ivec3(n.x>=0.?0:1,n.y>=0.?2:3,n.z>=0.?4:5)+page*${slabs};
   ivec4 first=ivec4(round(fgProbeAt(cell,page*${slabs}+6)*255.));
+  // All eight have found nothing: the light stays as it is.
+  if(first.w>=128){share=1.;return vec4(0.,0.,0.,1.);}
   vec4 sum=vec4(0.);
   if(first.y>=128){
     sum=${lobes("fgProbeSmooth(g")};
