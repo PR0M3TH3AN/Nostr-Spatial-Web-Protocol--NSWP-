@@ -349,7 +349,8 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,masks,w
         r.renderBufferDirect = direct;
         if(door){door.position.z=at;door.updateMatrixWorld();}
         if(b.state!==prior && once && name==="cut"){b.apply(prior);b.viewer(f.localEye);}
-        use(true); render.call(r, s, c); if (doors||outside) plane.measure = undefined; }
+        if (masks) ground.landMasks(); else use(true);
+        render.call(r, s, c); if (doors||outside) plane.measure = undefined; }
     };
   });
   window.png = async name => {

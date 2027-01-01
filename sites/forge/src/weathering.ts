@@ -115,8 +115,10 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   // its normals, so leave that uniform dynamic there and on the grid.
   let plain=false;
   const cached=()=>reducedTerrain && plain && !!layout() && !!distance?.active;
-  let masksEnabled=true;
-  const vector=()=>masksEnabled && plain && direct && land.simpleMasks;
+  // Live-only masks can round differently at native resolution. Keep the
+  // existing native source. Trials can still compare both in a single pose.
+  let masksEnabled:boolean|undefined;
+  const vector=()=>(masksEnabled??cached()) && plain && direct && land.simpleMasks;
   const setLand=(p:Paint)=>{
     const before=layout(), wasCached=cached(), wasPlain=plain, wasVector=vector();
     land.set(p);
@@ -621,7 +623,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       direct=on;
       if(layout()!==before)mat.needsUpdate=true;
     },
-    landMasks(on:boolean){
+    landMasks(on?:boolean){
       const before=vector();
       masksEnabled=on;
       if(vector()!==before)mat.needsUpdate=true;

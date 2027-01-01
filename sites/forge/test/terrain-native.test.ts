@@ -33,6 +33,10 @@ it("groups only independent world rules and restores scalar masks after structur
   ]);
   const palette={...original,geology:highland,layers};
   m.paint(palette);
+  // A native two-eye comparison exposed one last-bit color change on the road.
+  const originalSource=source();
+  expect(m.customProgramCacheKey()).not.toContain("-vector");
+  m.landMasks(true);
   const packed=source(), key=m.customProgramCacheKey(), version=m.version;
   expect(packed).toContain("vec4 ragged=edgeNoise*vec4(forgeLand[3].w,forgeLand[9].w,forgeLand[15].w,forgeLand[21].w);");
   expect(packed).toContain("k.x*=h*(h*(3.-2.*h));");
@@ -41,8 +45,9 @@ it("groups only independent world rules and restores scalar masks after structur
   expect(packed).not.toContain("forgeDistant");
   m.land({...palette,layers:layers.map(l=>({...l,breakup:85,coverage:42}))});
   expect(m.version).toBe(version);
-  m.landMasks(false);
+  m.landMasks();
   const baseline=source();
+  expect(baseline).toBe(originalSource);
   expect(m.customProgramCacheKey()).not.toBe(key);
   expect(packed.slice(packed.indexOf("int area=landSet;"))).toBe(baseline.slice(baseline.indexOf("int area=landSet;")));
   m.landMasks(true);

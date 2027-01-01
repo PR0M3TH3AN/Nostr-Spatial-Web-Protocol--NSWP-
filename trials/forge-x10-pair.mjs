@@ -46,7 +46,7 @@ export async function pair(page,out,profile,hardware,build,kind){
     await page.evaluate(kind=>{
       const f=window.__forge.theForge();
       if(kind==="windows")f.roomView.outerTerrain=true;
-      else f.blockout.terrainMaterial(false).landMasks(true);
+      else f.blockout.terrainMaterial(false).landMasks();
       f.group.userData.x10Tour.host.restore();
     },kind);
   }
