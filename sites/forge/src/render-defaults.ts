@@ -21,7 +21,7 @@ export const renderDefaults: Readonly<{
   landFast: false,
   reliefDepth: 1,
   opaqueCrowns: false,
-  probeAxes: true,
+  probeAxes: false,
   giPacking: false,
   skyReuse: false,
   discardMirrorDepth: false,
