@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Pictures taken in a headset are kept in that world's library** (`sites/shared/world.ts`). In a headset nothing can be saved to the device, and a door ended the page that held them. They now go into the library
+  on that world's own site as they are taken, as they do in BitPortal's room, and are there on the next visit. Only on that device, until the visitor removes them. Our own worlds only; nothing to do for another.
 - **A room asks for its connection helper again after a miss** (`room.ts`, `askForIce`). The TURN servers it was given run out after an hour. One ask that failed, such as a moment without a line,
   was the last one, and whoever came later could not be reached from a strict network. It now asks again in a minute, then every five, until they come. A page the service refuses (403) is told once and doesn't ask
   again. Nothing to do for a world.

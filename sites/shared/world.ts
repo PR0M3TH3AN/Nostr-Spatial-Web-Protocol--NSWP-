@@ -3376,6 +3376,9 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     recording: (on) => presence.setRecording(on),
     hide: () => [xrConsole.group, reticle, welcome],
     name: cfg.title,
+    // In a headset nothing can be saved to the device, and a door out of here ends this page: kept in this world's own
+    // library too, as BitPortal's room keeps its own.
+    onCapture: (capture) => void (renderer.xr.isPresenting && panels?.library.add(capture.blob, capture.name)),
   });
 
   // ------------------------------------------------------------- for tests
