@@ -45,21 +45,49 @@ export function crosses(b:T.Box3,eye:T.Vector3,target:T.Box3,margin:number,verti
   return false;
 }
 
-// Limit both the work after a rebuild and the number of tests per patch.
+/**
+ * Many solids, asked in a row. The middle of the bundle always runs through the solid that hides it, so one look at that single line
+ * rules out nearly all of them before `crosses` has to work anything out. The answer is the same. Neighbours are mostly hidden by
+ * the same wall, which is why the last one is asked first.
+ */
+export class Solids {
+  private readonly flat:Float64Array;
+  private last=0;
+  constructor(readonly boxes:readonly T.Box3[]){
+    this.flat=new Float64Array(boxes.length*6);
+    for(const [i,b] of boxes.entries()){b.min.toArray(this.flat,6*i);b.max.toArray(this.flat,6*i+3);}
+  }
+  hide(eye:T.Vector3,target:T.Box3,margin:number,vertical:number){
+    const {boxes,flat}=this,n=boxes.length,{min,max}=target;
+    if(!n)return false;
+    if(crosses(boxes[this.last]!,eye,target,margin,vertical))return true;
+    const {x,y,z}=eye,u=1/((min.x+max.x)/2-x||1e-9),v=1/((min.y+max.y)/2-y||1e-9),w=1/((min.z+max.z)/2-z||1e-9),slack=1e-6;
+    for(let i=0,k=0;i<n;i++,k+=6){
+      const a=(flat[k]!-x)*u,b=(flat[k+3]!-x)*u,c=(flat[k+2]!-z)*w,d=(flat[k+5]!-z)*w;
+      let near=a<b?a:b,far=a<b?b:a;
+      if(far<0||near>1)continue;
+      const l=c<d?c:d,h=c<d?d:c;
+      if(l>near)near=l;
+      if(h<far)far=h;
+      if(near>far+slack||far<0||near>1)continue;
+      const e=(flat[k+1]!-y)*v,f=(flat[k+4]!-y)*v;
+      if((e<f?f:e)+slack<near||(e<f?e:f)-slack>far)continue;
+      if(i!==this.last&&crosses(boxes[i]!,eye,target,margin,vertical)){this.last=i;return true;}
+    }
+    return false;
+  }
+}
+
+// Limit the work after a rebuild.
 // One real, inset solid must hide the entire patch. Never join boxes over a gap.
 export class LandPanels {
   private cursor=0;
   private readonly solids:T.Box3[]=[];
-  private readonly center=new T.Vector3(Infinity,0,0);
-  private readonly known=new WeakMap<T.BufferGeometry,{bounds:T.Box3;stamp:number;hidden:boolean}>();
-  private stamp=0;
-  private until=0;
+  private all?:Solids;
   constructor(readonly walls:Walls){}
   get ready(){return this.cursor===this.walls.parts.length;}
-  begin(eye:T.Vector3){
-    if(!this.center.equals(eye)){this.center.copy(eye);this.stamp++;}
-    this.until=performance.now()+.18;
-    const until=this.until;
+  begin(){
+    const until=performance.now()+.18;
     const {solids,walls}=this;
     while(!this.ready){
       const p=walls.parts[this.cursor++]!;
@@ -74,21 +102,7 @@ export class LandPanels {
       if(this.cursor%16===0&&performance.now()>=until)break;
     }
   }
-  omit(m:T.Mesh,eye:T.Vector3,margin:number){
-    const g=m.geometry,box=g.boundingBox;
-    if(!this.ready||!this.solids.length||!box||box.isEmpty()||!m.matrix.equals(identity))return false;
-    let hit=this.known.get(g);
-    if(hit?.stamp===this.stamp&&hit.bounds.equals(box))return hit.hidden;
-    if(performance.now()>=this.until)return false;
-    if(!hit){
-      hit={bounds:new T.Box3(),stamp:-1,hidden:false};
-      this.known.set(g,hit);
-    }
-    hit.bounds.copy(box);
-    hit.stamp=this.stamp;
-    hit.hidden=false;
-    for(const b of this.solids)if(crosses(b,eye,box,margin,margin)){hit.hidden=true;break;}
-    return hit.hidden;
+  hides(eye:T.Vector3,box:T.Box3,margin:number){
+    return this.ready&&(this.all??=new Solids(this.solids)).hide(eye,box,margin,margin);
   }
 }
-const identity=new T.Matrix4();

@@ -287,6 +287,7 @@ export class RoomView {
   private readonly box = new T.Box3();
   private readonly view = new T.Frustum();
   private readonly views = new T.FrustumArray();
+  private readonly each:T.Frustum[]=[];
   private passes?: T.WebGLRenderer["shadowMap"];
 
   /** Once per picture for the eyes, when all else is settled. `scene`: where the sky hangs; `model`: the world. */
@@ -473,9 +474,10 @@ export class RoomView {
     const walls = b.roomGeometry;
     if (rooms.walls.parts !== walls.parts || rooms.walls.plans !== walls.plans) return;
     if(!cell){
-      if(this.fromOutside&&this.wallsOnce&&this.outsideWater.current(drawing,b.water,walls)&&this.outsideWater.hidden(model,eyes,{
-        intersectsBox:box=>eyes.some(e=>this.view.setFromProjectionMatrix(this.m.multiplyMatrices(e.projectionMatrix,e.matrixWorldInverse),e.coordinateSystem,e.reversedDepth).intersectsBox(box))
-      },bank))return {pieces:eyes.map(()=>[]),rise:b.water.mirrorRise};
+      if(!this.fromOutside||!this.wallsOnce||!this.outsideWater.current(drawing,b.water,walls))return;
+      // Each eye's view once, not once more for every patch that is asked about.
+      const views=eyes.map((e,i)=>(this.each[i]??=new T.Frustum()).setFromProjectionMatrix(this.m.multiplyMatrices(e.projectionMatrix,e.matrixWorldInverse),e.coordinateSystem,e.reversedDepth));
+      if(this.outsideWater.hidden(model,eyes,{intersectsBox:box=>views.some(v=>v.intersectsBox(box))},bank))return {pieces:eyes.map(()=>[]),rise:b.water.mirrorRise};
       return;
     }
     rooms.may = 1;

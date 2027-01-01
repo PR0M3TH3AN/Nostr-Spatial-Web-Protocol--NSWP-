@@ -8,7 +8,14 @@ import {ViewInstances,worldBounds} from "./visibility.js";
 
 const axes=["x","y","z"] as const;
 const margin=.12;
-function crosses(eye:T.Vector3,b:T.Box3,h:Hole){
+/**
+ * A proof holds for every eye within its margin. One with plenty of room is still true several steps further on, so that a walk
+ * has to renew few of them a picture. Where that much room is too much to ask, beside an opening, the narrow one is tried.
+ */
+const margins=[.4,margin] as const;
+/** How far a walk goes before something that could not be left out is tried again. */
+const again=.06;
+function crosses(eye:T.Vector3,b:T.Box3,h:Hole,margin:number){
   const a=h.axis,s=h.far?1:-1,at=h.min[a],d=s*(eye[a]-at);
   if(d< -margin)return false;
   if(d<margin)return true;
@@ -24,11 +31,24 @@ function crosses(eye:T.Vector3,b:T.Box3,h:Hole){
 }
 
 type Copy={bounds:T.Box3;next:number;inside?:{cell:Cell;local:T.Box3}};
-type Batch={at:T.Matrix4;geometry:T.BufferGeometry;source:T.Box3;version:number;copies:Copy[];
-  small:boolean;sizeStamp:number;projection:number;stamp:number;hidden:boolean};
+/** What was found, from where, and for how wide a place around it. */
+type Proof={hidden:boolean;x:number;y:number;z:number;margin:number;level:number;rooms:number;copies?:Copy[];bounds:T.Box3;queued:boolean};
+type Batch=Proof&{at:T.Matrix4;geometry:T.BufferGeometry;source:T.Box3;version:number;copies:Copy[];
+  small:boolean;sizeStamp:number;projection:number};
+const unknown=()=>({hidden:false,x:Infinity,y:0,z:0,margin:0,level:NaN,rooms:-1,queued:false});
 export class OutsideView{
   private ground?:LandPanels;
   private groundFrame=false;
+  private readonly land=new WeakMap<T.BufferGeometry,Proof>();
+  /** The middle of the eyes in this picture, and how far from it the further one is. */
+  private readonly now=new T.Vector3();
+  private spread=0;
+  /** Proofs that will soon need renewing, and things that may be left out by now: whatever time is over goes to them. */
+  private readonly later:Proof[]=[];
+  private turn=0;
+  /** Milliseconds left in this picture to find out about things, and about land: neither can use up the other's. */
+  private left=0;
+  private landLeft=0;
   private readonly cells:Cell[]=[];
   private cursor=0;
   get preparing(){return this.cursor<this.rooms.walls.plans.length;}
@@ -43,30 +63,70 @@ export class OutsideView{
   private stamp=0;
   private level=-Infinity;
   private remaining=0;
-  private until=0;
+  private margin=margin;
   constructor(private rooms:Rooms){}
   // Amortize the envelope calculations. Movement and geometry changes
   // invalidate the result, a turn in place does not.
   begin(eyes:T.Camera[],inverse:T.Matrix4,level=-Infinity){
-    const {rooms}=this;
+    const {rooms,now}=this;
     if(!eyes.length||!inverse.determinant()||inverse.getMaxScaleOnAxis()>1.001)return false;
-    const center=this.local.setFromMatrixPosition(eyes[0]!.matrixWorld);
+    const center=now.setFromMatrixPosition(eyes[0]!.matrixWorld);
     if(eyes.length>1)center.lerp(this.box.min.setFromMatrixPosition(eyes[1]!.matrixWorld),.5);
     center.applyMatrix4(inverse);
     if(this.eye.distanceToSquared(center)>.06**2||this.level!==level){
       this.eye.copy(center);this.level=level;this.stamp++;
     }
+    let spread=0;
     for(const c of eyes){
-      if(!(c instanceof T.PerspectiveCamera)||c.near>.12||this.local.setFromMatrixPosition(c.matrixWorld).applyMatrix4(inverse).distanceToSquared(this.eye)>margin**2)return false;
+      if(!(c instanceof T.PerspectiveCamera)||c.near>.12)return false;
+      this.local.setFromMatrixPosition(c.matrixWorld).applyMatrix4(inverse);
+      if(this.local.distanceToSquared(this.eye)>margin**2)return false;
+      spread=Math.max(spread,this.local.distanceTo(center));
     }
+    this.spread=spread;
     this.groundFrame=false;
-    this.until=performance.now()+.45;
-    const plans=rooms.walls.plans;
+    const plans=rooms.walls.plans,start=performance.now();
     while(this.cursor<plans.length&&rooms.may>0){
       const cell=rooms.room(this.cursor++);
       if(cell){this.cells.push(cell);this.stamp++;break;}
     }
+    this.renew(start+.15);
+    this.left=.45;
     return true;
+  }
+  /** What the last picture put off, a little of it each time, and each in its turn. */
+  private renew(until:number){
+    const {later}=this,n=later.length;
+    for(let k=0;k<n;k++){
+      const p=later[(this.turn+k)%n]!;
+      p.queued=false;
+      if(until>0){
+        this.prove(p);
+        if(performance.now()>=until){this.turn+=k+1;until=0;}
+      }
+    }
+    later.length=0;
+  }
+  /** 0: it stands. 1: it stands, and is renewed when there is time. 2: it has to be found out now. */
+  private age(p:Proof){
+    if(p.level!==this.level)return 2;
+    const d=Math.hypot(this.now.x-p.x,this.now.y-p.y,this.now.z-p.z);
+    if(!p.hidden)return p.rooms!==this.cells.length&&p.copies?2:d>again?1:0;
+    const room=p.margin-this.spread;
+    return d>room?2:d>room/2?1:0;
+  }
+  private put(p:Proof){if(!p.queued){p.queued=true;this.later.push(p);}}
+  private prove(p:Proof){
+    const {now}=this;
+    p.x=now.x;p.y=now.y;p.z=now.z;p.level=this.level;p.rooms=this.cells.length;p.hidden=false;
+    for(const wide of margins){
+      this.margin=p.margin=wide;
+      // The rooms answer at most so many questions for one thing.
+      this.remaining=64;
+      if(p.copies?p.copies.every(copy=>this.hidden(copy)):this.ground!.hides(now,p.bounds,wide)){p.hidden=true;break;}
+    }
+    // A connection left unresolved by the room budget is tried again.
+    if(!p.hidden&&this.rooms.may<1)p.rooms=-1;
   }
   pixels(renderer:T.WebGLRenderer,eyes:T.Camera[]){
     this.projection=0;
@@ -82,9 +142,9 @@ export class OutsideView{
     }
   }
   private route(frame:number,room:Cell,depth:number):boolean{
-    if(--this.remaining<0||depth>3||room.box.distanceToPoint(this.local)<.55||room.box.min.y<=this.level+.01)return true;
+    if(--this.remaining<0||depth>3||room.box.distanceToPoint(this.local)<.34+1.75*this.margin||room.box.min.y<=this.level+.01)return true;
     for(const h of room.holes){
-      if(!crosses(this.local,this.box,h))continue;
+      if(!crosses(this.local,this.box,h,this.margin))continue;
       const next=this.rooms.behind(frame,h);
       if(!next||this.route(frame,next,depth+1))return true;
     }
@@ -98,7 +158,7 @@ export class OutsideView{
     if(inside){
       const {cell,local}=inside;
       this.box.copy(local);
-      this.local.copy(this.eye).applyMatrix4(this.rooms.walls.plans[cell.block]!.inverse);
+      this.local.copy(this.now).applyMatrix4(this.rooms.walls.plans[cell.block]!.inverse);
       if(!this.route(cell.block,cell,0))return true;
     }
     for(let i=copy.next;i<this.cells.length;i++){
@@ -109,21 +169,37 @@ export class OutsideView{
       worldBounds(this.box,bounds,plan.inverse);
       if(!cell.box.containsBox(this.box))continue;
       if(!copy.inside)copy.inside={cell,local:this.box.clone()};
-      this.local.copy(this.eye).applyMatrix4(plan.inverse);
+      this.local.copy(this.now).applyMatrix4(plan.inverse);
       if(!this.route(cell.block,cell,0))return true;
     }
     return false;
   }
-  // begin() verified every eye against this cached center, including
+  // begin() verified every eye against the center, including
   // head roll and movement since the last update. Wall edits replace
   // the Rooms and OutsideView together. No mirror calls this method.
   omitLand(m:T.Mesh){
-    const ground=this.ground??=new LandPanels(this.rooms.walls);
+    const ground=this.ground??=new LandPanels(this.rooms.walls),g=m.geometry,box=g.boundingBox;
     if(!this.groundFrame){
-      ground.begin(this.eye);
+      ground.begin();
       this.groundFrame=true;
+      this.landLeft=.18;
     }
-    return ground.omit(m,this.eye,margin);
+    if(!ground.ready||!box||box.isEmpty()||!m.matrix.equals(identity))return false;
+    let p=this.land.get(g);
+    if(!p)this.land.set(g,p={...unknown(),bounds:box.clone()});
+    else if(!p.bounds.equals(box)){p.bounds.copy(box);p.level=NaN;}
+    return this.stands(p);
+  }
+  private stands(p:Proof){
+    const age=this.age(p);
+    if(age===2){
+      if((p.copies?this.left:this.landLeft)<=0)return false;
+      const start=performance.now();
+      this.prove(p);
+      const spent=performance.now()-start;
+      if(p.copies)this.left-=spent;else this.landLeft-=spent;
+    }else if(age)this.put(p);
+    return p.hidden;
   }
   omit(m:ViewInstances){
     if(!m.count||m.count>64||m.geometry.morphAttributes.position?.length||m.geometry.hasAttribute("forgeFlex")||m.children.length||!m.frustumCulled)return false;
@@ -131,7 +207,8 @@ export class OutsideView{
     const g=m.geometry,version=m.instanceMatrix.version;
     if(!a||a.geometry!==g||a.version!==version||a.copies.length!==m.count||!a.at.equals(m.matrix)||
        !g.boundingBox||!a.source.equals(g.boundingBox)){
-      if(performance.now()>this.until)return false;
+      if(this.left<=0)return false;
+      const start=performance.now();
       if(!g.boundingBox)g.computeBoundingBox();
       const copies:Copy[]=[];
       for(let i=0;i<m.count;i++){
@@ -139,18 +216,12 @@ export class OutsideView{
         const bounds=worldBounds(new T.Box3(),g.boundingBox!,this.matrix.multiplyMatrices(m.matrix,this.instance)).expandByScalar(.002);
         copies.push({bounds,next:0});
       }
-      a={at:m.matrix.clone(),geometry:g,source:g.boundingBox!.clone(),version,copies,
-        small:false,sizeStamp:-1,projection:0,stamp:-1,hidden:false};
+      a={...unknown(),bounds:new T.Box3(),at:m.matrix.clone(),geometry:g,source:g.boundingBox!.clone(),version,copies,
+        small:false,sizeStamp:-1,projection:0};
       this.known.set(m,a);
+      this.left-=performance.now()-start;
     }
-    if(a.stamp!==this.stamp){
-      this.remaining=64;
-      if(performance.now()>this.until)return false;
-      a.hidden=a.copies.every(copy=>this.hidden(copy));
-      // A connection left unresolved by the room budget is tried again.
-      if(this.rooms.may>0||a.hidden)a.stamp=this.stamp;
-    }
-    if(a.hidden)return true;
+    if(this.stands(a))return true;
     if(!this.projection)return false;
     if(a.sizeStamp===this.stamp&&a.projection===this.projection)return a.small;
     const threshold=a.small?2:1.5;
@@ -160,3 +231,4 @@ export class OutsideView{
     return a.small;
   }
 }
+const identity=new T.Matrix4();

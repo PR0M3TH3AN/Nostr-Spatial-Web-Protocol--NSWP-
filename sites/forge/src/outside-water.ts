@@ -7,7 +7,7 @@ import {STROKE_MARGIN_MM} from "./voxel/district.js";
 import {padsFor} from "./voxel/foundations.js";
 import type {Recipe} from "./voxel/recipe.js";
 import type {Blockout} from "./blockout.js";
-import {panels,crosses} from "./solid-panels.js";
+import {panels,Solids} from "./solid-panels.js";
 import type {Bank} from "./mirror-capture.js";
 
 const identity=new T.Matrix4(),step=1;
@@ -66,13 +66,13 @@ class Floor {
   }
   // One cross section whose entire footprint is inside opaque ground
   // separates both eyes from every point of the box.
-  blocks(p:Patch,eye:T.Vector3){
+  blocks(p:Patch,eye:T.Vector3,pad:number){
     for(const t of [.7,.55,.8,.4,.9,.6]){
-      const y=eye.y+(p.top-eye.y)*t+.12;
+      const y=eye.y+(p.top-eye.y)*t+pad;
       const x=eye.x+(p.x-eye.x)*t,z=eye.z+(p.z-eye.z)*t;
-      const right=this.at(x+step*t+.12),end=this.at(z+step*t+.12);
+      const right=this.at(x+step*t+pad),end=this.at(z+step*t+pad);
       let solid=true;
-      for(let j=this.at(z-.12);solid&&j<=end;j++)for(let i=this.at(x-.12);i<=right;i++){
+      for(let j=this.at(z-pad);solid&&j<=end;j++)for(let i=this.at(x-pad);i<=right;i++){
         if(this.top(i,j)<=y){solid=false;break;}
       }
       if(solid)return true;
@@ -110,10 +110,13 @@ function* possible(g:T.BufferGeometry,r:Recipe,level:number,lift:number){
   return {floor,other,cells:[...cells.values()]};
 }
 
+/** How far the eyes may be from where a patch was proven covered, to the side and up or down. The wide one outlasts several steps. */
+const reaches=[{side:.4,up:.12},{side:.12,up:.025}] as const;
+
 export class OutsideWater {
-  get preparing(){return !!this.work||!!this.map&&this.cursor<this.map.cells.length;}
+  get preparing(){return !!this.work||this.waiting;}
   private walls?:Blockout["roomGeometry"];
-  private solids:T.Box3[]=[];
+  private solids=new Solids([]);
   private work?:ReturnType<typeof possible>;
   private map?:{floor:Floor;other:T.Box3;cells:Patch[]};
   private recipe?:Recipe;
@@ -122,20 +125,24 @@ export class OutsideWater {
   private level=0;
   private lift=0;
   private readonly box=new T.Box3();
-  private readonly center=new T.Vector3(Infinity,0,0);
   private readonly eye=new T.Vector3();
   private readonly mid=new T.Vector3();
   private readonly inverse=new T.Matrix4();
-  private readonly open:Patch[]=[];
-  private cursor=0;
-  private blocked(box:T.Box3,depth:number):boolean{
-    for(const s of this.solids)if(crosses(s,this.center,box,.12))return true;
+  /** Of each patch: where the eyes were when it was last looked into (x, y, z), and what came of it: 0 open, or 1 + the reach. */
+  private proofs=new Float64Array(0);
+  private found=new Uint8Array(0);
+  /** The patch that was last seen open, for the mirror and for the eyes: while it is, nothing else need be asked. */
+  private readonly seen=[0,0];
+  private waiting=false;
+  private forget(){this.proofs.fill(Infinity);this.found.fill(0);}
+  private blocked(box:T.Box3,depth:number,reach:typeof reaches[number]):boolean{
+    if(this.solids.hide(this.mid,box,reach.side,reach.up))return true;
     if(depth===0)return false;
     const axis=depth%2?"z":"x",lo=box.min[axis],hi=box.max[axis];
     box.max[axis]=(lo+hi)*.5;
-    const left=this.blocked(box,depth-1);
+    const left=this.blocked(box,depth-1,reach);
     box.min[axis]=box.max[axis];box.max[axis]=hi;
-    const both=left&&this.blocked(box,depth-1);
+    const both=left&&this.blocked(box,depth-1,reach);
     box.min[axis]=lo;
     return both;
   }
@@ -147,60 +154,75 @@ export class OutsideWater {
   prepare(recipe:Recipe|undefined,sheet:T.Mesh|undefined,level:number|undefined,lift:number,walls?:Blockout["roomGeometry"],original?:T.BufferGeometry){
     this.original=original;
     if(this.walls?.parts!==walls?.parts||this.walls?.plans!==walls?.plans){
-      this.walls=walls;this.solids=walls?panels(walls).slice(0,48):[];this.center.x=Infinity;
+      this.walls=walls;this.solids=new Solids(walls?panels(walls).slice(0,48):[]);this.forget();
     }
     const half=recipe?.boundsMm[3];
     if(!recipe||!half||half>320000||half%1000||recipe.grid.cellMm>250||
        recipe.boundsMm[0]!==-half||recipe.boundsMm[2]!==-half||recipe.boundsMm[5]!==half||
        !sheet||!sheet.matrix.equals(identity)||level===undefined||recipe.studio?.motion?.ground===false||recipe.studio?.ocean||
        sheet.geometry.groups.length||!sheet.geometry.index||level-lift<recipe.boundsMm[1]/1000+.5){
-      this.recipe=this.work=this.map=undefined;return;
+      this.recipe=this.work=this.map=undefined;this.waiting=false;return;
     }
     if(this.recipe!==recipe||this.source!==sheet.geometry||level!==this.level||this.lift!==lift){
       this.recipe=recipe;this.source=sheet.geometry;this.level=level;this.lift=lift;
-      this.map=undefined;this.center.x=Infinity;
+      this.map=undefined;this.waiting=false;
       this.work=possible(sheet.geometry,recipe,level,lift);
     }
     const until=performance.now()+.55;
     while(this.work){
       const v=this.work.next();
-      if(v.done){this.map=v.value;this.work=undefined;break;}
+      if(v.done){
+        this.map=v.value;this.work=undefined;
+        const n=this.map?.cells.length??0;
+        this.waiting=!!this.map;this.proofs=new Float64Array(3*n);this.found=new Uint8Array(n);this.seen.fill(0);this.forget();
+        break;
+      }
       if(performance.now()>=until)break;
     }
   }
   hidden(model:T.Object3D,eyes:T.Camera[],view:{intersectsBox(b:T.Box3):boolean},bank?:Bank){
     if(!this.map||!eyes.length)return false;
-    const {floor,other,cells}=this.map,area=bank?.surface;
+    const {floor,other,cells}=this.map,area=bank?.surface,{mid,eye}=this;
     this.inverse.copy(model.matrixWorld).invert();
-    this.mid.set(0,0,0);
-    for(const eye of eyes)this.mid.add(this.eye.setFromMatrixPosition(eye.matrixWorld));
-    this.eye.copy(this.mid).divideScalar(eyes.length).applyMatrix4(this.inverse);
-    if(this.inverse.getMaxScaleOnAxis()>1.001||this.eye.y<=this.level+this.lift+.2||Math.max(Math.abs(this.eye.x),Math.abs(this.eye.z))>=floor.half-.5)return false;
-    if(this.eye.distanceToSquared(this.center)>.08**2||Math.abs(this.eye.y-this.center.y)>.01){
-      this.center.copy(this.eye);
-      this.open.length=this.cursor=0;
+    mid.set(0,0,0);
+    for(const e of eyes)mid.add(eye.setFromMatrixPosition(e.matrixWorld));
+    mid.divideScalar(eyes.length).applyMatrix4(this.inverse);
+    if(this.inverse.getMaxScaleOnAxis()>1.001||mid.y<=this.level+this.lift+.2||Math.max(Math.abs(mid.x),Math.abs(mid.z))>=floor.half-.5)return false;
+    let apart=0,tilt=0;
+    for(const e of eyes){
+      if(!(e instanceof T.PerspectiveCamera)||e.near>.12)return false;
+      eye.setFromMatrixPosition(e.matrixWorld).applyMatrix4(this.inverse);
+      apart=Math.max(apart,eye.distanceTo(mid));tilt=Math.max(tilt,Math.abs(eye.y-mid.y));
     }
-    // Bound the cost of arriving or moving. Keep the full drawing while
-    // any part remains untested. Looking around reuses the same proof.
-    if(this.cursor<cells.length){
-      const until=performance.now()+.45;
-      while(this.cursor<cells.length){
-        if(!(this.cursor%16)&&performance.now()>until)return false;
-        const patch=cells[this.cursor++]!;
-        if(floor.blocks(patch,this.center))continue;
-        this.box.min.set(patch.x,this.level-this.lift-.06,patch.z);
-        this.box.max.set(patch.x+step,patch.top,patch.z+step);
-        if(!this.blocked(this.box,4))this.open.push(patch);
-      }
-    }
-    for(const eye of eyes)if(!(eye instanceof T.PerspectiveCamera)||eye.near>.12||
-      this.eye.setFromMatrixPosition(eye.matrixWorld).applyMatrix4(this.inverse).distanceToSquared(this.center)>.12**2||Math.abs(this.eye.y-this.center.y)>.025)return false;
+    if(apart>=reaches[1].side||tilt>reaches[1].up)return false;
     if(!area&&!other.isEmpty()&&view.intersectsBox(this.box.copy(other).applyMatrix4(model.matrixWorld)))return false;
-    for(const {x,z,top} of this.open){
-      if(area&&(x+step/2-area.x)**2+(z+step/2-area.z)**2>(area.radius+1.72)**2)continue;
-      this.box.min.set(x,this.level-this.lift-.06,z);this.box.max.set(x+step,top,z+step);
-      if(view.intersectsBox(this.box.applyMatrix4(model.matrixWorld)))return false;
+    // Only what the eyes look at is asked for, and the patch first that was open before: it usually still is, and then that is
+    // the answer. A patch that is covered stays so for several steps.
+    const {found,proofs,box}=this,which=area?0:1,first=this.seen[which]!,until=performance.now()+.45;
+    for(let n=-1;n<cells.length;n++){
+      const i=n<0?first:n;
+      if(i>=cells.length||n===first)continue;
+      const at=3*i,kind=found[i]!;
+      const far=Math.hypot(mid.x-proofs[at]!,mid.y-proofs[at+1]!,mid.z-proofs[at+2]!),rise=Math.abs(mid.y-proofs[at+1]!);
+      if(kind&&far+apart<=reaches[kind-1]!.side&&rise+tilt<=reaches[kind-1]!.up)continue;
+      const patch=cells[i]!;
+      if(area&&(patch.x+step/2-area.x)**2+(patch.z+step/2-area.z)**2>(area.radius+1.72)**2)continue;
+      box.min.set(patch.x,this.level-this.lift-.06,patch.z);box.max.set(patch.x+step,patch.top,patch.z+step);
+      if(!view.intersectsBox(box.applyMatrix4(model.matrixWorld)))continue;
+      if(kind||far>.08||rise>.01){
+        // Bound the cost of arriving or moving. Keep the full drawing while
+        // any part that shows remains untested.
+        if(n>=0&&performance.now()>until){this.waiting=true;return false;}
+        mid.toArray(proofs,at);
+        found[i]=0;
+        for(const [k,reach] of reaches.entries()){
+          box.min.set(patch.x,this.level-this.lift-.06,patch.z);box.max.set(patch.x+step,patch.top,patch.z+step);
+          if(floor.blocks(patch,mid,reach.side)||this.blocked(box,4,reach)){found[i]=k+1;break;}
+        }
+      }
+      if(!found[i]){this.seen[which]=i;this.waiting=false;return false;}
     }
+    this.waiting=false;
     return true;
   }
 }
