@@ -5,6 +5,8 @@ import { vanAssets } from "./van-assets.js";
 import { contact,fitContact } from "./van-contact.js";
 import { grainGLSL } from "./van-paint.js";
 import { surveyGlass } from "./van-glass.js";
+import { comeIn } from "./come-in.js";
+import type { Drawn } from "./surface-prepare.js";
 import {vanDetailLimit,vanRoad,vanFit,type Van,type VanRoad} from "./van-placement.js";
 
 type Part="near"|"far";
@@ -65,7 +67,7 @@ export class VanLine {
   private overview=false;
   private readonly glassEye=new T.Vector3();
   constructor(private parent:T.Group,private probe:LocalReflection,private warn:(message:string)=>void,
-    private soil?:(x:number,z:number)=>number){}
+    private soil?:(x:number,z:number)=>number,private readonly drawnBy?:()=>Drawn|undefined){}
   private refit=false;
   setGround(sample:(x:number,z:number)=>number){
     this.soil=sample;
@@ -129,6 +131,16 @@ export class VanLine {
           new T.MeshLambertMaterial({map:pack.textures[1],alphaTest:.38}));
       }else pack.materials.push(finish(pack.textures[0]),surveyGlass(this.probe),
         new T.MeshBasicMaterial({transparent:true,depthWrite:false,vertexColors:true,polygonOffset:true,polygonOffsetFactor:-1}));
+      const view=this.drawnBy?.();
+      if(view){
+        // Its paint alone is over twenty megabytes, and nobody is to wait for that in the picture that shows it.
+        const [a,b,c]=pack.materials,own=part==="far"?new T.PlaneGeometry(5.6,5.6):contact();
+        try{
+          await comeIn(view,[new T.Mesh(pack.geometry[0],a),new T.Mesh(part==="far"?own:pack.geometry[2],b),...(c?[new T.Mesh(own,c)]:[])],()=>!ctl.signal.aborted);
+        }catch{/* said in the picture that shows it */}
+        finally{own.dispose();}
+        ctl.signal.throwIfAborted();
+      }
       for(const c of this.copies)this.attach(c,part,pack);
       this.packs[part]=pack;
       for(const c of this.copies)this.show(c);

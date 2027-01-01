@@ -2036,7 +2036,8 @@ export class Forge {
     new LooseThings(kit.scene,shade);
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());
     this.fx=new Workshop(this.group,this.blockout,this.stickers,kit.audio,this.objects);
-    if(readVan)this.surveyVans=new VanLine(this.group,this.fx.probe,line=>this.warning(line));
+    if(readVan)this.surveyVans=new VanLine(this.group,this.fx.probe,line=>this.warning(line),undefined,
+      ()=>this.renderer&&this.camera?{renderer:this.renderer,scene:this.kit.scene,camera:this.camera}:undefined);
     if(this.fx.probe.outside){
       if(mirrorThings)this.material.coating.reflection=this.fx.probe;
       this.surroundings=new Surroundings(this.blockout,this.group,this.fx.probe);
