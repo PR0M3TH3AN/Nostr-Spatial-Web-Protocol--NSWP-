@@ -1370,6 +1370,7 @@ export class Planting {
       if(far && grass)geometry.getAttribute("forgeFlex").setY(0,-1).setY(1,-1).setY(2,-1).setY(3,-1);
       const capacity=Math.max(8,2**Math.ceil(Math.log2(needed)));
       const batch = mesh = new ViewInstances(geometry, material, capacity, distant || !!far);
+      if(made && !far && p.trunk>0)batch.boundTree(this.wind.vector.value);
       // A whole tree's leaves cover what is behind them. At most a few dozen trees are whole at a time.
       batch.instanceRanges=this.ranged;
       batch.nearFirst = p.trunk>0 && detail===2 && !far;

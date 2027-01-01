@@ -6,6 +6,40 @@ import { onScreen } from "./level-blend.js";
 
 /** What a plant has besides its place and colour. */
 export const perPlant = ["forgeFade", "forgeLevel"] as const;
+
+// A tree's sphere can include metres of empty space underneath its crown.
+// Group whole triangles by the first corner, then enclose ALL three corners.
+// Only generated solid/middle shapes opt in. A billboard turns in its shader.
+const treePlanes=new T.Frustum(), side=new T.Vector4();
+function treeBoxes(g:T.BufferGeometry) {
+  const p=g.getAttribute("position"), index=g.index!;
+  if(!g.boundingBox)g.computeBoundingBox();
+  const {min,max}=g.boundingBox!, x=6/(max.x-min.x||1), y=6/(max.y-min.y||1), z=6/(max.z-min.z||1);
+  const bins=new Map<number,T.Box3>(), corner=new T.Vector3();
+  for(let i=0;i<index.count;i+=3){
+    corner.fromBufferAttribute(p,index.getX(i));
+    const cell=Math.floor((corner.x-min.x)*x)+8*Math.floor((corner.y-min.y)*y)+64*Math.floor((corner.z-min.z)*z);
+    let box=bins.get(cell);
+    if(!box)bins.set(cell,box=new T.Box3());
+    box.expandByPoint(corner);
+    box.expandByPoint(corner.fromBufferAttribute(p,index.getX(i+1)));
+    box.expandByPoint(corner.fromBufferAttribute(p,index.getX(i+2)));
+  }
+  return [...bins.values()];
+}
+function treeInEye(boxes:T.Box3[], transpose:T.Matrix4, bend:number, eye:T.Frustum) {
+  // Pull each world clipping plane into the plant's local frame once.
+  // Horizontal wind and flutter move a vertex by at most bend at this strength.
+  for(let i=0;i<6;i++){
+    const {normal:n,constant:d}=eye.planes[i];
+    side.set(n.x,n.y,n.z,d).applyMatrix4(transpose);
+    const {x,y,z,w}=side;
+    treePlanes.planes[i].setComponents(x,y,z,w+.005+(Math.abs(x)+Math.abs(z))*bend);
+  }
+  for(const box of boxes)if(treePlanes.intersectsBox(box))return true;
+  return false;
+}
+
 // Test both eyes once. The light's shadow pass and all gameplay still have
 // the complete batch. Only the colour draw uses the visible prefix.
 export class ViewInstances extends T.InstancedMesh {
@@ -18,6 +52,11 @@ export class ViewInstances extends T.InstancedMesh {
   private readonly local = new T.Matrix4();
   private readonly sphere = new T.Sphere();
   private readonly wind: number;
+  private branches?: {boxes:T.Box3[]; wind:T.Vector4};
+  boundTree(wind:T.Vector4) {
+    if((this.geometry.index?.count??0)>=3*1000)
+      this.branches={boxes:treeBoxes(this.geometry),wind};
+  }
   // Local xyz + wind-expanded radius. Allocate for occupied slots, not
   // every possible plant of every form. Swaps follow the GPU slot order.
   private bounds = new Float64Array(0);
@@ -153,7 +192,19 @@ export class ViewInstances extends T.InstancedMesh {
     // A render-only skyline can never substitute for nearby geometry,
     // even under interrupted delivery or a misleading distant file.
     if(this.skylineEye && this.camera && this.sphere.distanceToPoint(this.skylineEye)<12*scale)return false;
-    return this.seen(this.sphere,view);
+    if(!this.seen(this.sphere,view))return false;
+    const tree=this.branches;
+    if(!tree || this.count>48)return true;
+    this.getMatrixAt(i,this.local);
+    // Planting uses yaw and equal horizontal scales. Keep unfamiliar transforms.
+    const a=this.local.elements;
+    if(a[0]!==a[10] || a[2]!==-a[8] || !a[0]&&!a[2])return true;
+    this.local.premultiply(this.matrixWorld).transpose();
+    const bend=this.wind*tree.wind.z;
+    if(view instanceof T.Frustum)return treeInEye(tree.boxes,this.local,bend,view);
+    for(let j=0,eye=view.getFrustum(j);eye;eye=view.getFrustum(++j))
+      if(treeInEye(tree.boxes,this.local,bend,eye))return true;
+    return false;
   }
 
   // Plant and Studio instance indices are render slots. Paint, motion,
@@ -174,7 +225,7 @@ export class ViewInstances extends T.InstancedMesh {
         this.boundVersion !== this.instanceMatrix.version ||
         !g.boundingSphere || !this.source.equals(g.boundingSphere)) this.computeBoundingSphere();
     if (!view.intersectsObject(this)) return this.selected = 0;
-    if (this.count < 2 && !this.skyline && this.fogDepth===Infinity) return this.count;
+    if (this.count < 2 && !this.branches && !this.skyline && this.fogDepth===Infinity) return this.count;
     if(this.skylineEye && camera)viewCentre(camera,this.skylineEye);
     const scale = this.matrixWorld.getMaxScaleOnAxis();
     // A single transformed sphere encloses all members even for a tilted
