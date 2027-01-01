@@ -331,6 +331,11 @@ export class BankCamera {
     landSlopes:{value:new T.Vector4()},landPlain:{value:new T.Vector4()},landLayers:{value:null as T.Texture|null},landPainted:{value:false},
   };
   private materials=new Map<string,T.ShaderMaterial>();
+  /** Kinds of thing that have their program, and the first thing of each kind that has none yet, in the water's view or not. */
+  private readonly made=new WeakSet<T.Material>();
+  private readonly unmade=new Map<T.Material,T.Mesh>();
+  private making?:{material:T.Material;program?:{isReady?():boolean;getUniforms?():unknown}};
+  private readonly opened=new Set<boolean>();
   constructor(target=new T.WebGLCubeRenderTarget(1)){
     this.camera=new T.CubeCamera(.035,48,target);
     this.camera.coordinateSystem=T.WebGLCoordinateSystem;
@@ -339,7 +344,7 @@ export class BankCamera {
   }
   dispose(){
     for(const m of this.materials.values())m.dispose();
-    this.materials.clear();
+    this.materials.clear();this.unmade.clear();this.making=undefined;this.opened.clear();
     this.ground.dispose();
     for(const m of this.pairs.values())this.drop(m);
     this.pairs.clear();this.used.clear();
@@ -456,6 +461,7 @@ export class BankCamera {
       copy.frustumCulled=!!o.boundingSphere;
     }
     if(o.matrixAutoUpdate)o.updateMatrix();
+    if(this.stereo&&!this.made.has(material)&&!this.unmade.has(material))this.unmade.set(material,copy);
     copy.matrixWorld.copy(o.matrix);
     for(let p=o.parent;p&&p!==model;p=p.parent){
       if(!p.visible)return;
@@ -536,6 +542,38 @@ export class BankCamera {
       this.include(m,surface.bankCard?"card":surface.userData.twigs?"tree":surface.map?"leaf":"solid",model);
     }
   }
+  // A new kind of thing in the water needs a program of its own, and walking into a room can bring eight at once. Made in the picture that
+  // shows them, that picture waits for all. So one is begun in each picture, on the browser's own threads, also for what the water doesn't
+  // show yet, and a thing joins its reflection once its program is there. All that the first picture of all shows is made in it, as ever.
+  private prepare(r:T.WebGLRenderer,eye:T.Camera){
+    const making=this.making,list=this.scene.children as T.Mesh[];
+    const all=!this.opened.has(this.stereo)||typeof r.compile!=="function"||!r.extensions?.has?.("KHR_parallel_shader_compile");
+    this.opened.add(this.stereo);
+    if(all){
+      for(const m of list)this.made.add(m.material as T.Material);
+      for(const m of this.unmade.keys())if(this.made.has(m))this.unmade.delete(m);
+      return;
+    }
+    if(making){
+      if(making.program?.isReady?.()!==false){
+        // Three's own first look at a finished program. It is quick by now.
+        try{making.program?.getUniforms?.();}catch{/* said in the picture that shows it */}
+        this.made.add(making.material);this.unmade.delete(making.material);this.making=undefined;
+      }
+    }else{
+      const next=list.find(m=>!this.made.has(m.material as T.Material))??this.unmade.values().next().value;
+      if(next){
+        const material=next.material as T.Material;
+        try{
+          r.compile(next,eye,this.scene);
+          this.making={material,program:(r.properties.get(material) as {currentProgram?:{isReady?():boolean}}).currentProgram};
+        }catch{this.made.add(material);this.unmade.delete(material);}
+      }
+    }
+    let n=0;
+    for(const m of list)if(this.made.has(m.material as T.Material))list[n++]=m;
+    list.length=n;
+  }
   private draw(r:T.WebGLRenderer,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,draw:()=>void,range=Infinity){
     const old=r.getRenderTarget(),face=r.getActiveCubeFace(),level=r.getActiveMipmapLevel();
     const xr=r.xr.enabled,shadows=r.shadowMap.enabled,alpha=r.getClearAlpha();
@@ -612,6 +650,7 @@ export class BankCamera {
       }
       this.draw(r,b,model,tiles,()=>{
         r.setRenderTarget(target);
+        this.prepare(r,eyes[0]);
         const crop=questBudget&&cull&&!target.scissorTest&&mirrorScissor(eyes,target.width,target.height,this.light.clipLevel.value,windows);
         // Clear the whole atlas before restricting draws. The transparent
         // sky and every mip level must start clean even after a head turn.
