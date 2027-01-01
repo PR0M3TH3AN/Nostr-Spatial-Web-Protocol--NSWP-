@@ -593,6 +593,19 @@ export class PlaceLight {
     fgPlaceMoves: { value: new Int32Array(2 * placeRooms) },
     fgPlaceBody: { value: Array.from({ length: bodies }, () => new T.Vector4()) }, fgPlaceHalf: { value: Array.from({ length: bodies }, () => new T.Vector4()) },
   };
+  // Three flattens Vector4 arrays for every material upload. Only show
+  // and leave change these slots. Keep the original doubles for CPU lighting.
+  readonly shaderUniforms = {
+    ...this.uniforms,
+    fgPlaceMin: { value: new Float32Array(4 * placeRooms) },
+    fgPlaceMax: { value: new Float32Array(4 * placeRooms) },
+  };
+  private packBounds() {
+    for (let i = 0; i < placeRooms; i++) {
+      this.uniforms.fgPlaceMin.value[i]!.toArray(this.shaderUniforms.fgPlaceMin.value, 4 * i);
+      this.uniforms.fgPlaceMax.value[i]!.toArray(this.shaderUniforms.fgPlaceMax.value, 4 * i);
+    }
+  }
   private lows = this.uniforms.fgPlaceMin.value;
   private highs = this.uniforms.fgPlaceMax.value;
   private readonly moods = new Map<string, Mood>();
@@ -701,6 +714,7 @@ export class PlaceLight {
       for (let i = first; i < end; i++) { lo.min(this.lows[i]!); hi.max(this.highs[i]!); }
       lo.w = -1 - first; hi.w = end;
     }
+    this.packBounds();
     const inner = book.rooms.findIndex((r) => r.around);
     u.fgPlaceInner.value = inner < 0 ? count : inner;
     u.fgPlaceOn.value = true;
@@ -716,6 +730,7 @@ export class PlaceLight {
     if (!this.shown?.book.rooms[room] || !max?.w) return;
     // Its box stays, so that what lies in it is still known to be indoors.
     max.w = 0;
+    this.packBounds();
     this.left++;
     this.why = `${this.left} of ${this.shown.book.rooms.length} rooms have changed since their light was made.`;
     this.send();

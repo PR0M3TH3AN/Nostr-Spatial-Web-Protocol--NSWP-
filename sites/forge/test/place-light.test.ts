@@ -119,7 +119,15 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   place.show("evening");
   expect(place.uniforms.fgPlaceLamp.value.slice(0, evening.book.rooms.length).every((l) => l.w === 1)).toBe(true);
   // A room that changed holds no point any more, on walls or furniture. The next picture has it again.
+  const packed = place.shaderUniforms.fgPlaceMax.value;
+  const checkBounds = () => {
+    for (const key of ["fgPlaceMin", "fgPlaceMax"] as const)
+      expect(place.shaderUniforms[key].value).toEqual(Float32Array.from(place.uniforms[key].value.flatMap(v => v.toArray())));
+    expect(place.shaderUniforms.fgPlaceMax.value).toBe(packed);
+  };
+  checkBounds();
   place.leave(1);
+  checkBounds();
   const kept = () => [1, 2].map((i) => place.uniforms.fgPlaceMax.value[i]!.w > 0);
   expect([place.left, kept()]).toEqual([1, [false, true]]);
   // It is a room all the same: its walls get no sun and no sky as if they stood outside.
@@ -127,6 +135,7 @@ it("takes no lamp to the shaders, and nothing from where the visitor stands", as
   expect(place.why).toContain("1 of 15 rooms");
   place.show("built");
   expect([place.left, kept()]).toEqual([0, [true, true]]);
+  checkBounds();
 });
 
 it("lets a wall that goes on past its room take each side's own light", async () => {

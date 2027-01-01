@@ -47,6 +47,9 @@ it("bakes Bellwater's interiors and outdoor light together under stable room IDs
   place.leave(33);
   expect(row(4,16)[3]).toBe(.75);
   expect(row(4,0)[3]).toBe(1);
+  // Grouped slots carry ranges, even when an individual room goes dark.
+  for (const key of ["fgPlaceMin", "fgPlaceMax"] as const)
+    expect(place.shaderUniforms[key].value).toEqual(Float32Array.from(u[key].value.flatMap(v => v.toArray())));
   expect(row(1,33)[3]).toBe(0);
   expect(row(1,1)[3]).toBe(span[1]);
   place.dispose();

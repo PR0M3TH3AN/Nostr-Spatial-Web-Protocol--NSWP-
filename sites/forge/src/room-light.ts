@@ -568,7 +568,7 @@ export class RoomLight {
   readonly uniforms={
     ...this.mask.uniforms,
     ...this.near.uniforms,
-    ...this.place.uniforms,
+    ...this.place.shaderUniforms,
     fgPaneCount:{value:0},fgPaneStyle:{value:new T.Vector4()},fgPaneTint:{value:new T.Vector3()},
     fgPaneOrigin:{value:Array.from({length:roomPaneLimit},()=>new T.Vector4())},
     fgPaneAxes:{value:Array.from({length:roomPaneLimit},()=>new T.Vector4())},
