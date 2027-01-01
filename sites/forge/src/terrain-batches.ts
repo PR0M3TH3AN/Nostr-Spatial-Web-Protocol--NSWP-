@@ -212,7 +212,9 @@ function updateIndices(packet:Packet, members:Member[], remap:Uint16Array, prefi
 }
 
 export class TerrainBatches {
-  mixTiers=true;
+  // Mixed packets retain more vertices. Keep small shared caches available
+  // for back-face cuts on the original terrain budget.
+  mixTiers=questBudget;
   suffix=questBudget || renderDefaults.terrainSuffix;
   // Requested bytes, not driver timings. Each quartile counts changes
   // by the unchanged fraction of the new visible index stream.

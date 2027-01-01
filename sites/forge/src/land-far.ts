@@ -116,7 +116,7 @@ export class FarLand {
       const m=packet ? packets[i-this.tiles.length] : this.tiles[i];
       const g=m.geometry, {start,count}=g.drawRange, mat=m.material;
       const large=packet && count>slice;
-      if(packet ? start || count<600 || count>maxPacket || (!large && count!==g.index!.count) :
+      if(packet ? start || count<600 || count>maxPacket :
           (!start && count!==g.userData.fullCount) || !!g.index!.version)continue;
       if(!m.visible||!m.matrixWorld.equals(group.matrixWorld)||Array.isArray(mat)||mat.side!==T.FrontSide||
         !(mat instanceof T.MeshLambertMaterial)||mat.wireframe||mat.displacementMap||g.userData.exactPaint||
@@ -125,8 +125,8 @@ export class FarLand {
       // A complete packet always replays the same remap. For a partial
       // mask, a rewrite bumps version and a tail trim changes count.
       const partial=packet && count!==g.index!.count;
-      // Wait for a rewritten partial packet to reach the GPU before starting
-      // work. A changing mask then consumes no draft allocations on a turn.
+      // Even small partial packets can hide slopes. Wait for the GPU upload
+      // before filtering. A changing mask then consumes no draft allocations.
       if(partial && g.index!.updateRanges.length)continue;
       const version=partial ? g.index!.version : -1;
       let e=this.cache.get(m);

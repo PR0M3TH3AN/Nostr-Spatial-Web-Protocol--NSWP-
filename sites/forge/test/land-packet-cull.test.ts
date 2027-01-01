@@ -81,3 +81,20 @@ it("waits out unsent partial masks and cancels a stale draft even during a turn"
   expect(land.fit(0)).toBe(54000);
   expect(land.bytes).toBe(0);
 });
+
+it("filters a small visible subset only after upload and never reuses it for another subset",()=>{
+  const {draw,g,land,indices}=fixture();
+  g.setDrawRange(0,12000);
+  g.index!.addUpdateRange(0,12000);
+  expect(draw()).toBe(g);
+  expect(land.bytes).toBe(0);
+  g.index!.clearUpdateRanges();
+  expect(draw(0,0)).toBe(g);
+  const cut=draw();
+  expect(cut.drawRange.count).toBe(9000);
+  expect(draw()).toBe(cut);
+  for(let i=0;i<12000;i+=12){indices[i+1]=1;indices[i+2]=2;}
+  g.index!.needsUpdate=true;
+  expect(draw()).toBe(g);
+  expect(land.bytes).toBe(0);
+});

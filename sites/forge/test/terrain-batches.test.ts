@@ -246,6 +246,7 @@ it("keeps the original single-tier grouping when tier mixing is disabled",()=>{
 
 it("mixes opaque terrain tiers in one draw and preserves wire colours across partial masks",()=>{
   const {group,meshes,batch}=fixture();
+  batch.mixTiers=true;
   const [a,b,c,d]=[...meshes.values()];
   b.userData.patchTier=1;
   b.geometry.setDrawRange(0,6);
@@ -294,6 +295,7 @@ it("mixes opaque terrain tiers in one draw and preserves wire colours across par
 it("retains tier boundaries for blending and depth-independent terrain",()=>{
   for(const flags of [{transparent:true},{blending:T.AdditiveBlending},{depthTest:false},{depthWrite:false}]){
     const {group,meshes,batch}=fixture();
+    batch.mixTiers=true;
     let tier=0;
     for(const mesh of meshes.values())mesh.userData.patchTier=tier++;
     Object.assign([...meshes.values()][0].material,flags);
