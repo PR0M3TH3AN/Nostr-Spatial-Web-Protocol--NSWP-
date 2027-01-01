@@ -121,7 +121,16 @@ it("specializes only a counted natural stack, and restores the legacy shader on 
   m.land({...paint,layers:[{material:"humus"},{material:"talus",slope:[15,90]}]});
   expect(m.version).toBe(version);
   m.landFast(false);
-  expect(compile(m).fragmentShader).toBe(base);
+  // The reference stack keeps the selected palette and exposes all three
+  // map switches. Undo below restores the exact original program.
+  const reference=base.replace("const bool forgeLandOn=false;","const bool forgeLandOn=true;")
+    .replace("const bool forgePainted=false;","uniform bool forgePainted;")
+    .replace("const bool forgeRoadOn=false;","uniform bool forgeRoadOn;")
+    .replace("const bool forgeRegionOn=false;","uniform bool forgeRegionOn;");
+  const generic=compile(m).fragmentShader;
+  expect(generic).toContain("const bool forgeLandOn=true;");
+  for(const map of ["forgePainted","forgeRoadOn","forgeRegionOn"])expect(generic).toContain("uniform bool "+map+";");
+  expect(generic).toBe(reference);
   m.landFast(true);
   expect(m.customProgramCacheKey()).toBe(key);
   m.land(original);

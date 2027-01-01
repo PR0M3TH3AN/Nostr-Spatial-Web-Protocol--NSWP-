@@ -1,5 +1,6 @@
 import { renderDefaults } from "./render-defaults.js";
 import { OpaqueCrowns } from "./opaque-crowns.js";
+import { canOrderFoliage, plantOrder } from "./plant-order.js";
 import { flora, isGrown, isLow, tallness } from "./flora.js";
 import { glow, grow, recipes, type RecipeName } from "./plant-recipe.js";
 import { clumps, growClump, type ClumpName } from "./clump-recipe.js";
@@ -1431,6 +1432,7 @@ export class Planting {
         continue;
       }
       if(this.opaqueCrowns)this.crowns.select(mesh);
+      if(plantOrder && mesh instanceof ViewInstances && mesh.userData.detail!==2)mesh.nearFirst=canOrderFoliage(mesh);
       this.send(mesh.instanceMatrix,mesh.count);
       this.send(mesh.instanceColor!,mesh.count);
       for(const name of perPlant)this.send(mesh.geometry.getAttribute(name) as T.InstancedBufferAttribute,mesh.count);

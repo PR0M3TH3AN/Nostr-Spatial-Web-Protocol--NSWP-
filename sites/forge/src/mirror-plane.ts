@@ -1,7 +1,9 @@
 import * as T from "three";
 import { reflectedWindow } from "./water-windows.js";
 import type {Blockout} from "./blockout.js";
-import type {Bank,BankCamera,Disc} from "./mirror-capture.js";
+import {mirrorScissor,type Bank,type BankCamera,type Disc} from "./mirror-capture.js";
+import {MirrorRows,visibleAtlas} from "./mirror-atlas.js";
+import {questBudget} from "./quest-budget.js";
 import type {surroundInputs} from "./mirror-light.js";
 
 type Visible=(bank:Bank)=>boolean;
@@ -22,6 +24,7 @@ export function mirrorEye(eye:T.Camera,out:T.Camera,inverse:T.Matrix4,level:numb
 export class PlaneMirror {
   private target=new T.WebGLRenderTarget(1,1,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
   private size=new T.Vector2();
+  private rows=visibleAtlas?new MirrorRows():undefined;
   private eyes=[new T.PerspectiveCamera(),new T.PerspectiveCamera()];
   private restore?:()=>void;
   private work?:(view:T.Camera)=>void;
@@ -83,7 +86,7 @@ export class PlaneMirror {
       pixels+=w*h;
       if(w===1&&h===1)break;
     }
-    return {width,height,reused:this.reused,skips:this.skips,unseen:this.unseen,bytes:(width*height+pixels)*4,share:this.fade,water:this.active?.surface?.id,eyes:this.count,calls:this.calls,frames:this.frames,ms:this.ms};
+    return {width,height,fullHeight:this.target.viewport.w,reused:this.reused,skips:this.skips,unseen:this.unseen,bytes:(width*height+pixels)*4,share:this.fade,water:this.active?.surface?.id,eyes:this.count,calls:this.calls,frames:this.frames,ms:this.ms};
   }
   // A change of bank camera on the same lake isn't a change of water.
   // There is only one target, so a real change happens in one picture:
@@ -210,7 +213,7 @@ export class PlaneMirror {
         const level=bank.y-.09;
         u.bankInverse.value.copy(model.matrixWorld).invert();
         let reuse=xr&&!this.measure&&!this.previousReuse&&bank===this.cached&&
-          this.target.width===w*this.count&&this.target.height===h&&u.bankStereo.value===(this.count>1);
+          this.target.width===w*this.count&&this.target.viewport.w===h&&u.bankStereo.value===(this.count>1);
         for(let i=0;i<this.count;i++){
           const cam=this.eyes[i],vp=this.vp[i];
           mirrorEye(eyes[i],cam,u.bankInverse.value,level,this.wide);
@@ -232,17 +235,26 @@ export class PlaneMirror {
           return;
         }
         this.observe?.(true);drawing=true;
-        this.target.setSize(w*this.count,h);
+        const reflected=this.eyes.slice(0,this.count),cull=this.measure!=="reference";
+        const rows=this.rows&&xr&&!this.measure&&questBudget?this.rows:undefined;
+        const clip=rows?mirrorScissor(reflected,w*this.count,h,bank.y-.091,windows):undefined;
+        const atlas=rows?.fit(h,clip);
+        this.target.setSize(w*this.count,atlas?.height??h);
+        if(visibleAtlas){
+          const start=atlas?.start??0;
+          this.target.viewport.set(0,start?-start:0,w*this.count,h);
+          u.bankPlaneCrop.value.set(this.wide,start,h);
+          if(clip)clip.y-=start;
+        }
         u.bankPlaneWide.value=this.wide;
         for(let i=0;i<this.count;i++){
           u.bankPlaneVP.value[i].copy(this.vp[i]);
           u.bankPlaneEyes.value[i].setFromMatrixPosition(eyes[i].matrixWorld);
         }
-        const reflected=this.eyes.slice(0,this.count),cull=this.measure!=="reference";
         const omit=cull?this.inside?.()?.mirrorObjects?.(reflected,b,level,recipe):undefined;
         const keep=cull&&this.flooded&&area.id===-2?
           (views:T.Frustum[])=>this.inside?.()?.floodedLand?.(reflected,b,level,views):undefined;
-        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,reflected,bank,b,model,ground,cull,windows,omit,keep));
+        ({calls:this.calls,triangles:this.triangles}=camera.plane(r,this.target,reflected,bank,b,model,ground,cull,windows,omit,keep,clip));
         this.windows=windows;
         this.cached=bank;
         this.frames++;

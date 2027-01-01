@@ -65,6 +65,8 @@ export class ViewInstances extends T.InstancedMesh {
   instanceRanges=renderDefaults.instanceRanges;
   private lastChanged=0;
   private selected = -1;
+  staticStudio=false;
+  get submittedCount(){ return this.selected<0 ? this.count : this.selected; }
   private original = -1;
   /** Used again at every look, so that walking leaves nothing behind to clear away. */
   private readonly own: T.InstancedBufferAttribute[] = [];

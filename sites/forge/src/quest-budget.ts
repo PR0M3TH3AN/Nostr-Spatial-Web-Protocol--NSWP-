@@ -1,6 +1,7 @@
 // One fixed configuration for the lifetime of the shaders and XR layer.
 // Switching profiles starts a fresh X10 page. No saved preferences or world fields.
 import { x10Try, x10Menu } from "./address.js";
+import { terrainTrials } from "./terrain-trials.js";
 import { renderDefaults } from "./render-defaults.js";
 
 export const profiles = {
@@ -20,10 +21,13 @@ export function paceFor(trial:boolean, search:string, fallback:QuestPace):QuestP
 }
 export const questPace=paceFor(x10Try,typeof location==="undefined"?"":location.search,x10Menu ? "native" : renderDefaults.questPace);
 export const questBudget=questPace!=="full";
-export const reducedTerrain=profiles[questPace].scale<1;
+// The optional full-resolution trial reuses the heightfield worker cuts
+// without changing the XR layer, mask sampling or shader pressure.
+export const fullSizeCuts=terrainTrials.farCuts && profiles[questPace].scale===1;
+export const reducedTerrain=fullSizeCuts || profiles[questPace].scale<1;
 // Both lower-bound trials use the same terrain rules as speed priority.
 // They isolate pixel cost without lowering terrain detail another step.
-export const speedTerrain=profiles[questPace].scale<=profiles.fast.scale;
+export const speedTerrain=fullSizeCuts || profiles[questPace].scale<=profiles.fast.scale;
 export function configureEyes(xr:{isPresenting:boolean;setFramebufferScaleFactor(n:number):void}, pace=questPace){
   const {scale}=profiles[pace];
   if(scale<1&&!xr.isPresenting)xr.setFramebufferScaleFactor(scale);

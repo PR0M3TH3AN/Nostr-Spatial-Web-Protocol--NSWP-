@@ -1,4 +1,5 @@
 import * as T from "three";
+import { fullSizeCuts } from "./quest-budget.js";
 
 export type Detail = 0 | 1 | 2;
 
@@ -28,6 +29,13 @@ export class ViewSample {
 export function terrainDetail(g: T.BufferGeometry, eye: T.Vector3, load=0, xrPlay=false) {
   const full = g.userData.fullCount;
   if (g.userData.exactPaint || !full || full === g.index!.count) return;
+  // The worker marks speedTerrain only after checking local edits, wear,
+  // paint and triangle orientation. Never display an unverified looser
+  // cut in the full-size trial, or any of its cuts while editing.
+  if(fullSizeCuts && g.userData.reducedTerrain && (!xrPlay || !g.userData.speedTerrain)){
+    g.setDrawRange(0,full);
+    return;
+  }
   const {horizon,errors} = g.userData;
   // Aim for at most one milliradian of simplifier error. Leave a margin
   // for the 20 cm view sample step and eye offset on approach. Use the
@@ -37,8 +45,8 @@ export function terrainDetail(g: T.BufferGeometry, eye: T.Vector3, load=0, xrPla
   const outer = g.drawRange.start === horizon;
   // At the highest pressure allow up to 1.39 mrad on distant cuts.
   // Preserve the minimum near radii, border locks and painted vertices.
-  // Only meshes generated for smaller eye buffers can use the wider
-  // error allowance. In VR play keep 13 m at full detail, and never
+  // Only explicitly reduced meshes can use the wider error allowance.
+  // In VR play keep 13 m at full detail, and never
   // enter the outer tier inside 32 m. Both use the same exit margin.
   const reduced=xrPlay && g.userData.reducedTerrain;
   // The 60% speed cut allows 75/60 times the world-space error at the

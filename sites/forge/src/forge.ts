@@ -67,6 +67,7 @@ import type { BlossomTiles, Stage } from "./blossom-tiles.js";
 import { EditorPreview } from "./editor-preview.js";
 import { TerrainBatches, terrainMesh } from "./terrain-batches.js";
 import { HorizonRender } from "./horizon-render.js";
+import { combineStudio, separateEyes, StereoDraw } from "./stereo-draw.js";
 import { Visibility } from "./visibility.js";
 import { RoomView } from "./room-view.js";
 import { detailReading } from "./performance.js";
@@ -414,6 +415,7 @@ export class Forge {
   set farPictures(on:boolean){this.objects.setPictures(on);}
   readonly previewMode = new EditorPreview();
   readonly visibility = new Visibility();
+  readonly stereoDraw=separateEyes||combineStudio?new StereoDraw(separateEyes,combineStudio):undefined;
   readonly roomView = new RoomView();
   readonly terrainStats={reduced:0,triangles:0,full:0};
   readonly frameBudget=new FrameBudget(questBudget);
@@ -6361,6 +6363,7 @@ export class Forge {
     let lastXR = false;
     const after = this.kit.scene.onAfterRender;
     this.kit.scene.onAfterRender = (...args) => {
+      this.stereoDraw?.end();
       this.roomView.end();
       const xr=args[0].xr;
       if(typeof __forgePreview!=="undefined"&&__forgePreview)this.previewPass?.after(this);
@@ -6405,6 +6408,7 @@ export class Forge {
       if(this.pen.enabled) this.pen.capture(args[0]);
     };
     this.kit.scene.onBeforeRender = (renderer, _scene, camera) => {
+      this.stereoDraw?.end();
       this.roomView.end();
       this.clockStarts(renderer,camera);
       // Ahead of the choice of what is in view: a shadow's cause can stand behind the viewer.
@@ -6448,6 +6452,12 @@ export class Forge {
       // Last of all, when captures and batches have had the whole world.
       if(this.ready && this.group.visible && !preview && !this.view.active && !this.viewOnMap)this.roomView.begin(renderer,this.kit.scene,this.group,camera,this.blockout,
         this.busyDrawing||this.settling||this.previews.size||this.fx.stroke?undefined:this.recipe());
+      if(this.stereoDraw){
+        if(renderer.xr.isPresenting&&renderer.xr.enabled&&this.playing&&this.ready&&this.group.visible&&
+           !preview&&!this.view.active&&!this.viewOnMap&&!this.busyDrawing&&!this.transitioning&&!this.kit.scene.overrideMaterial)
+          this.stereoDraw.begin(this.group,camera);
+        else this.stereoDraw.clear();
+      }
       // Frame the model only once the visitor's camera is in place. A deferred VR grant
       // may come after the desktop frame. Refit on that transition, never on head motion.
       const xr = this.inXR;

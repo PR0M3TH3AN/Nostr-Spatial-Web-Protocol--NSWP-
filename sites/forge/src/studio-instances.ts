@@ -280,6 +280,8 @@ class Batch {
     }
     for (const level of this.levels) {
       for (const draw of level) {
+        if(draw instanceof SolidInstances)draw.staticStudio=!this.fading&&this.copies.length===1&&
+          !this.copies[0].body&&!this.copies[0].motion&&!this.copies[0].pose?.track;
         draw.visible = !!draw.count;
         if (!draw.visible) {
           draw.removeFromParent();

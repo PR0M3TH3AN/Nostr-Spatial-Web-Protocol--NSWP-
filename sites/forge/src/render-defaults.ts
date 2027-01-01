@@ -13,6 +13,13 @@ export const renderDefaults: Readonly<{
   giPacking: boolean;
   skyReuse: boolean;
   discardMirrorDepth: boolean;
+  farCuts: boolean;
+  leanRules: boolean;
+  visibleAtlas: boolean;
+  visiblePits: boolean;
+  separateEyes: boolean;
+  combineStudio: boolean;
+  plantOrder: boolean;
 }> = Object.freeze({
   questPace: "full",
   instanceRanges: false,
@@ -25,4 +32,11 @@ export const renderDefaults: Readonly<{
   giPacking: false,
   skyReuse: false,
   discardMirrorDepth: false,
+  farCuts: false,
+  leanRules: false,
+  visibleAtlas: false,
+  visiblePits: false,
+  separateEyes: false,
+  combineStudio: false,
+  plantOrder: false,
 });

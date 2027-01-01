@@ -605,7 +605,7 @@ export class BankCamera {
   }
   // Render both eyes into one atlas with paired instances. Every
   // object gets both asymmetric projections on this very frame.
-  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean,keepLand?:(views:T.Frustum[])=>FloodedKeep|undefined){
+  plane(r:T.WebGLRenderer,target:T.WebGLRenderTarget,eyes:T.Camera[],bank:Bank,b:Blockout,model:T.Group,ground:Iterable<T.Mesh>,cull=true,windows?:T.Box2[],omit?:(mesh:T.Mesh,terrain:boolean)=>boolean,keepLand?:(views:T.Frustum[])=>FloodedKeep|undefined,atlasClip?:T.Vector4){
     this.windows=windows;
     this.aperture=cull?bank:undefined;
     this.camera.position.set(bank.x,bank.y,bank.z);
@@ -651,7 +651,7 @@ export class BankCamera {
       this.draw(r,b,model,tiles,()=>{
         r.setRenderTarget(target);
         this.prepare(r,eyes[0]);
-        const crop=questBudget&&cull&&!target.scissorTest&&mirrorScissor(eyes,target.width,target.height,this.light.clipLevel.value,windows);
+        const crop=atlasClip??(questBudget&&cull&&!target.scissorTest&&mirrorScissor(eyes,target.width,target.height,this.light.clipLevel.value,windows));
         // Clear the whole atlas before restricting draws. The transparent
         // sky and every mip level must start clean even after a head turn.
         if(crop||!r.autoClear||!r.autoClearColor||!r.autoClearDepth)r.clear();

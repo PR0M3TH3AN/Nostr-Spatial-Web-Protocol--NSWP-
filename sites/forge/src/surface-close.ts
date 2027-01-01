@@ -1,8 +1,13 @@
+import { renderDefaults } from "./render-defaults.js";
 import * as T from "three";
 import { without } from "./light-programs.js";
 import { boardSpan, closeSlice, closeSpan, plasterSpan } from "./close-tiles.js";
 import { pixelWork } from "./pixel-work.js";
 import { questBudget } from "./quest-budget.js";
+import { x10Try } from "./address.js";
+
+const pitOptions=x10Try && typeof location!=="undefined" ? new URLSearchParams(location.search).getAll("surfacePits") : [];
+const visiblePits=renderDefaults.visiblePits || pitOptions.length===1 && pitOptions[0]==="visible";
 
 // A wall from within arm's reach, on top of the fine sheets (surface-detail.ts):
 //
@@ -16,9 +21,7 @@ import { questBudget } from "./quest-budget.js";
 // comparison. No texture slot of its own.
 const f = (n: number) => n.toFixed(4);
 
-import { renderDefaults } from "./render-defaults.js";
-declare const __x10Try: boolean;
-const adjustableDepth = renderDefaults.reliefDepth !== 1 || (typeof __x10Try !== "undefined" && __x10Try);
+const adjustableDepth = renderDefaults.reliefDepth !== 1 || x10Try;
 
 // Reuse the fourth component of an existing vector. The room controls and
 // comparison trials can still replace the original three strengths together.
@@ -248,7 +251,11 @@ ${CloseUp.solids}${CloseUp.trowel}`;
           // for rounding. Beyond 512 m, or with a second grid, keep every cell.
           vec2 rim=abs(fract(plane/.083)-.5);
           if((!closeCheap && closeDot<.0014) || max(rim.x,rim.y)<.37 || max(abs(plane.x),abs(plane.y))>512.){` : ""}
-          // Stretch depth only. The ray moves farther per unit of sphere depth.
+          ${visiblePits ? `// Even the largest pit has faded out once a pixel covers
+          // .9 * .0085 metres. A zero-strength hit can still overwrite
+          // the cone rim slope inside 22.5 mm, so keep that small disc.
+          if(closeDot<.00766 || dot(q,q)<.00051){
+          ` : ""}// Stretch depth only. The ray moves farther per unit of sphere depth.
           // Mouth size, threshold for disappearing, and pigment stay the same.
           float crowd=closeHash(floor(plane*1.7)).x;
           vec4 pit=closePit(plane,s${CloseUp.depthScale},.083,.16+.5*crowd,.0022,.0085);
@@ -258,7 +265,7 @@ ${CloseUp.solids}${CloseUp.trowel}`;
             closeHole=vec4(pit.xy,pit.z*seen${CloseUp.depthScale},pit.w);
             closeSlope=seen*pit.xy/max(pit.z,.25*pit.w)${CloseUp.depthScale};
             diffuseColor.rgb*=mix(1.,.62,seen*pit.z/pit.w);
-          }${questBudget ? "\n          }" : ""}
+          }${visiblePits ? "\n          }" : ""}${questBudget ? "\n          }" : ""}
         }
         if(closeHole.z>0.)sheetUV+=s*closeHole.z*closeScale*2.;
         ${once ? "" : "closeA*=closeScale;closeB*=closeScale;"}

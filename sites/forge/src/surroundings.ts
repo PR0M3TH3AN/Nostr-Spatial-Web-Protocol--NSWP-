@@ -228,8 +228,8 @@ export class Surroundings {
     if(mirrorPlane)this.plane=new PlaneMirror(u);
     // All receivers keep the same uniform objects, even when they compile
     // before a picture is available or switch material variants later.
-    const {bankPlane,bankPlaneArea,bankPlaneVP,bankPlaneEyes,bankPlaneBlend,bankPlaneWide,bankStereo,bankSupports,bankWeather}=u;
-    b.water.reflectSky({bankPlane,bankPlaneArea,bankPlaneVP,bankPlaneEyes,bankPlaneBlend,bankPlaneWide,bankStereo,
+    const {bankPlane,bankPlaneArea,bankPlaneVP,bankPlaneEyes,bankPlaneBlend,bankPlaneWide,bankPlaneCrop,bankStereo,bankSupports,bankWeather}=u;
+    b.water.reflectSky({bankPlane,bankPlaneArea,bankPlaneVP,bankPlaneEyes,bankPlaneBlend,bankPlaneWide,bankPlaneCrop,bankStereo,
       bankSupports,bankWeather,...b.atmosphere.rain.mirror,rainBank:this.waterRoom});
     Object.assign(room.uniforms,b.atmosphere.rain.mirror);
     u.bankSky.value=b.water.sky;

@@ -6,8 +6,10 @@ import { cachedMasks, distantStack, type TerrainDistance } from "./terrain-dista
 
 // Ground materials by slope and height, as the terrain shader reads them (weathering.ts). The numbers live in a uniform
 // block, not in uniforms: the ground already uses about 190 of the 224 a phone or a headset has to offer. The block holds
-// every area at once, so moving a slider writes 3 KB and compiles nothing.
+// every area at once. A slider writes 3 KB. The lean trial only changes programs
+// when the set of active tests changes, such as reaching full coverage.
 const row = LAYER_FLOATS / 4;
+const slopeRule=1, heightRule=2, partialCoverage=4, wearRule=8;
 
 /** One buffer for each renderer. Everything that draws natural ground in it shares the same world. */
 const buffers = new WeakMap<WebGL2RenderingContext, { buffer: WebGLBuffer; holds?: Float32Array }>();
@@ -19,6 +21,24 @@ export class LandLayers {
   readonly on = { value: false };
   private data = new Float32Array(LAND_FLOATS);
   get worldLayers(){return this.on.value?this.data[0]:0;}
+  // One digit per world layer. Only the presence of each test affects
+  // the program, never slider values, colours or the order of operations.
+  get ruleShape(){
+    let shape="";
+    for(let i=0;i<this.worldLayers;i++){
+      const d=this.data,j=4+i*LAYER_FLOATS;
+      const bits=(d[j]>-1e4 || d[j+1]<1e4 ? slopeRule:0) |
+        (d[j+4]>-1e4 || d[j+5]<1e4 ? heightRule:0) |
+        (d[j+3]<1 ? partialCoverage:0) | (d[j+7]>0 ? wearRule:0);
+      shape+=bits.toString(16);
+    }
+    // Ripples are the last component of the second grain row. Empty
+    // slots (including disabled layers) were zeroed by packLand. Check
+    // every region, since the second stack selects its area per pixel.
+    if(!shape)return "";
+    for(let i=4+19;i<this.data.length;i+=LAYER_FLOATS)if(this.data[i]!==0)return shape;
+    return shape+"-paint";
+  }
   // Up to four independent slope bands, a height gate on the top band,
   // and an unconditional base. Only inspect the active world rows.
   get simpleMasks(){
@@ -86,29 +106,38 @@ const accumulate=(masked=false)=>`
             rippled+=w*forgeLand[at+4].w;
             if(w>most){most=w;mostSlot=f.z;}
           }`;
-const shadeLayer=`
-          // packLand gives the base all remaining coverage. Open bounds
-          // (+/-1e4) saturate even at maximum breakup and fade.
+// Regional stacks keep their uniform tests. For a fixed world row the
+// same predicates were evaluated on the packed floats by ruleShape.
+function shadeRow(flags?:number){
+  const live=flags===undefined, bits=flags??(slopeRule|heightRule|partialCoverage|wearRule);
+  const slope=bits & slopeRule, height=bits & heightRule;
+  const coverage=bits & partialCoverage, wear=bits & wearRule;
+  if(!live && !bits)return `
           vec4 c=forgeLand[at+2];
           float w=left;
-          if(i+1<layers){
+          ${accumulate()}`;
+  return `
+          vec4 c=forgeLand[at+2];
+          float w=left;
+          ${live?"if(i+1<layers)":""}{
             vec4 a=forgeLand[at],b=forgeLand[at+1];
             float ragged=edgeNoise*c.w;
             vec2 k=vec2(1.);
-            if(b.x>-1e4||b.y<1e4)
-              k.y=clamp(min(p.y+ragged*(8.+2./b.z)-b.x,b.y-p.y-ragged*(8.+2./b.z))*b.z+.5,0.,1.);
-            if(k.y>0.&&(a.x>-1e4||a.y<1e4)){
+            ${height?`${live?"if(b.x>-1e4||b.y<1e4)":""}
+              k.y=clamp(min(p.y+ragged*(8.+2./b.z)-b.x,b.y-p.y-ragged*(8.+2./b.z))*b.z+.5,0.,1.);`:""}
+            ${slope?`if(k.y>0.${live?"&&(a.x>-1e4||a.y<1e4)":""}){
               float deg=forgeDegrees(clamp(vUp+ragged,-1.,1.));
               k.x=clamp(min(deg-a.x,a.y-deg)*a.z+.5,0.,1.);
-            }
+            }`:""}
             k*=k*(3.-2.*k);
             w=k.x*k.y;
-            if(a.w<1.)w*=clamp((a.w-patches)*5.+a.w,0.,1.);
-            // Wear can still expose rock outside either band.
-            if(b.w>0.)w=max(w,smoothstep(b.w-.23,b.w+.24,exposure));
+            ${coverage?`${live?"if(a.w<1.)":""}w*=clamp((a.w-patches)*5.+a.w,0.,1.);`:""}
+            ${wear?`${live?"if(b.w>0.)":""}w=max(w,smoothstep(b.w-.23,b.w+.24,exposure));`:""}
             w*=left;
           }
 ${accumulate()}`;
+}
+const shadeLayer=shadeRow();
 const dynamicArea=`
         int layers=int(forgeLand[0][area]);
         int at=1+area*${maxGroundLayers * row};
@@ -145,7 +174,7 @@ function liveMasks(n:number){
 
 // Baking borrows the sampler. With live masks, share one fixed-offset
 // color stack between the cached and exact decisions, even while baking.
-function layerStack(n:number, cached=false, vector=false){
+function layerStack(n:number, cached=false, vector=false, shape=""){
   if(!n)return `
       for(int pass=0;pass<2;pass++){
         float share=pass==0?1.-landW:landW;
@@ -162,7 +191,7 @@ function layerStack(n:number, cached=false, vector=false){
           vec4 c=forgeLand[at+2];
           float w=left;
           ${i+1<n ? "w*=masks["+i+"];" : ""}
-          ${accumulate(vector)}` : shadeLayer}
+          ${accumulate(vector)}` : shape ? shadeRow(parseInt(shape[i],16)) : shadeLayer}
         }`).join("");
   const masks=vector ? `
         vec4 masks;
@@ -196,12 +225,21 @@ function layerStack(n:number, cached=false, vector=false){
       }`;
 }
 
+// Keep derivatives outside the paint branch. A dry stack can still be
+// painted with sand or a rippled accent on the same triangle.
+const waveAt=(phase:string,width:string)=>`
+      float crest=abs(fract(${phase})-.5);
+      float wave=(.22*smoothstep(.04,.43,crest)-.11)*smoothstep(.17,.72,turf.r+.18*seam.r)*(1.-smoothstep(.12,.48,${width}));`;
+export const paintWave=`${waveAt("paintPhase","paintWidth")}
+        ripples=1.+wave;
+        sand*=ripples;`;
+
 /**
  * One area's layers, from the top down until the pixel is covered. Two or three of eight are usually worked out, and
  * none of it reads a texture. Uses the noise and pattern names weathering.ts has at that place.
  */
-export function landSource(worldLayers:number,distant=false, cached=false, sparse=false, vector=false){
-  const stack=layerStack(worldLayers,cached,vector);
+export function landSource(worldLayers:number,distant=false, cached=false, sparse=false, vector=false, shape=""){
+  const stack=layerStack(worldLayers,cached,vector,shape);
   return `
       float grain=bed.g+seam.g-1.;
       float chip=smoothstep(.05,.22,abs(bed.r-seam.r));
@@ -215,8 +253,10 @@ export function landSource(worldLayers:number,distant=false, cached=false, spars
       float grainHeight=0.;
       if(closeUp>0.)grainHeight=textureGrad(coatNoise,fineUV,gritDx,gritDy).g-.5;
       float ripplePhase=dot(p.xz,forgeClimate.zw)*3.1+turf.r*1.35+bed.r*.2;
-      float crest=abs(fract(ripplePhase)-.5);
-      float wave=(.22*smoothstep(.04,.43,crest)-.11)*smoothstep(.17,.72,turf.r+.18*seam.r)*(1.-smoothstep(.12,.48,fwidth(ripplePhase)));
+      ${shape.endsWith("-paint")?`
+      paintPhase=ripplePhase;
+      paintWidth=fwidth(ripplePhase);
+      const float wave=0.;`:waveAt("ripplePhase","fwidth(ripplePhase)")}
       vec4 noiseA=vec4(turf.r,turf.g,chip,grain),noiseB=vec4(ridges,beds,cracks,wave);
       // The noise repeats every few metres, which shows as a pattern in the edges from high above. Seen from there the
       // edges take the same noise much wider, from two directions.

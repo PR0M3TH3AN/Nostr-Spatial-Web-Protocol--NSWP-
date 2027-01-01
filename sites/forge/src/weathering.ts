@@ -1,5 +1,6 @@
 import { renderDefaults } from "./render-defaults.js";
 import { questBudget, questPace, reducedTerrain } from "./quest-budget.js";
+import { terrainTrials } from "./terrain-trials.js";
 import { TerrainDistance } from "./terrain-distance.js";
 import type { MapBox } from "./terrain-footprint.js";
 import { waterTurns } from "./landscape.js";
@@ -8,7 +9,7 @@ import {pavements,streets} from "./road-data.js";
 import {CoatingShader,layerGLSL} from "./coating-shader.js";
 import {banks} from "./environment.js";
 import {highland,stones,soils,covers,mineralColors} from "./geology.js";
-import {LandLayers,landGLSL,landHeadGLSL,landSource} from "./terrain-shader.js";
+import {LandLayers,landGLSL,landHeadGLSL,landSource,paintWave} from "./terrain-shader.js";
 import * as T from "three";
 import { waters, cliffAngle, regionPaint, type Paint } from "./catalog.js";
 
@@ -108,7 +109,12 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const distance=optimized && questPace!=="native"?new TerrainDistance():undefined;
   if(distance)mat.addEventListener("dispose",()=>distance.dispose());
   const land=new LandLayers(distance);
-  let direct=renderDefaults.landFast || optimized;
+  // Avoid unbounded program growth while artists rearrange layers. Once
+  // four rule layouts have compiled, unfamiliar shapes use the normal
+  // unrolled program. A previously seen shape can still be reused.
+  const shapes=terrainTrials.leanRules&&!grid?new Set<string>():undefined;
+  let selected="";
+  let direct=renderDefaults.landFast || optimized || !!shapes;
   const layout=()=>direct?land.worldLayers:0;
   // Natural ground owns its finish table. A wall finish alone cannot
   // enable it on geological terrain. Legacy ground also uses coatOn for
@@ -119,11 +125,18 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   // existing native source. Trials can still compare both in a single pose.
   let masksEnabled:boolean|undefined;
   const vector=()=>(masksEnabled??cached()) && plain && direct && land.simpleMasks;
+  const rules=()=>selected && direct && !vector() && !cached() ? selected : "";
   const setLand=(p:Paint)=>{
     const before=layout(), wasCached=cached(), wasPlain=plain, wasVector=vector();
+    const previous=rules();
     land.set(p);
+    if(shapes){
+      const shape=land.ruleShape;
+      if(shape && shapes.size<4)shapes.add(shape);
+      selected=shapes.has(shape)?shape:"";
+    }
     plain=!grid && kind.x>=0 && !coating.groundActive;
-    if(layout()!==before || wasCached!==cached() || wasPlain!==plain || wasVector!==vector())mat.needsUpdate=true;
+    if(layout()!==before || wasCached!==cached() || wasPlain!==plain || wasVector!==vector() || previous!==rules())mat.needsUpdate=true;
     noticed();
   };
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
@@ -284,14 +297,14 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
-    (layout()?"-layers-"+layout():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+(vector()?"-vector":"")+(!grid&&baking?"-baking":"")+maps()+facts;
+    (layout()?"-layers-"+layout():"")+(rules()?"-rules-"+rules():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+(vector()?"-vector":"")+(!grid&&baking?"-baking":"")+maps()+facts;
   mat.onBeforeCompile = (shader, renderer) => {
-    const count=layout();
+    const count=layout(),shape=rules(),paintOnly=shape.endsWith("-paint");
     // A nonzero count in the Quest program key guarantees a live layer
     // stack. setLand and landFast invalidate that key on any transition
     // to the legacy palette. Keep the uniform switch on the original path
     // because removing it can affect the last bit of color rounding.
-    const layers=optimized?landSource(count,!!distance,cached(),true,vector()):count?landSource(count):landGLSL;
+    const layers=optimized||count ? landSource(count,!!distance,cached(),optimized,optimized&&vector(),shape) : landGLSL;
     const ground=optimized && count ? "{"+layers+"}" : `
       if(forgeLandOn){
         ${layers}
@@ -426,6 +439,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       float terrainCoverage=${grid?"max(smoothstep(0.,.26,vLand.w),min(1.,dot(vPaint,vec4(1.))+vLayers.x))":"1."};
       vec3 oGround,oCover,oEarth,oStrata,oSand;
       float oSlope,oHeight,oShade,oStack,oRipples;
+      ${paintOnly?"float paintPhase=0.,paintWidth=0.;":""}
       int oSlot;
       ${ground}
       vec3 groundColor=oGround,cover=oCover,earth=oEarth,strata=oStrata,sand=oSand;
@@ -520,6 +534,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       }
       float paintTotal=dot(painted,vec4(1.))+vLayers.x;
       if(paintTotal>0.){
+        ${paintOnly?paintWave:""}
         terrainCoverage=max(terrainCoverage,min(1.,paintTotal));
         vec3 spot=forgeAccent*(forgeKinds.w>.5?ripples:1.)*(.67+.37*bed.r+.29*seam.g);
         vec3 hand=painted.r*cover+painted.g*earth+painted.b*strata+painted.a*sand+vLayers.x*spot;
@@ -630,7 +645,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     coating,terrainPressure,bake,
     /** The map and the pigments the ground is painted from, for the picture of it on the water. */
     pigments:<Pigments>{layers:map,painted:enabled,edges,slopes:limits,kind,climate,shore:shoreColor,grass,rock,soil,bedrock:geological,sediment,carpet,sand:beach},
-    /** Only the ground materials by slope and height: what a slider in the terrain editor moves. Saves and compiles nothing. */
+    /** Ground materials by slope and height. Only structural changes may need a new program. */
     land:setLand,
     landFast(on:boolean){
       const before=layout(), folded=foldMaps();

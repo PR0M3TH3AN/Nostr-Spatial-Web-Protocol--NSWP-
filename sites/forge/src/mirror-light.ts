@@ -1,3 +1,4 @@
+import {visibleAtlas} from "./mirror-atlas.js";
 import {rippleBuild} from "./ripple-shader.js";
 import * as T from "three";
 
@@ -29,7 +30,7 @@ export function surroundInputs(){
     bankWallsA:{value:wallList()},bankWeather:{value:new T.Vector3()},
     bankPlane:{value:null as T.Texture|null},bankPlaneBlend:{value:new T.Vector2()},bankPlaneWide:{value:1},bankPlaneArea:{value:new T.Vector4(0,0,0,0)},
     bankSupports:{value:wallList()},bankPlaneVP:{value:[new T.Matrix4(),new T.Matrix4()]},
-    bankPlaneEyes:{value:[new T.Vector3(),new T.Vector3()]},bankStereo:{value:false},
+    bankPlaneCrop:{value:new T.Vector3(1,0,0)},bankPlaneEyes:{value:[new T.Vector3(),new T.Vector3()]},bankStereo:{value:false},
     bankStrength:{value:new T.Vector2()},bankEye:{value:new T.Vector3()},
   };
 }
@@ -107,7 +108,7 @@ uniform mat4 bankPlaneVP[2];
 uniform vec3 bankPlaneEyes[2];
 uniform bool bankStereo;
 uniform vec2 bankPlaneBlend;
-uniform float bankPlaneWide;
+${visibleAtlas ? "uniform vec3 bankPlaneCrop;" : "uniform float bankPlaneWide;"}
 float planeShare(vec3 p,float lift,float channel){
   if(bankPlaneArea.w<=0.||bankPlaneBlend.y>1.5)return 0.;
   float river=bankPlaneBlend.y;
@@ -125,7 +126,11 @@ vec4 planeRead(vec3 p,vec3 ray,float travel,float free,float wind,float current,
   if(q.w<=.0001 || ray.y<=0.)return vec4(0.);
   vec2 uv=.5+.5*q.xy/q.w;
   vec2 size=vec2(textureSize(bankPlane,0));
-  if(bankStereo)size.x*=.5;
+  if(bankStereo)size.x*=.5;${visibleAtlas ? `
+  // All ray, blur and LOD math stays in the original eye's texel space.
+  float bankPlaneWide=bankPlaneCrop.x;
+  float storedRows=size.y;
+  size.y=max(storedRows,bankPlaneCrop.z);` : ""}
   float above=p.y-bankPlaneArea.y+travel*ray.y;
   float horizon=smoothstep(0.,.044,ray.y)*mix(1.,smoothstep(0.,.06,above),free);
   // Soften the tops, leaving the join at an object's foot alone.
@@ -167,7 +172,11 @@ vec4 planeRead(vec3 p,vec3 ray,float travel,float free,float wind,float current,
     uv.x=.5*(float(eyeIndex)+clamp(uv.x,margin,1.-margin));
     dy.x*=.5;
   }
-  vec4 center=textureLod(bankPlane,uv,lod);
+  ${visibleAtlas ? `if(storedRows!=size.y){
+    uv.y=(uv.y*size.y-bankPlaneCrop.y)/storedRows;
+    dy.y*=size.y/storedRows;
+  }
+  ` : ""}vec4 center=textureLod(bankPlane,uv,lod);
   vec4 wings=textureLod(bankPlane,uv-dy,lod)+textureLod(bankPlane,uv+dy,lod);
   // Two overlapping inner taps keep the vertical smear continuous
   // across the finest forks. No additional reads near the shoreline.
