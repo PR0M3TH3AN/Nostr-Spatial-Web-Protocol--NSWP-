@@ -1,4 +1,7 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|pool|walls-once|outside|land|culling|batches|light|automatic]
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|pool|walls-once|outside|land|culling|batches|light|automatic|places]
+// For places pass two further paths, the exact placeVertex GLSL from this build and its candidate.
+// In each revision, from the repository root, capture the chunk with:
+// node --import tsx --input-type=module -e 'await import("./sites/forge/place-switches.js");process.stdout.write((await import("./sites/forge/src/place-light.ts")).placeVertex)' > place.glsl
 // LIGHT_BASELINE=1 with light tests the address switch and keeps old lighting in both pictures.
 // LAND_FINISH_BASELINE=1 keeps the old finish branch in both pictures of the land control run.
 // culling keeps the native ground shader and batching fixed. Each pose prints
@@ -7,14 +10,14 @@
 // incremental gains. The first row disables all FarLand cuts, including older ones.
 // Read back all three pictures in the same XR animation frame and pose.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,pool,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline}) {
+function install({doors,pool,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline,places}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
   const pack = batches && f.terrainBatches.begin;
@@ -46,7 +49,11 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,baselin
   if (light && work.lightSavings !== !lightBaseline) throw Error("Wrong lighting default");
   const source = gl.shaderSource;
   gl.shaderSource = function (shader, text) {
-    if (light && text.includes("fgPlaceRead(fgRoomP,fgRoomN);")) {
+    if (places && text.includes("void fgPlanePlaced(")) {
+      if (!text.includes(places.before)) throw Error("Unexpected place vertex source");
+      if (optimized) text = text.replace(places.before, () => places.after);
+      sources.set(shader, { optimized });
+    } else if (light && text.includes("fgPlaceRead(fgRoomP,fgRoomN);")) {
       const saved = text.includes("int fgGleams="), probes = text.includes("vec4 fgSeen=fgProbeLight");
       if (probes && saved !== text.includes("fgRoomFade>=1. && fgProbeEye.w==1.")) throw Error("Partial light variant");
       sources.set(shader, { saved, probes, length: text.length });
@@ -140,14 +147,15 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,baselin
       if (!plane.work) { if (!outside) throw Error("No scheduled mirror"); plane.count = 0; }
       return;
     }
-    if (light) work.lightSavings = on && !lightBaseline;
+    if (places) optimized = on;
+    else if (light) work.lightSavings = on && !lightBaseline;
     else work.fades = on;
     scene.traverse(o => {
       for (const m of [o.material].flat()) if (m?.isMaterial) {
         if (!keyed.has(m)) {
           keyed.add(m);
           const key = m.customProgramCacheKey;
-          m.customProgramCacheKey = function () { return key.call(this) + (light ? "@light=" + work.lightSavings : "@fades=" + work.fades); };
+          m.customProgramCacheKey = function () { return key.call(this) + (places ? "@places=" + optimized : light ? "@light=" + work.lightSavings : "@fades=" + work.fades); };
         }
         m.needsUpdate = true;
       }
@@ -200,6 +208,17 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,baselin
             poolDraws[i]++;
           }
           if (doors||outside) { walls[i].push([o.id, 0, r.info.render.triangles-triangles]); return result; }
+          if (places) {
+            const current = r.properties.get(m).currentProgram;
+            const vertex = sources.get(current.vertexShader);
+            if (vertex) {
+              if (vertex.optimized !== optimized) throw Error("Stale place program");
+              const location = gl.getUniformLocation(current.program, "fgPlaceOn");
+              if (location && gl.getUniform(current.program, location))
+                walls[i].push([o.id, 0, o.name.startsWith("forge-object-"), r.info.render.triangles - triangles]);
+            }
+            return result;
+          }
           const variant = sources.get(r.properties.get(m).currentProgram?.fragmentShader);
           if (variant !== undefined) {
             if (light ? variant.saved !== work.lightSavings : variant.joint !== work.fades) throw Error("Stale wall program");
@@ -221,6 +240,10 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,baselin
         walls = [[], []];
         render.call(r, s, c);
         if (!capture) return;
+        if (places) captures.push(walls.map(list => ({
+          draws: list.length, models: list.filter(a => a[2]).length,
+          triangles: list.reduce((n,a) => n + a[3], 0),
+        })));
         if (light) captures.push(walls.map(list => ({
           saved: work.lightSavings, probes: list.filter(a => a[2]).length, glossy: list.filter(a => a[3]).length,
           view: f.blockout.coatings.shade.probes.uniforms.fgProbeEye.value.w
@@ -329,6 +352,11 @@ const againBaseline = process.env.FLOODED_AGAIN_BASELINE === "1";
 const floodedBaseline = process.env.FLOODED_MIRROR_BASELINE === "1";
 const farBaseline = process.env.LAND_FAR_BASELINE === "1";
 const light = check === "light", lightBaseline = light && process.env.LIGHT_BASELINE === "1";
+const places = check === "places" && { before: readFileSync(process.argv[6],"utf8"), after: readFileSync(process.argv[7],"utf8") };
+if (places) {
+  assert.notEqual(places.before, places.after, "Identical place shaders");
+  for (const source of Object.values(places)) assert.ok(source.includes("void fgPlanePlaced("));
+}
 const culling = check === "culling";
 const batches = check === "batches", land = check === "land" || batches || culling, baseline = process.env.LAND_FINISH_BASELINE === "1";
 if (culling) assert.ok(!baseline && !farBaseline, "Run culling without land baseline overrides");
@@ -357,12 +385,15 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,pool,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline});
+  await page.evaluate(install, {doors,pool,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline,places});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
   const poses = pool ? { flooded: { id: "flooded", pitch: -28 } } : automatic ? {
     desk:{id:"desk"}, corridor:{id:"corridor"}, control:{}, flooded:{id:"flooded",pitch:-28},
     yard:{id:"yard"}, road:{id:"road"}, mountain:{id:"mountain"},
     turn:{id:"mountain",turn:90}, ahead:{id:"mountain",forward:3}
+  } : places ? {
+    desk:{id:"desk"}, control:{}, gate:{id:"lab",yaw:90}, corridor:{id:"corridor"}, lab:{id:"lab"},
+    flooded:{id:"flooded",pitch:-28}, yard:{id:"yard"}, road:{id:"road"}, mountain:{id:"mountain"},
   } : light ? {
     desk:{id:"desk"}, corridor:{id:"corridor"}, control:{}, lab:{id:"lab"}, plant:{id:"plant"}, flooded:{id:"flooded",pitch:-28},
   } : land ? {
@@ -407,7 +438,13 @@ try {
       if (pair.results.every(r => !r.unstable)) break;
     }
     for (const part of pair.references) tested.add(part);
-    console.log(name, land || light ? JSON.stringify(pair) : pair);
+    console.log(name, land || light || places ? JSON.stringify(pair) : pair);
+    if (places) {
+      const [a,b,c] = pair.captures;
+      assert.deepEqual(a,b);
+      assert.deepEqual(a,c);
+      if (name==="desk") assert.ok(a.every(eye => eye.models > 0 && eye.draws > eye.models));
+    }
     if (light) for (const eye of [0,1]) {
       const draws = pair.captures.map(row => row[eye]);
       assert.deepEqual(draws.map(d => d.saved), [false, !lightBaseline, false]);
