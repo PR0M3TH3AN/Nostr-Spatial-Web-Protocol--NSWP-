@@ -525,6 +525,7 @@ export class Forge {
       this.buttons((this.usingPrimary ? 1 : 0) | (right?.[5]?.pressed ? 2 : 0) |
         (left?.[5]?.pressed ? 4 : 0) | (right?.[0]?.pressed ? 8 : 0), !!ray.visible && !blocked);
     } else this.buttons(0,false);
+    this.displays.send(this.renderer);
   }
   private trackSignal=(channel:number,on:boolean)=>{
     if(this.playing && !this.mechanics.following && this.displays.signals.active(channel)!==on)this.displays.signals.send(channel,on,"timeline");

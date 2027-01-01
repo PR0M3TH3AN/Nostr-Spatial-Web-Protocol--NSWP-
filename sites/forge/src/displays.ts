@@ -600,6 +600,7 @@ export class Displays {
     this.mesh?.material.dispose();
     this.mesh = undefined;
     this.lastPaint.clear();
+    this.redrawn.clear();
     if (list.length) {
       // One draw for all panels. Both pages are baked once, switching only changes UVs.
       const canvas = document.createElement("canvas");
@@ -656,6 +657,30 @@ export class Displays {
     this.bind();
   }
   private lastPaint = new Map<number, string>();
+  /** Panels drawn anew since the last picture. */
+  private readonly redrawn = new Set<number>();
+  private strip?: T.CanvasTexture;
+  /**
+   * Once a picture, last of all: the panels drawn anew go to the chip, and only they. They share one sheet, and a door would otherwise
+   * send all of it, megabytes, as it begins to move and again as it stops.
+   */
+  send(renderer?: Partial<Pick<T.WebGLRenderer, "copyTextureToTexture">> | null) {
+    if (!this.redrawn.size) return;
+    const map = this.mesh?.material.map;
+    if (map && renderer?.copyTextureToTexture) {
+      const sheet = map.image as HTMLCanvasElement, strip = (this.strip ??= new T.CanvasTexture(document.createElement("canvas")));
+      const own = strip.image as HTMLCanvasElement, wide = 512, tall = 128, at = new T.Vector2();
+      own.width = wide; own.height = tall;
+      const c = own.getContext("2d")!;
+      for (const i of this.redrawn) {
+        const x = (i % 2) * wide, y = Math.floor(i / 2) * tall;
+        c.clearRect(0, 0, wide, tall);
+        c.drawImage(sheet, x, y, wide, tall, 0, 0, wide, tall);
+        renderer.copyTextureToTexture(strip, map, null, at.set(x, sheet.height - y - tall));
+      }
+    } else if (map) map.needsUpdate = true;
+    this.redrawn.clear();
+  }
   private tintCap(t: T.Object3D) {
     const caps = this.caps!,
       p = this.list[t.userData.index];
@@ -703,19 +728,18 @@ export class Displays {
       caps.computeBoundingSphere();
     }
     // Redraw only on phase changes, never every frame of an animation.
-    const map = this.mesh.material.map!;
+    const sheet = this.mesh.material.map!;
     for (const [i, p] of this.list.entries()) {
       if (!pad(p)) continue;
       const status = (this.playing && p.action !== "level" && p.action !== "benchmark" && this.workshop?.travel.get(p.channel)) || "";
       if (status === (this.lastPaint.get(i) ?? "")) continue;
-      const canvas = map.image as HTMLCanvasElement;
-      const c = canvas.getContext("2d")!;
+      const c = (sheet.image as HTMLCanvasElement).getContext("2d")!;
       const panel = status ? { ...p, idleLabel: status, activeLabel: status } : p;
       c.clearRect((i % 2) * 512, Math.floor(i / 2) * 128, 512, 128);
       paint(c, panel, 2 * i, false);
       paint(c, panel, 2 * i + 1, true);
       this.lastPaint.set(i, status);
-      map.needsUpdate = true;
+      this.redrawn.add(i);
     }
     const uv = this.mesh.geometry.getAttribute("uv"),
       height = 128 * Math.ceil(this.list.length / 2);
