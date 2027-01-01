@@ -51,6 +51,7 @@ export interface MeshJob {
   patches?: Record<string,Tile>;
   reducedTerrain?: boolean;
   speedTerrain?: boolean;
+  fullSizeCuts?: boolean;
 }
 
 export interface MeshAnswer {
@@ -228,7 +229,7 @@ scope.onmessage = async (e) => {
         scope.postMessage({job,key,flow,mesh:null,fieldMs:performance.now()-start,meshMs:0,digest:null} satisfies MeshAnswer,[]);
         continue;
       }
-      const [answer, transfer] = await make(job, recipe, key, field!, digest, e.data.preview, e.data.patches?.[key], e.data.reducedTerrain, e.data.speedTerrain);
+      const [answer, transfer] = await make(job, recipe, key, field!, digest, e.data.preview, e.data.patches?.[key], e.data.reducedTerrain, e.data.speedTerrain, e.data.fullSizeCuts);
       if (slow) { answer.slow = slow; slow = undefined; }
       scope.postMessage(answer, transfer);
     } catch (err) {
@@ -239,7 +240,7 @@ scope.onmessage = async (e) => {
 };
 
 /** One chunk: its field, its surface, timed, and what to hand over without copying. */
-async function make(job: number, recipe: Recipe, key: string, field: Field, digest?: boolean, preview?:boolean, tile?: Tile, reducedTerrain=false, speedTerrain=false): Promise<[MeshAnswer, Transferable[]]> {
+async function make(job: number, recipe: Recipe, key: string, field: Field, digest?: boolean, preview?:boolean, tile?: Tile, reducedTerrain=false, speedTerrain=false, fullSizeCuts=false): Promise<[MeshAnswer, Transferable[]]> {
   {
     const t0 = performance.now();
     // Prime both the exact and height-only field paths once per recipe.
@@ -266,7 +267,7 @@ async function make(job: number, recipe: Recipe, key: string, field: Field, dige
       transfer.push(paint.buffer);
       const reduced=reducedTerrain && !!tile && !f && !tile.volume;
       const levels:Levels = preview ? {indices:m.indices} : await terrainLevels(m,paint,tile?.span,!!tile,reduced,
-        reduced && speedTerrain && speedHeightfield(recipe,tile));
+        reduced && speedTerrain && speedHeightfield(recipe,tile),fullSizeCuts);
       const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let i=0; i<m.positions.length; i+=3) for (let k=0; k<3; k++) {
         const v = m.positions[i+k]!;

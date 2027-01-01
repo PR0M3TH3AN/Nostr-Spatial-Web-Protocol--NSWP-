@@ -25,16 +25,20 @@ export function speedHeightfield(r:Recipe,p:Patch){
 }
 
 export type Levels = { reducedTerrain?: true; speedTerrain?:true; bands?: Float32Array; indices: ChunkMesh["indices"]; horizon?: number; errors?: [number,number]; cutVertices?: [number,number] };
-export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wide=true, reduced=false, speed=false): Promise<Levels> {
-  const levels = await reduceLevels(m,paint,span,wide,wide && reduced,wide && reduced && speed);
+export async function terrainLevels(m: ChunkMesh, paint: Uint8Array, span=8, wide=true, reduced=false, speed=false, nativeFallback=false): Promise<Levels> {
+  const levels = await reduceLevels(m,paint,span,wide,wide && reduced,wide && reduced && speed,nativeFallback);
   if (m.indices.length >= 1152) levels.bands = triangleBands(m.positions,m.indices);
   return levels;
 }
-async function reduceLevels(m: ChunkMesh, paint: Uint8Array, span: number, wide: boolean, reduced=false, speed=false): Promise<Levels> {
+async function reduceLevels(m: ChunkMesh, paint: Uint8Array, span: number, wide: boolean, reduced=false, speed=false, nativeFallback=false): Promise<Levels> {
   const { indices, positions, normals, wear } = m;
   if (indices.length < 600 || indices.length > 60000 || !(await ready)) return { indices };
   try {
     if(speed)for(let i=0;i<wear.length;i++)if(wear[i]||paint[i*8+5]){speed=false;break;}
+    // Full-size XR can only use the aggressive tiers for verified heightfields.
+    // Preserve ordinary LOD on all other patches instead of forcing the
+    // renderer to choose between an unverified cut and the entire mesh.
+    if(nativeFallback && !speed)reduced=false;
     const locks = new Uint8Array(wear.length);
     for (let i = 0; i < locks.length; i++) {
       // Keep contact points at chunk faces, weathering, and paint marks.
@@ -80,7 +84,7 @@ async function reduceLevels(m: ChunkMesh, paint: Uint8Array, span: number, wide:
       const a=cut[i]*3,b=cut[i+1]*3,c=cut[i+2]*3;
       if((positions[b+2]-positions[a+2])*(positions[c]-positions[a])<=
          (positions[b]-positions[a])*(positions[c+2]-positions[a+2]))
-        return reduceLevels(m,paint,span,wide,reduced);
+        return reduceLevels(m,paint,span,wide,reduced && !nativeFallback);
     }
     const end = indices.length + (mid?.length ?? 0);
     const size = end + (far?.length ?? 0);

@@ -79,3 +79,15 @@ it("retains the previous cuts for wear, paint, volume meshes, profiles without r
   const crag=patch(7500);
   expect(await crag.levels(true)).toEqual(await crag.levels(false));
 });
+
+it("keeps the normal distant tiers when a full-size trial runs into protected ground",async()=>{
+  const {source,paint}=patch(3000);
+  const standard=()=>terrainLevels(source,paint,32);
+  expect((await standard()).indices.length).toBeGreaterThan(source.indices.length);
+  expect(await terrainLevels(source,paint,32,true,true,false,true)).toEqual(await standard());
+  source.wear[100]=1;
+  expect(await terrainLevels(source,paint,32,true,true,true,true)).toEqual(await standard());
+  source.wear[100]=0;
+  paint[200*8+5]=255;
+  expect(await terrainLevels(source,paint,32,true,true,true,true)).toEqual(await standard());
+});
