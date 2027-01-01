@@ -1,8 +1,11 @@
-// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land|batches|light|automatic]
+// node trials/forge-same-picture.mjs <joined dist> <out> headset [doorways|walls-once|outside|land|culling|batches|light|automatic]
 // LIGHT_BASELINE=1 with light tests the address switch and keeps old lighting in both pictures.
 // LAND_FINISH_BASELINE=1 keeps the old finish branch in both pictures of the land control run.
-// Same XR animation frame and pose. Compare either pixelWork.fades or
-// full water captures against the room cuts at the same resolution.
+// culling keeps the native ground shader and batching fixed. Each pose prints
+// reference, culled, reference counts for each eye. "triangles" counts terrain,
+// "plants" counts vegetation. Compare the middle rows across revisions for
+// incremental gains. The first row disables all FarLand cuts, including older ones.
+// Read back all three pictures in the same XR animation frame and pose.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -11,7 +14,7 @@ import { GRAPHICS, SEALED } from "./lib.mjs";
 import { headset, origin, serveForge } from "./forge-seat-page.mjs";
 import { watch, LIMITS, holdLights } from "./program-limits.mjs";
 
-function install({doors,once,outside,automatic,land,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline}) {
+function install({doors,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline}) {
   const f = window.__forge.theForge(), { scene, drawnWith } = f.kit, r = f.renderer, gl = r.getContext();
   const { work } = f.blockout.coatings, keyed = new WeakSet(), sources = new WeakMap();
   const pack = batches && f.terrainBatches.begin;
@@ -102,7 +105,7 @@ function install({doors,once,outside,automatic,land,batches,baseline,farBaseline
       // Compare against the exact individual tile draws, keeping the finish
       // fixed. Do not rebuild or flush the settled cache between pictures.
       if (batches) f.terrainBatches.begin = on ? pack : () => {};
-      ground.coating.groundActive = !batches && (!on || baseline);
+      ground.coating.groundActive = !culling && !batches && (!on || baseline);
       f.terrainBatches.far.enabled = on && !farBaseline;
       return;
     }
@@ -143,7 +146,11 @@ function install({doors,once,outside,automatic,land,batches,baseline,farBaseline
     r.render = function (s, c) {
       if (s !== scene || c !== drawnWith.camera || !r.xr.enabled) return render.call(this, s, c);
       r.render = render;
-      let walls, measureLand;
+      let walls, measureLand, plants;
+      // Keep batching, finish, wind and pose fixed. Only switch the two
+      // conservative culls off, on and back off inside this single frame.
+      const crowns = new Map();
+      if (culling) scene.traverse(o => { if (o.branches?.boxes) crowns.set(o, o.branches); });
       const sizes = land && [0,1].map(() => [0,10,40,100].map(from => ({ from, sent: 0, inside: 0, small: 0 })));
       r.renderBufferDirect = function (eye, world, g, m, o, ...rest) {
         const {calls,triangles} = r.info.render;
@@ -151,6 +158,7 @@ function install({doors,once,outside,automatic,land,batches,baseline,farBaseline
         const i = r.xr.getCamera().cameras.indexOf(eye);
         if (world === scene && i >= 0 && r.info.render.calls > calls) {
           if (land) {
+            if (culling && o.userData.formKey !== undefined) plants[i] += r.info.render.triangles - triangles;
             if (m !== ground) return result;
             if (!walls[i].length) {
               const program = r.properties.get(m).currentProgram.program;
@@ -180,6 +188,10 @@ function install({doors,once,outside,automatic,land,batches,baseline,farBaseline
       const draw = (on, capture) => {
         use(on, name);
         measureLand = land && on && capture;
+        if (culling) {
+          plants = [0, 0];
+          for (const [tree, bounds] of crowns) tree.branches = on ? bounds : undefined;
+        }
         walls = [[], []];
         render.call(r, s, c);
         if (!capture) return;
@@ -187,7 +199,8 @@ function install({doors,once,outside,automatic,land,batches,baseline,farBaseline
           saved: work.lightSavings, probes: list.filter(a => a[2]).length, glossy: list.filter(a => a[3]).length,
           view: f.blockout.coatings.shade.probes.uniforms.fgProbeEye.value.w
         })));
-        if (land) captures.push(walls.map(list => ({
+        if (land) captures.push(walls.map((list, i) => ({
+          ...(culling ? { plants: plants[i], crowns: crowns.size } : {}),
           coatOn: ground.coating.groundActive, calls: list.length, triangles: list.reduce((n, a) => n + a[2], 0)
         })));
         if (once) captures.push(walls.map(list=>({
@@ -264,6 +277,7 @@ function install({doors,once,outside,automatic,land,batches,baseline,farBaseline
         done({ views, results, captures, sizes, references: [...references], shorterBy: [...new Set(saved)] });
       } catch (e) { fail(e); }
       finally {
+        for (const [tree, bounds] of crowns) tree.branches = bounds;
         if (batches) { f.terrainBatches.begin = pack; f.terrainBatches.far.enabled = true; }
         r.renderBufferDirect = direct;
         if(door){door.position.z=at;door.updateMatrixWorld();}
@@ -288,7 +302,9 @@ const againBaseline = process.env.FLOODED_AGAIN_BASELINE === "1";
 const floodedBaseline = process.env.FLOODED_MIRROR_BASELINE === "1";
 const farBaseline = process.env.LAND_FAR_BASELINE === "1";
 const light = check === "light", lightBaseline = light && process.env.LIGHT_BASELINE === "1";
-const batches = check === "batches", land = check === "land" || batches, baseline = process.env.LAND_FINISH_BASELINE === "1";
+const culling = check === "culling";
+const batches = check === "batches", land = check === "land" || batches || culling, baseline = process.env.LAND_FINISH_BASELINE === "1";
+if (culling) assert.ok(!baseline && !farBaseline, "Run culling without land baseline overrides");
 assert.ok(dist && out && mode === "headset", "Expected <joined dist> <out> headset");
 mkdirSync(resolve(out), { recursive: true });
 const timeout = setTimeout(() => { console.error("190 s deadline"); process.exit(2); }, 190000);
@@ -314,7 +330,7 @@ try {
     const f = window.__forge.theForge();
     return window.__nswpTest.state.xr === "presenting" && f.blockout.coatings.shade.rooms.place.ready && !f.settling && !f.group.userData.x10Tour.host.busy();
   });
-  await page.evaluate(install, {doors,once,outside,automatic,land,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline});
+  await page.evaluate(install, {doors,once,outside,automatic,land,culling,batches,baseline,farBaseline,floodedBaseline,againBaseline,light,lightBaseline});
   await page.evaluate(() => window.__forge.theForge().group.userData.x10Tour.host.begin());
   const poses = automatic ? {
     desk:{id:"desk"}, corridor:{id:"corridor"}, control:{}, flooded:{id:"flooded",pitch:-28},
@@ -352,6 +368,11 @@ try {
     let pair;
     for (let attempt = 0; attempt < 3; attempt++) {
       await page.waitForTimeout(2000);
+      if (culling) await page.evaluate(async () => {
+        // Large batches finish over several frames under a shared scan budget.
+        const session = window.__forge.theForge().renderer.xr.getSession();
+        for (let i = 0; i < 55; i++) await new Promise(resolve => session.requestAnimationFrame(resolve));
+      });
       // Which land a ridge hides is worked out a third of a millisecond a picture. While that goes on, even the two
       // reference pictures draw different lists: look again, and fail only if it never comes to rest.
       try { pair = await page.evaluate(name => window.compare(name),name); }
@@ -373,6 +394,14 @@ try {
         assert.equal(a.coatOn, false);
         assert.equal(b.coatOn, false);
         if (name==="road") assert.ok(b.calls<a.calls, "No batching gain on the road");
+        continue;
+      }
+      if (culling) {
+        assert.equal(a.coatOn, false);
+        assert.equal(b.coatOn, false);
+        assert.ok(b.plants <= a.plants && b.triangles <= a.triangles && b.calls <= a.calls);
+        if (name === "yard") assert.ok(a.crowns && b.plants < a.plants, "No hidden tree rejected");
+        if (name === "mountain") assert.ok(b.triangles < a.triangles, "No hidden terrain rejected");
         continue;
       }
       assert.equal(a.coatOn, true);
