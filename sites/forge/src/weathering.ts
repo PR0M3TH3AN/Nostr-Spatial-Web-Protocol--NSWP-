@@ -114,11 +114,11 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   // enable it on geological terrain. Legacy ground also uses coatOn for
   // its normals, so leave that uniform dynamic there and on the grid.
   let plain=false;
-  const cached=()=>plain && !!layout() && !!distance?.active;
+  const cached=()=>reducedTerrain && plain && !!layout() && !!distance?.active;
   const setLand=(p:Paint)=>{
     const before=layout(), wasCached=cached(), wasPlain=plain;
     land.set(p);
-    plain=!!distance && reducedTerrain && kind.x>=0 && !coating.groundActive;
+    plain=optimized && kind.x>=0 && !coating.groundActive;
     if(layout()!==before || wasCached!==cached() || wasPlain!==plain)mat.needsUpdate=true;
   };
   const limits = new T.Vector4(), edges = {value:1},  bedding = { value: 0.65 };
@@ -139,7 +139,17 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     flag.value=!!texture;
   }
   // Shared with GroundBaker, which fills the textures and flips the switches.
-  const bake={on:{value:false},out:{value:false},slope:{value:Math.cos(55*Math.PI/180)},half:{value:32},pages:{value:2},
+  // Bake pages require three live samplers even on a shader with a
+  // false uniform. Select that program only while a baker owns the pages.
+  // Its output switch still changes twice per page without recompiling.
+  let baking=false;
+  const bake={on:{
+    get value(){return baking;},
+    set value(on:boolean){
+      if(optimized && on!==baking)mat.needsUpdate=true;
+      baking=on;
+    }
+  },out:{value:false},slope:{value:Math.cos(55*Math.PI/180)},half:{value:32},pages:{value:2},
     index:{value:null as T.Texture|null},coarse:{value:null as T.Texture|null},fine:{value:null as T.Texture|null}};
   const sets=[0,1,2].map(()=>({kind:new T.Vector4(-1,0,0,0),climate:new T.Vector2(),bedrock:new T.Color(),sediment:new T.Color(),
     carpet:new T.Color(),grass:new T.Color(),rock:new T.Color(),soil:new T.Color(),slopes:new T.Vector4(),misc:new T.Vector2()}));
@@ -260,7 +270,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
-    (layout()?"-layers-"+layout():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+maps();
+    (layout()?"-layers-"+layout():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+(optimized&&baking?"-baking":"")+maps();
   mat.onBeforeCompile = (shader, renderer) => {
     const count=layout();
     // A nonzero count in the Quest program key guarantees a live layer
@@ -373,7 +383,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
       vec3 forgeBakedColor=vec3(0.);
       // Only the natural material owns a GroundBaker. Keep its three
       // unused samplers out of the worn grid, which also needs rain cover.
-      #if ${grid ? 0 : 1}
+      #if ${grid || (optimized&&!baking) ? 0 : 1}
       if(forgeBakeOn&&!forgeBakeOut&&vUp>forgeBakeSlope){
         vec2 pageCell=(vLand.xz+forgeBakeHalf)/32.;
         ivec2 page=ivec2(floor(pageCell));
