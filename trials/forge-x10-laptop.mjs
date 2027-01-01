@@ -50,7 +50,8 @@ try {
   if(profile){
     assert.equal(await page.evaluate(()=>window.layerScale),scale);
     assert.deepEqual(hardware.views,[[0,0,1680*scale,1760*scale],[1680*scale,0,1680*scale,1760*scale]]);
-    await (await import("./forge-x10-pace.mjs")).measure(page,out,profile,hardware,build);
+    if(process.argv[6]==="--pair") await (await import("./forge-x10-pair.mjs")).pair(page,out,profile,hardware,build,process.argv[7]);
+    else await (await import("./forge-x10-pace.mjs")).measure(page,out,profile,hardware,build);
     assert.deepEqual(errors,[]);
   } else if(process.argv[4]==="--looks"){
     await (await import("./forge-x10-looks.mjs")).compareLooks(page,out);

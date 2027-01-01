@@ -202,8 +202,11 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,masks,w
               const active = ground.coating.groundActive;
               if (active ? !loc || gl.getUniform(program, loc) !== true : loc !== null)
                 throw Error("Stale land uniform");
+              // The 72 profile borrows the index sampler for distant slopes.
+              const cached = (windows || masks) && !!r.properties.get(m).uniforms.forgeDistant?.value;
               for (const sampler of ["coatTable","coatStack","forgeBakeIndex","forgeBakeFine","forgeBakeCoarse"]) {
-                if (!!gl.getUniformLocation(program, sampler) !== active) throw Error("Unexpected binding for " + sampler);
+                const expected = active || (sampler === "forgeBakeIndex" && cached);
+                if (!!gl.getUniformLocation(program, sampler) !== expected) throw Error("Unexpected binding for " + sampler);
               }
             }
             const count = r.info.render.triangles - triangles;
@@ -453,6 +456,10 @@ try {
       try { pair = await page.evaluate(name => window.compare(name),name); }
       catch (e) { if (attempt === 2 || !/Different draw lists/.test(e.message)) throw e; console.log(name, "still settling"); continue; }
       if (pair.results.every(r => !r.unstable)) break;
+    }
+    if (pace) {
+      const [w,h]=pace==="72"?[1260,1320]:[1680,1760];
+      assert.deepEqual(pair.views,[[0,0,w,h],[w,0,w,h]]);
     }
     for (const part of pair.references) tested.add(part);
     console.log(name, land || light || places ? JSON.stringify(pair) : pair);
