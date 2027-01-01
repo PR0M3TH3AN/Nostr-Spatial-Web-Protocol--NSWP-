@@ -8,27 +8,29 @@ const radius = 4, near = 40;
 // Up to 6,000 triangles of cold work per frame, even for dense packets.
 // Charge the unfinished index to the same cache as the finished cut.
 const slice = 18000, maxPacket = 5 * slice;
-const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3(), face=new T.Vector3();
 function filter(g:T.BufferGeometry, eye:T.Vector3, start:number, end:number,
   out:Uint16Array, to:number, ends?:Uint16Array) {
-  const p=g.attributes.position, src=g.index!.array;
+  // Plain numbers, in the order of the sums of three's vectors: this runs over thousands of triangles in the pictures of a turn.
+  const p=g.attributes.position.array, src=g.index!.array, {x:ex,y:ey,z:ez}=eye;
   for(let i=start;i<end;i+=3){
     if(ends && i%bandIndices===0)ends[i/bandIndices]=to;
     const x=src[i],y=src[i+1],z=src[i+2];
-    a.fromBufferAttribute(p,x).sub(eye);
-    b.fromBufferAttribute(p,y).sub(eye);
-    c.fromBufferAttribute(p,z).sub(eye);
-    const far2=Math.max(a.lengthSq(),b.lengthSq(),c.lengthSq());
-    const bc=b.distanceToSquared(c);
-    face.crossVectors(b.sub(a),c.sub(a));
+    const ax=p[3*x]-ex,ay=p[3*x+1]-ey,az=p[3*x+2]-ez;
+    const bx=p[3*y]-ex,by=p[3*y+1]-ey,bz=p[3*y+2]-ez;
+    const cx=p[3*z]-ex,cy=p[3*z+1]-ey,cz=p[3*z+2]-ez;
+    const ux=bx-ax,uy=by-ay,uz=bz-az,vx=cx-ax,vy=cy-ay,vz=cz-az;
+    const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
     // N.(A-eye) stays positive within the four-meter sphere if it exceeds r|N|.
     // Keep a further grazing margin. Divide the remaining determinant by
     // max edge * max range squared to bound the sine of projected altitude
     // from below (each eye-to-edge cross product is at most edge * range).
-    const margin=face.dot(a)-radius*face.length();
+    const margin=nx*ax+ny*ay+nz*az-radius*Math.sqrt(nx*nx+ny*ny+nz*nz);
     if(margin>0){
-      const d=Math.sqrt(far2)+radius;
-      if(margin > .000125*d*d*Math.sqrt(Math.max(bc,b.lengthSq(),c.lengthSq())))continue;
+      const a2=ax*ax+ay*ay+az*az,b2=bx*bx+by*by+bz*bz,c2=cx*cx+cy*cy+cz*cz;
+      const wx=bx-cx,wy=by-cy,wz=bz-cz;
+      const bc=wx*wx+wy*wy+wz*wz,ab=ux*ux+uy*uy+uz*uz,ac=vx*vx+vy*vy+vz*vz;
+      const d=Math.sqrt(Math.max(a2,b2,c2))+radius;
+      if(margin > .000125*d*d*Math.sqrt(Math.max(bc,ab,ac)))continue;
     }
     out[to++]=x;out[to++]=y;out[to++]=z;
   }
