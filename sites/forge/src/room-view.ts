@@ -22,7 +22,7 @@ type Walls = Blockout["roomGeometry"];
 /** A hole in one side of a room, as a rectangle. */
 export type Hole = { axis: Axis; far: boolean; min: T.Vector3; max: T.Vector3; /** The room behind it: undefined until asked for, null for the open. */ throat?: Hole; next?: Cell | null };
 /** A room as a box, a little way into its walls, and every hole in the box. Whoever looks out of it looks through one of them. */
-export type Cell = { box: T.Box3; /** Top of its floor. */ floor: number; holes: Hole[]; deck?: { at: number; gaps: Hole[] }; block: number };
+export type Cell = { box: T.Box3; /** Top of its floor. */ floor: number; holes: Hole[]; deck?: { at: number; gaps: Hole[] }; block: number; outer?: Cell };
 /** What can be seen through one opening: inside all of the planes and, where another closed room lies behind it, touching that room. */
 type Region = { planes: T.Vector4[]; room?: Cell };
 
@@ -112,15 +112,15 @@ export class Rooms {
       sides.push({ axis, far, at });
       box[far ? "max" : "min"][axis] = at;
     }
-    const openings = ({ axis, far, at }: typeof sides[number]) => {
+    const openings = ({ axis, far, at }: typeof sides[number], bounds=box) => {
       const [u, v] = axes.filter((a) => a !== axis) as [Axis, Axis];
-      return cover(axis, at, box).map((r): Hole => {
+      return cover(axis, at, bounds).map((r): Hole => {
         const min = new T.Vector3(), max = new T.Vector3();
         min[axis] = max[axis] = at; min[u] = r[0]; min[v] = r[1]; max[u] = r[2]; max[v] = r[3];
         return { axis, far, min, max };
       });
     };
-    const holes = sides.flatMap(openings);
+    const holes = sides.flatMap(s=>openings(s));
     // A floor cut can lead to a narrower shaft before the next room.
     // Require continuous solid sides down to the second cross section.
     // A gap between storeys beyond that collar is not an open skylight.
@@ -149,7 +149,18 @@ export class Rooms {
         .applyMatrix4(this.walls.plans[block]!.matrix).applyMatrix4(this.walls.plans[frame]!.inverse).y;
       return { box, floor: air.min.y, holes, block, deck: { at, gaps: openings({ axis: "y", far: false, at }) } };
     }
-    return { box, floor: air.min.y, holes, block };
+    // An oblique view can reach the inside of a deep window but no farther.
+    // Check a second closed surface, including all six faces and their corners.
+    // Don't assume the jambs are continuous between the two cross sections.
+    let outer:Cell|undefined;
+    if(frame===block&&host.roof&&!host.floors&&host.thickness>=100&&holes.length){
+      const d=Math.min(.25,host.thickness/1000-.035);
+      const shell=air.clone().expandByVector(new T.Vector3(d,.02,d)).union(box);
+      const exits=sides.flatMap(({axis,far})=>openings({axis,far,at:(far?shell.max:shell.min)[axis]},shell));
+      shell.expandByScalar(.005);
+      outer={box:shell,floor:shell.min.y-.01,holes:exits,block};
+    }
+    return { box, floor: air.min.y, holes, block, outer };
   }
   /** The room whose air this point is in, by at least the width of a hand. The point is in the frame of the walls. */
   at(eye: T.Vector3, last = -1): Cell | undefined {
@@ -249,6 +260,7 @@ export class RoomView {
   /** How many things the last picture left out, and in which room the visitor stands. */
   readonly stats = { left: 0, room: -1, openings: 0 };
   wallsOnce=true;
+  outerTerrain=true;
   fromOutside=true;
   get preparing(){
     return this.wallsOnce&&this.surface.preparing ||
@@ -270,6 +282,7 @@ export class RoomView {
   private readonly eye = new T.Vector3();
   private readonly into = new T.Matrix4();
   private readonly from = new T.Matrix4();
+  private readonly corner = new T.Vector3();
   private readonly m = new T.Matrix4();
   private readonly box = new T.Box3();
   private readonly view = new T.Frustum();
@@ -343,6 +356,9 @@ export class RoomView {
     // The current eye frusta already include stereo separation. Keep the
     // 10 cm opening margin and a small lead for turns at distant windows.
     const seen = regions(this.rooms, cell, this.eye, (h) => view.intersectsBox(this.box.copy(h).applyMatrix4(this.from)),shaftEyes,this.fromOutside ? .03 : turn), open = seen.some((r) => !r.room);
+    const limit=this.outerTerrain&&open&&cell.outer&&camera instanceof T.ArrayCamera&&
+      !renderer.clippingPlanes?.length&&!renderer.localClippingEnabled&&!(scene as T.Scene).overrideMaterial&&
+      this.insideShell(cell.outer,camera,view)?cell.outer:undefined;
     this.stats.room = cell.block;
     this.stats.openings = seen.length;
     this.until = performance.now() + budget;
@@ -356,7 +372,10 @@ export class RoomView {
       if (sky.test(o.name)) { if (!open) leave(o); }
       // All else has its place in the world. Whatever hangs beside it is drawn.
       else if (home !== model) continue;
-      else if (o instanceof TerrainMesh) { if (!((o.userData.members as T.Mesh[] | undefined) ?? [o]).some((m) => this.shows(m, cell, seen))) leave(o); }
+      else if (o instanceof TerrainMesh) {
+        if (!((o.userData.members as T.Mesh[] | undefined) ?? [o]).some((m)=>this.shows(m,cell,seen)&&
+            (!limit||this.touches(m,this.look(m,cell),limit))))leave(o);
+      }
       else if (o instanceof ViewInstances) { if (o.frustumCulled && !this.shows(o, cell, seen)) leave(o); }
       else if (!open && sea.test(o.name) && !this.reaches(o, cell)) leave(o);
     }
@@ -475,6 +494,21 @@ export class RoomView {
     this.passes = shadowMap;
     const render = shadowMap.render;
     shadowMap.render = (...args) => { this.end(); render.apply(shadowMap, args); };
+  }
+  // If any near corner is outside, the eye could be clipping through the wall.
+  // Keep the ordinary view in that case, and if either eye can see any exit.
+  private insideShell(shell:Cell,camera:T.ArrayCamera,view:T.Frustum|T.FrustumArray){
+    for(const h of shell.holes)if(view.intersectsBox(this.box.set(h.min,h.max).expandByScalar(.03).applyMatrix4(this.from)))return false;
+    const inverse=this.m.copy(this.from).invert(), p=this.corner;
+    // Undo the five millimetres kept for terrain, then stay another ten inside.
+    this.box.copy(shell.box).expandByScalar(-.015);
+    for(const e of camera.cameras){
+      if(!(e instanceof T.PerspectiveCamera)||!e.layers.isEnabled(0)||e.reversedDepth||e.coordinateSystem!==T.WebGLCoordinateSystem)return false;
+      if(!this.box.containsPoint(p.setFromMatrixPosition(e.matrixWorld).applyMatrix4(inverse)))return false;
+      for(let x=-1;x<=1;x+=2)for(let y=-1;y<=1;y+=2)
+        if(!this.box.containsPoint(p.set(x,y,-1).unproject(e).applyMatrix4(inverse)))return false;
+    }
+    return camera.cameras.length>0;
   }
   private look(o: T.Mesh, cell: Cell): Known {
     const old = this.known.get(o), count = o instanceof ViewInstances ? o.count : 0;
