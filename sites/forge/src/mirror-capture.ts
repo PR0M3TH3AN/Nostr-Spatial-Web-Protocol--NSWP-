@@ -272,6 +272,30 @@ const airless=()=>({airBase:{value:new T.Color()},airSun:{value:new T.Color()},a
   airHeights:{value:new T.Matrix4()},airEye:{value:new T.Vector3()}});
 type Source=T.Material & {color?:T.Color;emissive?:T.Color;emissiveIntensity?:number;map?:T.Texture;bankCard?:Record<string,T.IUniform>};
 
+// A pair reads the same numbers as the batch it doubles, out of a buffer of its own. Three would send that whole at every change, with
+// all the room it has for more copies: the walls' is over a megabyte for some hundred pieces. So each says which part is drawn.
+const held=new WeakMap<T.InstancedBufferAttribute,{version:number;count:number;next:number;most:number}>();
+/** A buffer of its own for both eyes, with the numbers of `of`. */
+export function twice(of:T.InstancedBufferAttribute){
+  const copy=new T.InstancedBufferAttribute(of.array,of.itemSize,of.normalized,2),h={version:-1,count:0,next:-1,most:0};
+  held.set(copy,h);
+  // Also after the first upload, which is always whole and leaves the part that was named.
+  copy.onUpload(()=>{h.version=h.next;h.count=h.most;copy.clearUpdateRanges();});
+  return copy;
+}
+/** What changed in the first `count` of `of` goes to the chip with the next picture. Nothing, if all of it is there. */
+export function follow(copy:T.InstancedBufferAttribute,of:T.InstancedBufferAttribute,count:number){
+  const h=held.get(copy);
+  if(!h){copy.version=of.version;return;}
+  if(h.version===of.version&&count<=h.count)return;
+  h.next=of.version;h.most=count;
+  copy.clearUpdateRanges();
+  copy.addUpdateRange(0,count*copy.itemSize);
+  copy.needsUpdate=true;
+}
+/** So many pictures a pair is kept that had no part in them: a look aside would otherwise give all its buffers back, and make them anew. */
+const keepPairs=300;
+
 export class BankCamera {
   private scene=new T.Scene();
   private clear=new T.Color();
@@ -288,6 +312,7 @@ export class BankCamera {
   private noAir=new T.Vector4(0,0,0,1);
   private pairs=new Map<T.Mesh,T.InstancedMesh>();
   private used=new Set<T.Mesh>();
+  private readonly unused=new WeakMap<T.Mesh,number>();
   private frusta=[new T.Frustum(),new T.Frustum()];
   private bounds=new T.Sphere();
   private crown=new T.Box3();
@@ -325,8 +350,7 @@ export class BankCamera {
     g.index=of.index;g.morphAttributes=of.morphAttributes;g.morphTargetsRelative=of.morphTargetsRelative;
     g.attributes={...of.attributes};
     for(const key of lanes){
-      const a=of.attributes[key] as T.InstancedBufferAttribute;
-      g.setAttribute(key,new T.InstancedBufferAttribute(a.array,a.itemSize,a.normalized,2));
+      g.setAttribute(key,twice(of.attributes[key] as T.InstancedBufferAttribute));
     }
     g.userData.lanes=lanes;
     g.userData.of=of;
@@ -372,7 +396,6 @@ export class BankCamera {
         const pair=new T.InstancedMesh(lanes.length?this.twin(o.geometry,lanes):o.geometry,material,1);
         // A private divisor of two leaves the original batch untouched.
         // Share its CPU arrays, including any reordering by visibility.
-        const twice=(a:T.InstancedBufferAttribute)=>new T.InstancedBufferAttribute(a.array,a.itemSize,a.normalized,2);
         if(instances){
           pair.instanceMatrix=twice(o.instanceMatrix);
           if(o.instanceColor)pair.instanceColor=twice(o.instanceColor);
@@ -406,8 +429,8 @@ export class BankCamera {
     if(this.stereo&&lanes.length){
       copy.geometry.drawRange=o.geometry.drawRange;
       copy.geometry.boundingSphere=o.geometry.boundingSphere;
-      for(const k of lanes)(copy.geometry.attributes[k] as T.InstancedBufferAttribute).version=
-        (o.geometry.attributes[k] as T.InstancedBufferAttribute).version;
+      for(const k of lanes)follow(copy.geometry.attributes[k] as T.InstancedBufferAttribute,
+        o.geometry.attributes[k] as T.InstancedBufferAttribute,instances?o.count:1);
     }else copy.geometry=o.geometry;
     copy.material=material;
     const morph=o.geometry.morphAttributes.position;
@@ -416,8 +439,8 @@ export class BankCamera {
       this.used.add(o);
       copy.count=2*(instances?o.count:1);
       if(instances){
-        copy.instanceMatrix.version=o.instanceMatrix.version;
-        if(copy.instanceColor&&o.instanceColor)copy.instanceColor.version=o.instanceColor.version;
+        follow(copy.instanceMatrix,o.instanceMatrix,o.count);
+        if(copy.instanceColor&&o.instanceColor)follow(copy.instanceColor,o.instanceColor,o.count);
         if(!o.boundingSphere)o.computeBoundingSphere();
         copy.boundingSphere=o.boundingSphere;
       }else{
@@ -612,8 +635,13 @@ export class BankCamera {
       if(this.floodedKeep)this.ground.trim();
       this.floodedKeep=undefined;
       this.omit=undefined;this.stereo=this.aired=false;this.aperture=undefined;this.windows=undefined;this.indoor=undefined;
-      for(const [source,pair] of this.pairs)if(!this.used.has(source)){
-        this.drop(pair);this.pairs.delete(source);
+      // Two in a picture at the most: three looks through all it knows for each, and a whole room's pairs grow old in the same picture.
+      let drops=2;
+      for(const [source,pair] of this.pairs){
+        const idle=this.used.has(source)?0:source.parent?(this.unused.get(source)??0)+1:keepPairs;
+        if(idle<keepPairs||!drops){if(idle)this.unused.set(source,idle);else this.unused.delete(source);continue;}
+        drops--;
+        this.drop(pair);this.pairs.delete(source);this.unused.delete(source);
       }
       this.used.clear();
     }
