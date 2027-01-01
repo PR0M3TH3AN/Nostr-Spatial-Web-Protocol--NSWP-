@@ -4,6 +4,9 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **A room asks for its connection helper again after a miss** (`room.ts`, `askForIce`). The TURN servers it was given run out after an hour. One ask that failed, such as a moment without a line,
+  was the last one, and whoever came later could not be reached from a strict network. It now asks again in a minute, then every five, until they come. A page the service refuses (403) is told once and doesn't ask
+  again. Nothing to do for a world.
 - **A door's picture is measured before it is drawn** (core `checkPreviewBytes`, sdk `door-hall.ts`). What an announcement says of a picture's size is its maker's word: a WebP of 38 bytes, with a right hash, can
   unpack to a gigabyte on a headset. The size is now read from the picture's own first bytes, and one larger than its kind may be (`PREVIEW_LIMITS`), or that isn't a WebP, JPEG or PNG, is left: the doorway stays as
   water. Nothing to do for a world whose pictures are within the limits.

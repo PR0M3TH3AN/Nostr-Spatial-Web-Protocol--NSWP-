@@ -148,4 +148,40 @@ describe("a room's TURN servers", () => {
     expect(made[0]!.set.at(-1)!.iceServers!.find((x) => x.username)!.username).toBe("renewed");
     s.leave();
   });
+
+  it("are asked for again after an ask that brought none: in a minute, then every five, until they come", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    answer = async () => new Response("", { status: 503 });
+    const s = await room.join({ world: "https://world.example/", relays: [], iceFrom: WHERE });
+    connect(s);
+    expect(asked).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(asked).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(asked).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(298_000);
+    expect(asked).toHaveLength(2);
+    answer = good({ username: "at last" });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(asked).toHaveLength(3);
+    expect(made[0]!.set.at(-1)!.iceServers!.find((x) => x.username)!.username).toBe("at last");
+    // And from then on as ever: not before they run out.
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(asked).toHaveLength(3);
+    s.leave();
+  });
+
+  it("are not asked for again where the service refuses the page, nor after leaving", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    answer = async () => new Response("", { status: 403 });
+    const refused = await room.join({ world: "https://world.example/", relays: [], iceFrom: WHERE });
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(asked).toHaveLength(1);
+    refused.leave();
+    answer = async () => new Response("", { status: 503 });
+    const gone = await room.join({ world: "https://world.example/", relays: [], iceFrom: WHERE });
+    gone.leave();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(asked).toHaveLength(2);
+  });
 });

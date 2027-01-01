@@ -395,9 +395,11 @@ const ICE_FROM_WAIT_MS = 3000;
  * Ask `url` for ICE servers: `{ iceServers, ttl }`. Only well-formed STUN and TURN entries are taken; a TURN entry
  * needs its username and credential. Null where nothing usable came back in time.
  */
-async function askIce(url: string): Promise<{ servers: RTCIceServer[]; ttl: number } | null> {
+async function askIce(url: string): Promise<{ servers: RTCIceServer[]; ttl: number } | "refused" | null> {
   try {
     const res = await fetch(url, { credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(ICE_FROM_WAIT_MS) });
+    // A page the service isn't for is told so for good; anything else may pass.
+    if (res.status === 403) return "refused";
     if (!res.ok) return null;
     const got = (await res.json()) as { iceServers?: unknown; ttl?: unknown };
     if (!Array.isArray(got.iceServers) || typeof got.ttl !== "number" || !(got.ttl >= 60)) return null;
@@ -530,6 +532,8 @@ export class RoomSession {
   /** Where TURN servers are asked for (`JoinOptions.iceFrom`), or null. */
   private readonly iceFrom: string | null;
   private iceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** How many asks in a row brought none. */
+  private iceMisses = 0;
   private readonly sockets = new Map<string, WebSocket>();
   private readonly peers = new Map<string, Peer>();
   private readonly seen = new Set<string>();
@@ -1962,14 +1966,15 @@ export class RoomSession {
   /**
    * Ask for TURN servers (`iceFrom`), and use them beside the room's own STUN: for connections made from now on, and,
    * when they are asked for again before they run out, for those already made (`setConfiguration`). Where none come,
-   * what the room had is kept, and nothing more is asked. Asked again at four fifths of what they are good for.
+   * what the room had is kept, and they are asked for again in a while, unless the service said no to this page. Asked
+   * again at four fifths of what they are good for.
    *
    * @internal Called by `room.join`; not for a world.
    */
   async askForIce(): Promise<void> {
     if (!this.iceFrom || this.closed) return;
     const got = await askIce(this.iceFrom);
-    if (this.closed) return;
+    if (this.closed || got === "refused") return;
     if (got) {
       const own = this.iceServers.filter((s) => !s.username);
       const stun = own.length ? own : DEFAULT_ICE;
@@ -1983,7 +1988,9 @@ export class RoomSession {
       }
     }
     clearTimeout(this.iceTimer);
-    if (got) this.iceTimer = setTimeout(() => void this.askForIce(), got.ttl * 800);
+    // None came: asked again in a minute, then every five, so a moment without a line doesn't cost the evening its TURN.
+    this.iceMisses = got ? 0 : this.iceMisses + 1;
+    this.iceTimer = setTimeout(() => void this.askForIce(), got ? got.ttl * 800 : this.iceMisses === 1 ? 60_000 : 300_000);
   }
 
   private sweep(): void {
