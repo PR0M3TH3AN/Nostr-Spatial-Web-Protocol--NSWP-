@@ -73,6 +73,31 @@ try {
   await page.waitForFunction(()=>!window.__forge.theForge().standingTest);
   await page.waitForTimeout(300);
   await page.waitForFunction(()=>window.check.soft()===window.check.before);
+  // Local diagnosis only. Keep per-frame records off the production page.
+  // The engine supplies these values at the end of each main stereo render.
+  await page.evaluate(()=>{
+    const f=window.__forge.theForge(), c=window.__nswpTest.controls;
+    const add=c.add.bind(c);
+    let dirty=true, label="", start=0, frame;
+    window.samples=[];
+    c.add=(...a)=>{dirty=true;return add(...a);};
+    Object.defineProperty(f,"sceneFrame",{
+      configurable:true,
+      get:()=>frame,
+      set(fn){
+        frame=fn&&function(now,calls,triangles,work){
+          if(dirty){
+            const row=c.view().sections.flatMap(s=>s.items).find(r=>r.id==="fg-x10-effects-test");
+            if(row?.label!==label){label=row?.label;start=now;}
+            dirty=false;
+          }
+          const map=f.torch.sun?.shadow?.map;
+          window.samples.push([label,now-start,now,calls,triangles,work,f.torch.shines,f.fx.batch.live,f.renderer.info.programs?.length,map?.width,map?.height,f.torch.sun?.castShadow]);
+          return fn(now,calls,triangles,work);
+        };
+      },
+    });
+  });
   assert.ok(await run());
   let prev="";
   for(let n=0;n<275;n++){
@@ -92,5 +117,7 @@ try {
   assert.equal(result.lines.length,result.motion?9:7);
   if(result.motion)assert.ok(result.flash>=2);
   assert.deepEqual(errors,[]);
-  writeFileSync(resolve(out,"bunker-effects.json"),JSON.stringify({build,hardware,...result},null,2));
+  const frames=await page.evaluate(()=>window.samples);
+  const columns=["mode","elapsedMs","frameStartMs","draws","triangles","cpuMs","lit","particles","programs","shadowWidth","shadowHeight","sunCasts"];
+  writeFileSync(resolve(out,"bunker-effects.json"),JSON.stringify({build,hardware,...result,columns,frames}));
 }finally{await browser.close()}
