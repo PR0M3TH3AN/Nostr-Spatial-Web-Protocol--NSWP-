@@ -10,13 +10,27 @@ import { readModel } from "./studio-file.js";
 // Same ragged flame, hot heart and ember shader as authored fire. The
 // burst is in level space so the smoke hangs behind when the hand moves.
 const flame=styleOf({},"Fire").layers[0]!;
-const jet={...flame,area:17,high:55,lift:0,life:124,varyLife:15,speed:1250,spread:26,wind:0,
-  pull:0,weave:0,cool:0,opacity:96,tint:0xffdc67,fade:0xff5806,start:94,end:8,fadeOut:90};
-const skirt={...jet,area:13,high:15,life:96,spread:95,speed:910,start:62,tint:0xff9128};
+const jet={...flame,area:8,high:16,lift:0,life:96,varyLife:15,speed:490,spread:18,wind:0,
+  pull:0,weave:0,cool:0,opacity:100,tint:0xfffbb0,fade:0xffb321,start:103,end:6,fadeOut:86};
+const tongues=[92,68,39].map((start,i)=>({...jet,start,tint:0xffed64,life:90-i*9,speed:630}));
 const wisp={...styleOf({},"Smoke").layers[0]!,life:440,opacity:23,start:45,end:185,speed:350,area:10,gravity:0};
 export function muzzleFire(fx:Forge["fx"],at:T.Vector3,way:T.Vector3,seed:number){
-  fx.batch.add(jet,at,way,5,seed);
-  fx.batch.add(skirt,at,way,5,seed+17);
+  fx.batch.add(jet,at,way,2,seed);
+  // Short, broken tongues of fire radiate around the barrel. Seed their
+  // full length immediately so even a single rendered frame has the flare.
+  const axis=Math.abs(way.y)>.94 ? new T.Vector3(1,0,0) : new T.Vector3(0,1,0);
+  const side=axis.cross(way).normalize(),up=new T.Vector3().crossVectors(way,side);
+  const out=new T.Vector3(),dir=new T.Vector3();
+  for(let i=0;i<4;i++){
+    const angle=(i+.5)*Math.PI/2+.17*Math.sin(seed*13+i);
+    out.copy(side).multiplyScalar(Math.cos(angle)).addScaledVector(up,Math.sin(angle));
+    dir.copy(out).addScaledVector(way,.48).normalize();
+    const reach=.118+.015*Math.sin(seed*7+i*3);
+    for(const [j,layer] of tongues.entries()){
+      const p=at.clone().addScaledVector(out,reach*(j+1)/3).addScaledVector(way,.026+j*.021);
+      fx.batch.add(layer,p,dir,1,seed+3*i+j+1);
+    }
+  }
   fx.batch.add(wisp,at,way,2,seed+43);
 }
 

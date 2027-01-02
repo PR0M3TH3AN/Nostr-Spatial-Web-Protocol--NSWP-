@@ -521,9 +521,23 @@ it("warms a held prop without drawing shadows and lends a single shadow tile to 
   expect(r.pass().casts).toEqual([[true,true,false]]);
   expect(torchUniforms.torchAt.value.toArray().slice(0,3)).toEqual([1,2,3]);
   expect(torchUniforms.torchAt.value.w).toBeGreaterThan(0);
+  const tile=(r.sun.shadow as unknown as Views).getCamera(0) as T.PerspectiveCamera;
+  // A desk leg two metres off the firing line, one metre forward, must
+  // still cast a shadow. The normal flashlight must stay narrow.
+  const leg=new T.Vector3(3,2,2);
+  expect(Math.abs(leg.clone().project(tile).x)).toBeLessThan(1);
+  const lamp=r.scene.children.find(o=>o.visible && o instanceof T.SpotLight) as T.SpotLight;
+  expect(lamp.angle).toBeGreaterThan(Math.atan(2));
+  expect(Math.tan(tile.fov*Math.PI/360)).toBeCloseTo(Math.tan(lamp.angle)*torch.margin);
   r.light.clearFlash();
   r.frame();
   expect(r.spots()).toBe(0);
   expect(r.light.shines).toBe(false);
   expect(torchUniforms.torchAt.value.w).toBe(0);
+  r.lamps.hold("",r.model);
+  r.lamps.set("",{lamp:true});
+  r.frame(35);
+  expect(lamp.angle).toBe(torch.half);
+  expect(Math.tan(tile.fov*Math.PI/360)).toBeCloseTo(Math.tan(torch.half)*torch.margin);
+  expect(lamp.color.getHex()).toBe(0xffffff);
 });

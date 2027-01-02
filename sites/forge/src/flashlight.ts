@@ -35,7 +35,7 @@ export class Flashlight {
   /** How bright, three's candela. Tuned by eye in the guard room at night. */
   power = 55;
   // A short local burst can borrow the same tile, never a second shadow map.
-  // Prime its shader while the prop is held, with no light drawn at rest.
+  // Prime its shader as the visitor approaches, with no light drawn at rest.
   primeFlash = false;
   private burst?: {lamp:HeldLamp; at:number};
   flash(model:T.Object3D,at:T.Vector3,way:T.Vector3) {
@@ -165,14 +165,22 @@ export class Flashlight {
     const pulse=allowed && main && this.burst && !sources.some(l=>l.own && l.on) ? this.burst.lamp : undefined;
     const lamps=pulse ? [pulse,...sources] : sources;
     const carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
-    const power=pulse ? 115*(1-T.MathUtils.smoothstep(age,16,95)) : this.power;
+    const power=pulse ? 84*(1-T.MathUtils.smoothstep(age,16,95)) : this.power;
     this.renderer = renderer; this.lamps = lamps;
     const { stood } = this, seen = main || photo;
     const mine = pulse ?? (carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || (photo && stood.known ? stood : { at: carried.at, way: carried.way })) });
     if (main && (stood.known = !!mine?.on)) { stood.at.copy(mine!.at); stood.way.copy(mine!.way); }
     const shining = theirs.filter(l => l.on);
     // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
-    if (!lamps.length && allowed && main && !this.prepared && (this.primeFlash || held?.nearby(across.setFromMatrixPosition(camera.matrixWorld)))) this.programs.step(renderer, camera, "own");
+    if (!lamps.length && allowed && main && !this.prepared && (this.primeFlash || held?.nearby(across.setFromMatrixPosition(camera.matrixWorld)))) {
+      // Many tiny preparations can otherwise outlast the walk to the prop.
+      // Stop after a slow step and never wait for a pending GPU program.
+      const end=performance.now()+.8;
+      for(let i=0;i<6;i++) {
+        this.programs.step(renderer,camera,"own");
+        if(!this.primeFlash || this.prepared || performance.now()>=end)break;
+      }
+    }
     else if (lamps.length && main) {
       // When several lamps arrive lit together, one set of programs covers them all.
       const kinds: Kind[] = shining.length ? ["all"] : [];
@@ -192,7 +200,13 @@ export class Flashlight {
     this.own.visible = !!kind;
     for (const l of this.others) l.visible = kind === "all";
     if (kind) {
-      this.own.color.setHex(pulse ? 0xffad55 : 0xffffff);
+      this.own.color.setHex(pulse ? 0xffda80 : 0xffffff);
+      const angle=pulse ? torch.flashHalf : torch.half;
+      if(this.own.angle!==angle){
+        this.own.angle=angle;
+        this.eye.fov=2*T.MathUtils.RAD2DEG*Math.atan(Math.tan(angle)*torch.margin);
+        this.eye.updateProjectionMatrix();
+      }
       this.place(this.own, mine ?? shining[0]!, own ? power : 0, torch.far, own ? air : 0);
     }
     if (kind === "all") {
@@ -208,7 +222,7 @@ export class Flashlight {
     sunRegion[3] = this.widened ? this.tile : 0;
     torchUniforms.torchAt.value.w = own ? power : 0;
     torchUniforms.torchMap.value = own ? (this.shadow.map as T.WebGLRenderTarget | null)?.depthTexture ?? null : null;
-    if (own) { torchUniforms.torchAt.value.set(mine.at.x, mine.at.y, mine.at.z, power); torchUniforms.torchWay.value.set(mine.way.x, mine.way.y, mine.way.z, air); }
+    if (own) { torchUniforms.torchAt.value.set(mine.at.x, mine.at.y, mine.at.z, power); torchUniforms.torchWay.value.set(mine.way.x, mine.way.y, mine.way.z, pulse ? -1 : air); }
     if (!kind) return;
     // The sampler is the sun's, so the sun has to have one, also at night. Without a shadow of its own it takes nothing from it.
     const { sun } = this;
@@ -357,7 +371,8 @@ export function spotAhead(b: Pick<Around, "obstructed">, model: T.Object3D) {
     if (!b.obstructed(from, to.copy(from).addScaledVector(way, wall))) return undefined;
     for (let i = 0; i < 9; i++) { const half = (free + wall) / 2; if (b.obstructed(from, to.copy(from).addScaledVector(way, half))) wall = half; else free = half; }
     to.copy(from).addScaledVector(way, wall);
-    glow.thick = Math.max(.02, wall * Math.tan(torch.half) * .34); glow.strength = at.w * .14 / (wall * wall + 1.2);
+    if(w.w<0)glow.color.setHex(0xffda80);else glow.color.setRGB(.93,.95,1);
+    glow.thick = Math.max(.02, wall * (w.w<0 ? .75 : Math.tan(torch.half) * .34)); glow.strength = at.w * .14 / (wall * wall + 1.2);
     return glow;
   };
 }

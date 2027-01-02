@@ -8,8 +8,14 @@ it("uses the existing flame particles at the muzzle, with a brief smoke tail and
   const batch=new Particles(),at=new T.Vector3(3,1.3,4),aim=new T.Vector3(0,0,-1);
   const add=vi.spyOn(batch,"add");
   muzzleFire({batch} as Forge["fx"],at,aim,33);
-  expect(add.mock.calls.map(([layer,,,count])=>[layer.look,count])).toEqual([["Flame",5],["Flame",5],["Soft",2]]);
-  expect(batch.live).toBe(12);
+  const calls=add.mock.calls;
+  expect(calls.slice(0,-1).every(([layer])=>layer.look==="Flame")).toBe(true);
+  expect(calls.at(-1)?.[0].look).toBe("Soft");
+  // Four tapering lobes must already surround the barrel on the first frame.
+  const tips=calls.filter(([layer,p])=>layer.look==="Flame" && Math.hypot(p.x-at.x,p.y-at.y)>.09);
+  expect(tips).toHaveLength(4);
+  expect(new Set(tips.map(([,p])=>Math.sign(p.x-at.x)+2*Math.sign(p.y-at.y))).size).toBe(4);
+  expect(batch.live).toBe(16);
   batch.tick(.016,0,0);
   const centres=batch.mesh.geometry.getAttribute("centerFX");
   expect(centres.getZ(0)).toBeLessThan(at.z);

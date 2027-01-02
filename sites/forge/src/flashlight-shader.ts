@@ -8,10 +8,10 @@ import { onComputer } from "./computer.js";
 import { shining } from "./torch-shines.js";
 
 /** Metres and radians. `half`: the cone's half angle. `margin`: how much wider its depth picture is than the light. */
-export const torch = { half: 34 * Math.PI / 180, margin: 1.07, near: .1, far: 20, /** The light begins this far ahead of the lens, so that what it is mounted on stays out of it. */ starts: [.2, .34] as const, tile: { computer: 1024, headset: 512 } };
+export const torch = { half: 34 * Math.PI / 180, flashHalf: 76 * Math.PI / 180, margin: 1.07, near: .1, far: 20, /** The light begins this far ahead of the lens, so that what it is mounted on stays out of it. */ starts: [.2, .34] as const, tile: { computer: 1024, headset: 512 } };
 /** What `decay` says: with the shadows of the tile, or without any. */
 export const OWN = -1, OTHERS = -2;
-const fine = onComputer(), wide = Math.tan(torch.half), f = (n: number) => n.toFixed(6);
+const fine = onComputer(), wide = Math.tan(torch.half), burst = Math.tan(torch.flashHalf), f = (n: number) => n.toFixed(6);
 /** A shadow's edge: how many points of the tile lie between two looks, and how far the farthest of them reaches, in points: at a slant a
  *  point has to be held that far off its surface, or the surface throws ripples on itself. */
 const taps = fine ? { step: 2.3, off: 3.8 } : { step: 1.9, off: 1.9 };
@@ -29,6 +29,9 @@ vec3 fgTorchShape(float r){
   float light=(.17+.02*exp(-ring*ring))*out2*out2+.92*exp(-9.4*r*r)*min(1.,out2*4.);
   return light*mix(vec3(.93,.97,1.),vec3(1.,.95,.86),smoothstep(.3,.9,r));
 }
+// A muzzle pulse is nearly uniform across the front of the room. Ease out
+// only near the edge of its shadow projection. No reflector ring or beam.
+vec3 fgBurstShape(float r){return vec3(1.-smoothstep(.47,1.,r));}
 // By the square of the distance, and none is left at the end of its reach. Another's may end sooner, at a wall.
 float fgTorchLeft(float far2,float reach){float t=far2*${f(1 / torch.far ** 2)};t=max(0.,1.-t*t);return t*t*(1.-smoothstep(.72,1.,far2/(reach*reach)));}
 `;
@@ -40,21 +43,21 @@ void fgTorchAxes(vec3 way,out vec3 side,out vec3 top){
   if(abs(dot(way,up))>.92)up=${aside};
   side=normalize(cross(way,up));top=cross(side,way);
 }
-vec3 fgTorchPlace(vec3 p,vec3 way,vec3 side,vec3 top,float z){
-  vec2 whole=vec2(textureSize(${map},0)),q=vec2(dot(p,side),dot(p,top))/(z*${f(wide * torch.margin)})*.5+.5;
+vec3 fgTorchPlace(vec3 p,vec3 way,vec3 side,vec3 top,float z,float span){
+  vec2 whole=vec2(textureSize(${map},0)),q=vec2(dot(p,side),dot(p,top))/(z*span)*.5+.5;
   return vec3((vec2(whole.x-sunRegion.w,0.)+q*sunRegion.w)/whole,${f(torch.far / (torch.far - torch.near))}-${f(torch.far * torch.near / (torch.far - torch.near))}/z);
 }
 // p: from the lens. face: the surface's own, without its relief.
-float fgTorchSeen(vec3 p,vec3 way,vec3 face){
+float fgTorchSeen(vec3 p,vec3 way,vec3 face,float span){
   vec3 side,top;
   fgTorchAxes(way,side,top);
   ivec2 size=textureSize(${map},0);
   float z=dot(p,way),points=sunRegion.w;
   // Off the surface by what the looks reach along a slope: next to nothing where it is lit from straight ahead.
   float straight=dot(face,normalize(p)),slope=sqrt(max(0.,1.-straight*straight));
-  p+=face*(.002+${f(taps.off)}*min(1.,slope+.15)*2.*z*${f(wide * torch.margin)}/points);
+  p+=face*(.002+${f(taps.off)}*min(1.,slope+.15)*2.*z*span/points);
   z=dot(p,way);
-  vec3 at=fgTorchPlace(p,way,side,top,z);
+  vec3 at=fgTorchPlace(p,way,side,top,z,span);
   vec2 q=at.xy,r=${f(taps.step)}/vec2(size);
   float deep=at.z,seen=0.;
   ${looks(map)}
@@ -89,7 +92,7 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
     vec3 p=o+ray*(mid+off*tan(t0+(float(i)+grain)*part));
     float z=dot(p,way),far2=dot(p,p);
     if(z<.03)continue;
-    float seen=shaded&&!thin?texture(${map},fgTorchPlace(p,way,side,top,z)):1.;
+    float seen=shaded&&!thin?texture(${map},fgTorchPlace(p,way,side,top,z,${f(wide * torch.margin)})):1.;
     if(shaded)seen*=${fine ? "mix(1.,smoothstep(.45,1.3,z),behind)" : "1."};
     // The part of 1/d² that the spacing doesn't have, less of it within a hand of the lens: a beam that is brightest there draws the eye away from what it lights.
     sum+=fgTorchShape(sqrt(max(0.,far2-z*z))/(z*${f(wide)}))*(seen*fgTorchLeft(far2,reach)*far2/(far2+.06));
@@ -113,19 +116,21 @@ void fgTorchLight(const in SpotLight lamp,vec3 at,vec3 face,float ahead,out Inci
   vec3 way=-lamp.direction,p=at-lamp.position;
   float z=dot(p,way),far2=dot(p,p);
   if(z<${f(torch.starts[0])}||far2>lamp.distance*lamp.distance||lamp.color.g<=0.)return;
-  float r=sqrt(max(0.,far2-z*z))/(z*${f(wide)});
+  bool flash=lamp.coneCos<.4;
+  float spread=flash?${f(burst)}:${f(wide)};
+  float r=sqrt(max(0.,far2-z*z))/(z*spread);
   if(r>=1.)return;
-  float seen=lamp.decay>-1.5?fgTorchSeen(p*max(.02,1.-ahead*inversesqrt(far2)),way,face):1.;
+  float seen=lamp.decay>-1.5?fgTorchSeen(p*max(.02,1.-ahead*inversesqrt(far2)),way,face,spread*${f(torch.margin)}):1.;
   if(seen<=0.)return;
   light.direction=-p*inversesqrt(far2);
-  light.color=lamp.color*fgTorchShape(r)*(fgTorchLeft(far2,lamp.distance)/(far2+${near2})*smoothstep(${f(torch.starts[0])},${f(torch.starts[1])},z)*seen);
+  light.color=lamp.color*(flash?fgBurstShape(r):fgTorchShape(r))*(fgTorchLeft(far2,lamp.distance)/(far2+${near2})*smoothstep(${f(torch.starts[0])},${f(torch.starts[1])},z)*seen);
   light.visible=true;
 }
 // \`penumbraCos\` is free in a lamp of ours and says how thick the air is.
 vec3 fgTorchAired(vec3 shown,vec3 end){
   float grain=fgTorchGrain();
   vec3 air=vec3(0.);
-  for(int i=0;i<NUM_SPOT_LIGHTS;i++)if(spotLights[i].decay<0.)
+  for(int i=0;i<NUM_SPOT_LIGHTS;i++)if(spotLights[i].decay<0. && spotLights[i].coneCos>=.4)
     air+=fgTorchAir(-spotLights[i].position,-spotLights[i].direction,spotLights[i].color,spotLights[i].distance,spotLights[i].decay>-1.5,spotLights[i].penumbraCos,end,.25+.5*grain);
   return air.g<=0.?shown:fgTorchOver(shown,air,grain);
 }
@@ -143,8 +148,10 @@ vec3 fgTorchPoint(vec3 world){
   vec3 p=world-torchAt.xyz;
   float z=dot(p,torchWay.xyz),far2=dot(p,p);
   if(z<.15)return vec3(0.);
-  float r=sqrt(max(0.,far2-z*z))/(z*${f(wide)});
-  return r<1.?fgTorchShape(r)*(torchAt.w*fgTorchLeft(far2,${f(torch.far)})/(far2+${near2})):vec3(0.);
+  // Negative air marks the pulse for shaders outside three's light loop.
+  bool flash=torchWay.w<0.;
+  float r=sqrt(max(0.,far2-z*z))/(z*(flash?${f(burst)}:${f(wide)}));
+  return r<1.?(flash?vec3(1.,.70,.216)*fgBurstShape(r):fgTorchShape(r))*(torchAt.w*fgTorchLeft(far2,${f(torch.far)})/(far2+${near2})):vec3(0.);
 }
 `;
 /** And for a surface, or the air in front of it. */
@@ -154,7 +161,7 @@ uniform vec4 sunRegion;
 ${torchPoint}${rays("torchMap", "vec3(0.,1.,0.)", "vec3(1.,0.,0.)")}
 vec3 fgTorchOn(vec3 world,vec3 face){
   vec3 light=fgTorchPoint(world);
-  return light.g>0.?light*fgTorchSeen(world-torchAt.xyz,torchWay.xyz,face):light;
+  return light.g>0.?light*fgTorchSeen(world-torchAt.xyz,torchWay.xyz,face,torchWay.w<0.?${f(burst * torch.margin)}:${f(wide * torch.margin)}):light;
 }
 // The finished color with the beam before it. \`end\`: from the eye.
 vec3 fgTorchAired(vec3 shown,vec3 end){
