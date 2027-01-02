@@ -46,3 +46,14 @@ it("stops at the nearest visible fixture and cannot shoot through a wall by putt
   expect(practiceHit(f,ray)).toBeUndefined();
   expect(impact).toHaveBeenCalledTimes(2);
 });
+
+it("shows the initial flare even when the previous frame ran longer than its lifetime",()=>{
+  const batch=new Particles();
+  muzzleFire({batch} as Forge["fx"],new T.Vector3(),new T.Vector3(0,0,-1),1);
+  batch.tick(.1,0,0);
+  expect(batch.live).toBe(16);
+  expect(batch.mesh.geometry.getAttribute("diameter").getX(0)).toBeGreaterThan(.09);
+  batch.tick(.11,0,0);
+  expect(batch.live).toBe(2);
+  batch.dispose();
+});

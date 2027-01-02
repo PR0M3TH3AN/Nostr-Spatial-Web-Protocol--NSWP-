@@ -10,9 +10,9 @@ import { readModel } from "./studio-file.js";
 // Same ragged flame, hot heart and ember shader as authored fire. The
 // burst is in level space so the smoke hangs behind when the hand moves.
 const flame=styleOf({},"Fire").layers[0]!;
-const jet={...flame,area:8,high:16,lift:0,life:96,varyLife:15,speed:490,spread:18,wind:0,
-  pull:0,weave:0,cool:0,opacity:100,tint:0xfffbb0,fade:0xffb321,start:103,end:6,fadeOut:86};
-const tongues=[92,68,39].map((start,i)=>({...jet,start,tint:0xffed64,life:90-i*9,speed:630}));
+const jet={...flame,instant:true,fadeIn:0,area:8,high:16,lift:0,life:96,varyLife:15,speed:490,spread:18,wind:0,
+  pull:0,weave:0,cool:0,opacity:100,tint:0xfffbb0,fade:0xffb321,start:112,end:6,fadeOut:68};
+const tongues=[98,74,48].map((start,i)=>({...jet,start,tint:0xffed64,life:90-i*9,speed:630}));
 const wisp={...styleOf({},"Smoke").layers[0]!,life:440,opacity:23,start:45,end:185,speed:350,area:10,gravity:0};
 export function muzzleFire(fx:Forge["fx"],at:T.Vector3,way:T.Vector3,seed:number){
   fx.batch.add(jet,at,way,2,seed);

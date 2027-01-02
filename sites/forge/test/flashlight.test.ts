@@ -541,3 +541,12 @@ it("warms a held prop without drawing shadows and lends a single shadow tile to 
   expect(Math.tan(tile.fov*Math.PI/360)).toBeCloseTo(Math.tan(torch.half)*torch.margin);
   expect(lamp.color.getHex()).toBe(0xffffff);
 });
+
+it("lights the first shot even before the flashlight shaders finish warming",()=>{
+  const r=room(false);
+  expect(r.light.prepared).toBe(false);
+  r.light.flash(r.model,new T.Vector3(),new T.Vector3(0,0,-1));
+  r.frame();
+  expect(r.light.shines).toBe(true);
+  expect(r.pass().casts).toEqual([[true,true,false]]);
+});

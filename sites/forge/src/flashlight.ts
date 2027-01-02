@@ -165,7 +165,7 @@ export class Flashlight {
     const pulse=allowed && main && this.burst && !sources.some(l=>l.own && l.on) ? this.burst.lamp : undefined;
     const lamps=pulse ? [pulse,...sources] : sources;
     const carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
-    const power=pulse ? 84*(1-T.MathUtils.smoothstep(age,16,95)) : this.power;
+    const power=pulse ? 58*(1-T.MathUtils.smoothstep(age,16,95)) : this.power;
     this.renderer = renderer; this.lamps = lamps;
     const { stood } = this, seen = main || photo;
     const mine = pulse ?? (carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || (photo && stood.known ? stood : { at: carried.at, way: carried.way })) });
@@ -190,11 +190,13 @@ export class Flashlight {
       if (this.own.visible) kinds.push("off");
       this.programs.step(renderer, camera, kinds);
     }
-    else if (!lamps.length) { this.programs.rest(); if (!this.widened) this.free(); }
+    else if (!lamps.length) { if(main || !this.primeFlash)this.programs.rest(); if (!this.widened) this.free(); }
     if (held) held.ready = this.prepared;
     // If the others leave first, keep our beam in the group program until the solo one is ready.
     const group = this.programs.has("all");
-    const kind: Kind | undefined = shining.length && group ? "all" : mine?.on && this.programs.has("own") ? "own" : mine?.on && group ? "all" : undefined;
+    // A flash can expire before preparation finishes. Only for a real shot,
+    // allow three to compile on demand if neither warmed variant is available.
+    const kind: Kind | undefined = shining.length && group ? "all" : mine?.on && this.programs.has("own") ? "own" : mine?.on && group ? "all" : pulse ? "own" : undefined;
     // A picture for a mirror or a thumbnail keeps the programs, but it isn't lit: what it shows would outlast the light.
     const own = seen && !!kind && !!mine?.on;
     this.own.visible = !!kind;

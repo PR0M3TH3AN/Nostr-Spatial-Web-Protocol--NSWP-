@@ -148,7 +148,7 @@ function particle() {
     floor: 0,
     age: 0,
     ttl: 0,
-    style: undefined as unknown as FullLayer,
+    style: undefined as unknown as FullLayer & { instant?: boolean },
     simple: true,
     hard: 0,
     priority: 0,
@@ -481,7 +481,7 @@ export class Particles {
     return this.tilt.setFromEuler(this.bend.set((f.aim * Math.PI) / 180, (f.bearing * Math.PI) / 180, 0, "YXZ"));
   }
   tick(
-    dt: number,
+    elapsed: number,
     windX: number,
     windZ: number,
     accept?: (p: T.Vector3) => boolean,
@@ -489,7 +489,7 @@ export class Particles {
     signal?: (c: number) => boolean,
   ) {
     this.born = 0;
-    this.time += dt;
+    this.time += elapsed;
     // Channel and direction are shared for this step. Falloff still depends
     // on each sprite's position after applying the preceding gusts.
     let flows = 0;
@@ -505,6 +505,9 @@ export class Particles {
     let eligible = 0, area = 0, alive = 0, turning = false;
     for (let i = 0; i < this.active; i++) {
       const s = this.slots[i];
+      // A trigger burst starts now. The elapsed time belongs to the previous
+      // frame, which may have lasted longer than the entire burst.
+      const dt = s.age === 0 && s.style.instant ? Math.min(.004, elapsed) : elapsed;
       if ((s.age += dt) >= s.ttl) {
         s.ttl = 0;
         continue;
