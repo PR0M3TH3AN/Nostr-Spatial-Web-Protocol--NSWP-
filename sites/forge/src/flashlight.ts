@@ -201,7 +201,8 @@ export class Flashlight {
         if(!this.primeFlash || this.prepared || performance.now()>=end)break;
       }
     }
-    else if (lamps.length && main) {
+    // Never rehearse a future depth pass in the actual burst frame.
+    else if (lamps.length && main && !pulse) {
       // When several lamps arrive lit together, one set of programs covers them all.
       const kinds: Kind[] = shining.length ? ["all"] : [];
       if (mine) kinds.push("own");

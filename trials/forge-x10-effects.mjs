@@ -25,8 +25,15 @@ try {
   await serveForge(ctx,resolve(dist));
   await ctx.route("https://bitlogin.network/signer/**",r=>r.fulfill({status:200,contentType:"text/html",body:"<!doctype html>"}));
   await ctx.route(origin+"/sounds/**",r=>{const asset=new URL(r.request().url()).pathname;return r.fulfill({contentType:"audio/ogg",body:readFileSync(resolve(dist,"x10"+asset))})});
-  await ctx.route(url=>url.origin!==origin,route=>route.request().method()==="POST"
-    ? route.fulfill({status:204,headers:{"access-control-allow-origin":origin}}) : route.fallback());
+  const reports=[];
+  await ctx.route(url=>url.origin!==origin,route=>{
+    const request=route.request();
+    if(request.method()==="POST" && request.url().endsWith("/v1/automatic")){
+      const body=JSON.parse(request.postData());
+      if(body.v===19)reports.push(body);
+    }
+    return request.method()==="POST"
+    ? route.fulfill({status:204,headers:{"access-control-allow-origin":origin}}) : route.fallback();});
   const page = await ctx.newPage(), errors=[];
   page.on("requestfailed",q=>console.log("Request failed",q.url().split("?")[0].slice(0,128)));
   page.on("pageerror",e=>console.log("error",e.message.slice(0,160)));page.setDefaultTimeout(130000);
@@ -120,6 +127,9 @@ try {
     assert.ok(result.flash>=7);
     for(const label of ["First shot to frame","Glass shot to frame","Shoot glass","Firing + impacts"])assert.ok(result.lines.some(l=>l.startsWith(label)));
   }
+  writeFileSync(resolve(out,"reports.json"),JSON.stringify(reports));
+  assert.deepEqual(reports.map(r=>r.suite),["x10-desk","x10-window"]);
+  assert.ok(reports.every(r=>r.synthetic && r.build===build && JSON.stringify(r).length<=4096));
   assert.deepEqual(errors,[]);
   const frames=await page.evaluate(()=>window.samples);
   const columns=["mode","elapsedMs","frameStartMs","draws","triangles","cpuMs","lit","particles","programs","shadowWidth","shadowHeight","sunCasts"];

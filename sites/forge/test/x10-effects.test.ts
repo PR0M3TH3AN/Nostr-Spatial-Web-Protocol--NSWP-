@@ -37,3 +37,13 @@ it("counts the first event stall and the new program instead of timing a later r
   expect(results.turns[0]!.longestMs).toBeGreaterThan(400);
   expect(results.turns[0]!.programs).toBe(5);
 });
+
+import { effectTable } from "../src/effect-report.js";
+it("reports aggregate timing only and keeps glass latency on the shot",()=>{
+  const turn={frames:288,seconds:4,longestMs:18.22,gpuMs:null,MHz:null,readings:0,cpuMs:6.3,draws:101,triangles:1200,programs:85};
+  const group=effectTable(true,[{...turn,name:"aimed"},{...turn,name:"shootGlass"}],41.35);
+  expect(group.suite).toBe("x10-window");
+  expect(group.rows[0]!.at(-1)).toBeNull();
+  expect(group.rows[1]).toEqual(["shoot-glass",7200,288,400000,1822,630,null,101,1200,85,4135]);
+  expect(group.rows[1]).toHaveLength(group.columns.length+1);
+});

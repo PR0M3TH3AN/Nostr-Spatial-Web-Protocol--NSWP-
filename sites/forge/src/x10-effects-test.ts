@@ -1,5 +1,6 @@
-// Local effect comparisons. BitPulse's closed list of room parts has no names
-// for these trials. Never report them under an unrelated part of the tour.
+// The scene and targets stay local. Only completed XR groups use the test outbox.
+import { effectTable, reportEffects } from "./effect-report.js";
+import { goesByItself, has, type Result } from "./outbox.js";
 import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -96,6 +97,7 @@ const pipe=new T.Vector3(6.84,.69,6.08),up=new T.Vector3(0,1,0);
 export class EffectsTest {
   running=false;
   lines:string[]=[];
+  private reports:Result[]=[];
   private cancel?:()=>void;
   private progress="";
   constructor(private kit:WorldKit,private f:Forge,private room:GuardCosts,private page:CostPage,private busy:()=>boolean){}
@@ -110,7 +112,7 @@ export class EffectsTest {
     let sent:number|undefined;
     const prop=f.group.getObjectByName("guard-desk-rifle");
     if(!prop || prop.parent!==f.group)return c.say("Return the rifle to the desk first.");
-    this.running=true;this.lines=[];this.progress="Starting";
+    this.running=true;this.lines=[];this.reports=[];this.progress="Starting";
     const clock=page.inXR()?new HeadsetClock(page,paused=>c.say(paused?"Paused · put the headset on":"Continuing effects test")):undefined;
     const trip=visit(kit,f);
     let run:MeasuredRun<Mode>|undefined, pane:ReturnType<typeof windowCopy>|undefined;
@@ -191,6 +193,10 @@ export class EffectsTest {
         if(stopped)return;
         if(result.why){c.say(result.why);return;}
         turns.push(...result.turns);
+        if(result.turns.length===order.length){
+          const report=reportEffects(kit,page.inXR(),effectTable(!!i,result.turns,i?glassShot:firstShot));
+          if(report)this.reports.push(report);
+        }
         this.lines=effectLines(turns);
         if(firstShot!==undefined)this.lines.unshift("First shot to frame · "+firstShot.toFixed(1)+" ms");
         if(glassShot!==undefined)this.lines.unshift("Glass shot to frame · "+glassShot.toFixed(1)+" ms");
@@ -212,7 +218,10 @@ export class EffectsTest {
         label:()=>this.running?"Stop · "+this.progress:"Test bunker effects · about 3 min",
         act:()=>{if(this.running)this.cancel?.();else void this.start();}},
       {section,id:"fg-x10-effects-guide",kind:"line",hidden,act(){},label:()=>this.kit.controls.theme.motion?
-        "Rifle, gloves, lights and glass. Brief flashes. Hold controllers still. Results stay here.":"Motion off. Tests gloves and lights without firing. Results stay here."},
+        "Rifle, gloves, lights and glass. Brief flashes. Hold controllers still.":"Motion off. Tests gloves and lights without firing."},
+      {section,id:"fg-x10-effects-sharing",kind:"line",hidden,act(){},label:()=>this.reports.length?
+        "BitPulse received "+this.reports.filter(has).length+" of "+this.reports.length+" groups.":
+        this.page.inXR() && goesByItself()?"Speed measurements go to BitPulse after each group.":"Results stay here."},
       {section,id:"fg-x10-effects-key",kind:"line",hidden:()=>hidden()||!this.lines.length,act(){},
         label:"Added frame time with effect on · worst frame on vs off. Target 13.9 ms."},
       ...Array.from({length:16},(_,i):UiAction=>({section,id:"fg-x10-effect-"+i,kind:"line",hidden:()=>hidden()||!this.lines[i],label:()=>this.lines[i]??"",act(){}})),
