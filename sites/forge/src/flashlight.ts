@@ -37,6 +37,7 @@ export class Flashlight {
   // A short local burst can borrow the same tile, never a second shadow map.
   // Prime its shader as the visitor approaches, with no light drawn at rest.
   primeFlash = false;
+  testFlash = false;
   private burst?: {lamp:HeldLamp; at:number};
   flash(model:T.Object3D,at:T.Vector3,way:T.Vector3) {
     this.burst={at:performance.now(),lamp:{who:"",own:true,on:true,model,

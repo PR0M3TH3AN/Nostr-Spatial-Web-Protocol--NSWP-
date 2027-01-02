@@ -4,6 +4,7 @@ declare const __x10Try: boolean;
 // with a room of its own (CostRoom); the guard quarters do (quest-stops.ts).
 import { openForgePage } from "./opening.js";
 import { profileLine, profiles, questPace, type QuestPace } from "./quest-budget.js";
+import {EffectsTest} from "./x10-effects-test.js";
 import {x10Tests,graphics} from "./x10-menu.js";
 import { pageAddress,x10Menu } from "./address.js";
 import { runningBuild } from "nswp-sdk/three";
@@ -312,9 +313,9 @@ const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
 export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = pageAddress()!.search) {
   const effects:Switch[]=[];
   const room = new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close, effects));
-  let bench:X10Bench|undefined;
+  let bench:X10Bench|undefined,comparison:EffectsTest|undefined;
   const page = costPage(kit, forge), quick = /^\?tour=guard&costs=short\b/.test(search);
-  const hurry = () => quick && !(forge.inXR && sessionOf(true) === "xr"), timing = () => mood.timing || close.timing || !!bench?.running;
+  const hurry = () => quick && !(forge.inXR && sessionOf(true) === "xr"), timing = () => mood.timing || close.timing || !!bench?.running || !!comparison?.running;
   let looks: X10Looks | undefined;
   const costs: RoomCosts = new RoomCosts(kit, forge, room, () => timing() || !!looks?.running || softer.running, page, () => hurry() ? short : pace);
   // The tour owns the rig even between rooms, when no CostRun is listening.
@@ -329,10 +330,11 @@ export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, cl
     const settings=new X10Looks(kit.controls,close,mood,room,page,busy);
     const shared=effectGraphics(forge,graphics,busy,true);
     effects.push(...shared.switches);
+    comparison=new EffectsTest(kit,forge,room,page,busy);
     kit.controls.add(...settings.graphics(graphics),...roomGraphics(close,mood,graphics,busy),...shared.rows,...x10Tests(kit,tour,()=>{
       const d=drawnNow(kit.editorXR?.());
       return profileLine(questPace,d.width,d.height);
-    },()=>costs.goes(),busy));
+    },()=>costs.goes(),busy),...comparison.rows());
     forge.group.userData.x10Tour=tour;
     forge.group.userData.costs=costs;
     return costs;

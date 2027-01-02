@@ -161,7 +161,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   return ()=>{
     // The torch prepares one shader at a time. Begin on approach so
     // even the first press can borrow its shadow tile. Never warm on a tour.
-    f.torch.primeFlash=available() && f.fx.display.flashLight && kit.controls.theme.motion &&
+    f.torch.primeFlash=f.torch.testFlash || available() && f.fx.display.flashLight && kit.controls.theme.motion &&
       (desk || hand>=0 || f.localEye.distanceToSquared(gun.position)<25);
     if(hand>=0 && (!available() || !renderer.xr.isPresenting))kit.letGo(gun);
     if(desk && (!available() || renderer.xr.isPresenting))home();

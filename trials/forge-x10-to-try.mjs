@@ -84,7 +84,7 @@ try {
     const has=(label,id)=>tabs.some(s=>s.label===label && s.items.some(i=>i.id===id && !value(i.hidden)));
     for(const id of ["fg-x10-depth","fg-x10-shafts","fg-access-trees","fg-access-water-reflections","fg-x10-wet","fg-graphics-reflection","fg-graphics-soft","fg-graphics-smoke","fg-graphics-spill"])
       if(!has("Graphics",id)) throw Error("Missing graphics choice "+id);
-    for(const id of ["fg-x10-speed","fg-costs-share","fg-x10-profile"])
+    for(const id of ["fg-x10-speed","fg-costs-share","fg-x10-profile","fg-x10-effects-test"])
       if(!has("Tests",id)) throw Error("Missing benchmark control "+id);
     if(rows.some(([id])=>/^fg-(x10-(bench-|bare|choice|compare|restart|look)|close-|evening-time|costs$)/.test(id))) throw Error("Old diagnostics visible");
     if(!controls.run("fg-x10-depth")) throw Error("Cannot select double depth");
