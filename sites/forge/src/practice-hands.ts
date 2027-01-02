@@ -2,12 +2,17 @@
 // the local view, after the item pose has been resolved for this frame.
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { drawnOver } from "nswp-sdk/three";
+import { drawnOver, fitToSize } from "nswp-sdk/three";
 import {createOwnHands,createHeldMoves,HELD_HOLD_SHOULDER,HELD_HOLD_TOUCH,heldSize,placeInView,takesItemLight,type HeldByMe} from "nswp-sdk/own-hands";
 
-const size=[.098,.275,.882],grips=[{at:[.036,.087,.221]},{at:[.005,.155,-.075]}];
+const size=[.098,.275,.882] as const,grips=[{at:[.036,.087,.221]},{at:[.005,.155,-.075]}];
 const sight=new T.Vector3(-.005,-.256,-.297);
-function discard(scene:T.Group) {
+// Kit fits live in the centred, floor-based item frame. The raw GLB's
+// authored origin is 55 mm forward of it. Fit before binding moving parts.
+export function fittedPracticeModel(scene:T.Group) {
+  return fitToSize(scene,size);
+}
+function discard(scene:T.Object3D) {
   scene.removeFromParent();
   drawnOver(scene,false);
   const materials=new Set<T.Material>();
@@ -29,7 +34,7 @@ export function practiceHands(camera:T.PerspectiveCamera,gun:T.Group){
   const simple=gun.children.slice(),moves=createHeldMoves();
   const hands=createOwnHands(camera,{at,look:"work"});
   const hip=new T.Vector3(),last=new T.Vector3(),eye=new T.Vector3(),dimensions=heldSize(size);
-  let replacement:T.Group|undefined,mixer:T.AnimationMixer|undefined,shot:T.AnimationAction|undefined,reload:T.AnimationAction|undefined;
+  let replacement:T.Object3D|undefined,mixer:T.AnimationMixer|undefined,shot:T.AnimationAction|undefined,reload:T.AnimationAction|undefined;
   let active=false,desktop=false,leaving=false,loading=false,gone=false,aim=false,focus=0,step=0,trigger=0;
   let side:"left"|"right"|undefined;
   const show=()=>{
@@ -57,7 +62,7 @@ export function practiceHands(camera:T.PerspectiveCamera,gun:T.Group){
       takesItemLight(scene);
       const fireClip=T.AnimationClip.findByName(animations,"fire"),reloadClip=T.AnimationClip.findByName(animations,"reload");
       if(!fireClip || !reloadClip){discard(scene);return;}
-      replacement=scene;
+      replacement=fittedPracticeModel(scene);
       mixer=new T.AnimationMixer(scene);
       const once=(clip:T.AnimationClip)=>mixer!.clipAction(clip).setLoop(T.LoopOnce,1);
       shot=once(fireClip);reload=once(reloadClip);
@@ -122,7 +127,7 @@ export function practiceHands(camera:T.PerspectiveCamera,gun:T.Group){
     stop,
     dispose(){
       gone=true;stop();hands.dispose();delete gun.userData.nswpReload;
-      if(replacement){mixer?.uncacheRoot(replacement);discard(replacement);}
+      if(replacement){if(mixer)mixer.uncacheRoot(mixer.getRoot());discard(replacement);}
     }
   };
 }
