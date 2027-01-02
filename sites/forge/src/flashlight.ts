@@ -54,6 +54,7 @@ export class Flashlight {
   private plain: T.WebGLRenderTarget | null = null;
   private wideOne: T.WebGLRenderTarget | null = null;
   private widened = false;
+  private tileOnly = false;
   /** Whether this picture's shadow pass draws the sun's part, and whether it draws the tile. */
   private sunViews = 0;
   private moved = false;
@@ -84,7 +85,9 @@ export class Flashlight {
     const extents = new T.Vector2(1, 1), port = new T.Vector4();
     const isTile = (i: number) => this.tileToo && i === this.sunViews;
     const sunWidth = () => was.wide.call(s).x;
-    s.getFrameExtents = () => extents.set(sunWidth() + (this.widened ? this.tile / s.mapSize.x : 0), 1);
+    s.getFrameExtents = () => this.tileOnly
+      ? extents.set(this.tile / s.mapSize.x, this.tile / s.mapSize.y)
+      : extents.set(sunWidth() + (this.widened ? this.tile / s.mapSize.x : 0), 1);
     s.getViewportCount = () => {
       this.sunOnly(true);
       const sun = !this.tileToo || ((s.needsUpdate || this.moved) && !!this.kept?.cast);
@@ -92,7 +95,7 @@ export class Flashlight {
       return this.sunViews + Number(this.tileToo);
     };
     s.getCamera = i => isTile(i) ? this.eye : was.camera.call(s, i);
-    s.getViewport = i => isTile(i) ? port.set(sunWidth(), 0, this.tile / s.mapSize.x, this.tile / s.mapSize.y) : was.port.call(s, i);
+    s.getViewport = i => isTile(i) ? port.set(this.tileOnly ? 0 : sunWidth(), 0, this.tile / s.mapSize.x, this.tile / s.mapSize.y) : was.port.call(s, i);
     s.getFrustum = (i = 0) => { if (isTile(i)) { this.sunOnly(false); this.bodies.lend(this.lamps); return this.cone; } this.sunOnly(true); this.bodies.back(); return was.cone.call(s, i); };
     s.updateMatrices = (light, camera) => {
       const { map } = s;
@@ -191,7 +194,7 @@ export class Flashlight {
       if (this.own.visible) kinds.push("off");
       this.programs.step(renderer, camera, kinds);
     }
-    else if (!lamps.length) { if(main || !this.primeFlash)this.programs.rest(); if (!this.widened) this.free(); }
+    else if (!lamps.length) { if(main || !this.primeFlash)this.programs.rest(); if (!this.widened && (!this.primeFlash || this.sun.castShadow)) this.free(); }
     if (held) held.ready = this.prepared;
     // If the others leave first, keep our beam in the group program until the solo one is ready.
     const group = this.programs.has("all");
@@ -218,7 +221,9 @@ export class Flashlight {
       const spare = shining[0] ?? mine!;
       this.others.forEach((l, i) => { const lamp = seen ? shining[i] : undefined; this.place(l, lamp ?? spare, lamp ? this.power : 0, lamp ? Math.min(torch.far, reach?.(lamp) ?? torch.far) : torch.far, lamp ? air : 0); });
     }
-    this.widen(!!kind);
+    // A burst with no sun shadows needs just the spot depth. The shader
+    // already locates the last tile from the actual texture dimensions.
+    this.widen(!!kind, !!pulse && own && !this.sun.castShadow);
     this.tileToo = own;
     this.moved = this.shadow.autoUpdate;
     this.shadow.autoUpdate = own || this.moved;
@@ -240,12 +245,16 @@ export class Flashlight {
     }
   }
 
-  private widen(on: boolean) {
+  private widen(on: boolean, tileOnly=false) {
     const s = this.sun.shadow;
+    const retain = this.tileOnly && !on && this.primeFlash && !this.sun.castShadow;
+    if (this.tileOnly !== tileOnly) s.needsUpdate = true;
+    this.tileOnly = tileOnly;
     if (on === this.widened) return;
     this.widened = on;
-    // Keep the target descriptors for reuse, but only one GPU allocation.
-    s.map?.dispose();
+    // A primed burst may reuse its small target while the sun is off.
+    // Never retain a second allocation when switching back to daylight.
+    if (!retain) s.map?.dispose();
     if (on) { this.plain = s.map as T.WebGLRenderTarget | null; s.map = this.wideOne; } else { this.wideOne = s.map as T.WebGLRenderTarget | null; s.map = this.plain; this.plain = null; }
     s.needsUpdate = true;
   }

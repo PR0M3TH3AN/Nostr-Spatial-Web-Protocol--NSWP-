@@ -550,3 +550,26 @@ it("lights the first shot even before the flashlight shaders finish warming",()=
   expect(r.light.shines).toBe(true);
   expect(r.pass().casts).toEqual([[true,true,false]]);
 });
+
+it("keeps just the full-resolution flash tile while primed at night and frees it on departure",()=>{
+  const r=room(false);
+  const shoot=()=>{r.light.flash(r.model,new T.Vector3(),new T.Vector3(0,0,-1));r.frame();return r.pass();};
+  r.light.primeFlash=true;
+  const first=shoot(),tile=sunRegion[3]!;
+  expect(tile).toBeGreaterThan(0);
+  expect(first.size).toEqual([tile,tile]);
+  expect((r.sun.shadow as unknown as Views).getViewport(0).toArray()).toEqual([0,0,tile/1024,tile/1024]);
+  let releases=0;
+  first.map.addEventListener("dispose",()=>releases++);
+  r.light.clearFlash();r.frame();
+  expect(r.sun.castShadow).toBe(false);
+  expect(r.sun.shadow.map).toBeNull();
+  expect(releases).toBe(0);
+  expect(shoot().map).toBe(first.map);
+  r.light.clearFlash();r.light.primeFlash=false;r.frame(2);
+  expect(releases).toBeGreaterThan(0);
+  r.sun.castShadow=true;
+  const day=shoot();
+  expect(day.size).toEqual([1024+tile,1024]);
+  expect(day.casts).toHaveLength(2);
+});
