@@ -14,7 +14,7 @@ afterEach(()=>vi.unstubAllGlobals());
 it("borrows the engine effects for tests, then restores the visitor's choices without writing preferences",()=>{
   const setItem=vi.fn();
   vi.stubGlobal("localStorage",{setItem});
-  const fx={display:{fire:true,haze:true,openings:true,particles:true},list:[]};
+  const fx={display:{fire:true,haze:true,flash:true,flashLight:true,openings:true,particles:true},list:[]};
   const b={water:{ripples:{show:true}},coatings:{shade:{contacts:new Contacts()}}};
   let busy=false;
   const {rows,switches}=effectGraphics({fx,blockout:b} as unknown as Forge,"graphics",()=>busy);

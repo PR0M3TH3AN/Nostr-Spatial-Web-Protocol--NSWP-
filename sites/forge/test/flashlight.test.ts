@@ -507,3 +507,23 @@ it.each([[2048,512],[4096,1024],[1536,0]])("holds the tile at 512 on a %i chip, 
   expect(walk(7).size).toEqual([1024+near,1024]);
   expect(sunRegion[3]).toBe(0);
 });
+
+it("warms a held prop without drawing shadows and lends a single shadow tile to a brief muzzle flash",()=>{
+  const r=room(false);
+  r.light.primeFlash=true;
+  r.frame(35);
+  expect(r.light.prepared).toBe(true);
+  expect(r.spots()).toBe(0);
+  r.light.flash(r.model,new T.Vector3(1,2,3),new T.Vector3(0,0,-1));
+  r.frame();
+  expect(r.light.shines).toBe(true);
+  expect(r.spots()).toBe(1);
+  expect(r.pass().casts).toEqual([[true,true,false]]);
+  expect(torchUniforms.torchAt.value.toArray().slice(0,3)).toEqual([1,2,3]);
+  expect(torchUniforms.torchAt.value.w).toBeGreaterThan(0);
+  r.light.clearFlash();
+  r.frame();
+  expect(r.spots()).toBe(0);
+  expect(r.light.shines).toBe(false);
+  expect(torchUniforms.torchAt.value.w).toBe(0);
+});

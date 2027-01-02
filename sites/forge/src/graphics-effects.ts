@@ -39,6 +39,8 @@ export function effectGraphics(forge:Forge, section:string, busy:()=>boolean, li
   toggle("particles","Particle sprites",()=>fx.display.particles,v=>fx.display.particles=v);
   toggle("soft","Soft particle intersections",softParticlesEnabled,setSoftParticles);
   toggle("smoke","Scene lighting for smoke",particleLightingEnabled,setParticleLighting,litSmoke);
+  toggle("flash","Muzzle flame",()=>fx.display.flash,v=>fx.display.flash=v);
+  toggle("flash-light","Muzzle light and shadows",()=>fx.display.flashLight,v=>fx.display.flashLight=v);
   toggle("haze","Heat shimmer",()=>fx.display.haze,v=>fx.display.haze=v);
   return {rows,switches};
 }

@@ -3,8 +3,22 @@
 import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
+import { styleOf } from "./effect-style.js";
 import { Parts } from "./studio-mesh.js";
 import { readModel } from "./studio-file.js";
+
+// Same ragged flame, hot heart and ember shader as authored fire. The
+// burst is in level space so the smoke hangs behind when the hand moves.
+const flame=styleOf({},"Fire").layers[0]!;
+const jet={...flame,area:17,high:55,lift:0,life:124,varyLife:15,speed:1250,spread:26,wind:0,
+  pull:0,weave:0,cool:0,opacity:96,tint:0xffdc67,fade:0xff5806,start:94,end:8,fadeOut:90};
+const skirt={...jet,area:13,high:15,life:96,spread:95,speed:910,start:62,tint:0xff9128};
+const wisp={...styleOf({},"Smoke").layers[0]!,life:440,opacity:23,start:45,end:185,speed:350,area:10,gravity:0};
+export function muzzleFire(fx:Forge["fx"],at:T.Vector3,way:T.Vector3,seed:number){
+  fx.batch.add(jet,at,way,5,seed);
+  fx.batch.add(skirt,at,way,5,seed+17);
+  fx.batch.add(wisp,at,way,2,seed+43);
+}
 
 export function practiceHit(f:Forge,ray:T.Raycaster) {
   const {fx,blockout:b,group}=f;
@@ -47,11 +61,8 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   parts.draw(readModel(file,true).model);
   const gun=parts.compact();
   gun.name="guard-desk-rifle";
-  const flare=new T.Mesh(new T.OctahedronGeometry(.044),new T.MeshBasicMaterial({color:0xffdc86,toneMapped:false}));
-  flare.position.set(0,.192,-.49);
-  flare.visible=false;
-  flare.userData.nswpNoHit=true;
-  gun.add(flare);
+  const muzzle=new T.Vector3(0,.192,-.49);
+  let shots=0;
   const ray=new T.Raycaster();
   ray.far=80;
   let hand=-1,desk=false,next=0;
@@ -61,14 +72,22 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
     gun.rotation.set(0,181*Math.PI/180,-Math.PI/2,"YXZ");
     gun.position.set(6.49,.76,6.21).add(new T.Vector3(0,-.1375,-.055).applyQuaternion(gun.quaternion));
     gun.position.y=.809;
-    flare.visible=desk=false;
+    desk=false;
+    f.torch.primeFlash=false;
+    f.torch.clearFlash();
     hand=-1;
   };
   home();
   const fire=()=>{
     if(!available() || performance.now()<next)return;
     next=performance.now()+105;
-    flare.visible=true;
+    const world=gun.localToWorld(muzzle.clone());
+    const at=f.group.worldToLocal(world.clone());
+    const along=f.group.worldToLocal(world.clone().add(ray.ray.direction)).sub(at).normalize();
+    if(!f.blockout.obstructed(f.localEye,at)){
+      if(f.fx.display.flash && f.fx.display.particles) muzzleFire(f.fx,at,along,++shots);
+      if(f.fx.display.flashLight && kit.controls.theme.motion) f.torch.flash(gun,world,ray.ray.direction);
+    }
     kit.sound("press");
     practiceHit(f,ray);
   };
@@ -84,6 +103,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
     may:()=>available() && !desk && hand<0 && !f.blockout.obstructed(f.localEye,gun.position) ? true : "",
     onGrab(slot) {
       hand=slot;
+      f.torch.primeFlash=true;
       const controller=renderer.xr.getController(slot);
       controller.add(gun);
       gun.position.set(0,-.086,-.168);
@@ -108,6 +128,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
       const hit=ray.intersectObject(gun,true)[0];
       if(!hit || hit.distance>3 || f.blockout.obstructed(f.localEye,gun.position))return;
       desk=true;
+      f.torch.primeFlash=true;
       camera.add(gun);
       gun.position.set(.155,-.26,-.2);
       gun.rotation.set(0,.06,0);
@@ -124,11 +145,9 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
     window.removeEventListener("keydown",key);
     gun.removeFromParent();
     for(const mesh of gun.children)if(mesh instanceof T.Mesh)mesh.geometry.dispose();
-    flare.material.dispose();
     parts.dispose();
   },{once:true});
   return ()=>{
-    if(flare.visible && performance.now()>next-45)flare.visible=false;
     if(hand>=0 && (!available() || !renderer.xr.isPresenting))kit.letGo(gun);
     if(desk && (!available() || renderer.xr.isPresenting))home();
   };

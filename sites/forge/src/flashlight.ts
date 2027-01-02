@@ -34,6 +34,15 @@ export function aimTorch(camera: T.Camera, at: T.Vector3, way: T.Vector3) {
 export class Flashlight {
   /** How bright, three's candela. Tuned by eye in the guard room at night. */
   power = 55;
+  // A short local burst can borrow the same tile, never a second shadow map.
+  // Prime its shader while the prop is held, with no light drawn at rest.
+  primeFlash = false;
+  private burst?: {lamp:HeldLamp; at:number};
+  flash(model:T.Object3D,at:T.Vector3,way:T.Vector3) {
+    this.burst={at:performance.now(),lamp:{who:"",own:true,on:true,model,
+      at:at.clone(),way:way.clone().normalize(),turned:new T.Quaternion()}};
+  }
+  clearFlash(){this.burst=undefined;}
   private readonly own = this.light(OWN);
   private readonly others = [this.light(OTHERS), this.light(OTHERS)];
   private readonly eye = new T.PerspectiveCamera(2 * T.MathUtils.RAD2DEG * Math.atan(Math.tan(torch.half) * torch.margin), 1, torch.near, torch.far);
@@ -150,14 +159,20 @@ export class Flashlight {
   before(renderer: T.WebGLRenderer, camera: T.Camera, held: HeldLamps | undefined, air: number, allowed: boolean, main: boolean, reach?: (lamp: HeldLamp) => number, stands?: (lamp: HeldLamp, eye: T.Matrix4, byEye: boolean) => Pick<HeldLamp, "at" | "way">, photo = false) {
     // Where the hands are by now.
     held?.update();
-    const lamps = allowed && held ? held.lamps : [], carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
+    const sources = allowed && held ? held.lamps : [];
+    const age=this.burst ? performance.now()-this.burst.at : Infinity;
+    if(this.burst && age>=95)this.clearFlash();
+    const pulse=allowed && main && this.burst && !sources.some(l=>l.own && l.on) ? this.burst.lamp : undefined;
+    const lamps=pulse ? [pulse,...sources] : sources;
+    const carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
+    const power=pulse ? 115*(1-T.MathUtils.smoothstep(age,16,95)) : this.power;
     this.renderer = renderer; this.lamps = lamps;
     const { stood } = this, seen = main || photo;
-    const mine = carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || (photo && stood.known ? stood : { at: carried.at, way: carried.way })) };
+    const mine = pulse ?? (carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || (photo && stood.known ? stood : { at: carried.at, way: carried.way })) });
     if (main && (stood.known = !!mine?.on)) { stood.at.copy(mine!.at); stood.way.copy(mine!.way); }
     const shining = theirs.filter(l => l.on);
     // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
-    if (!lamps.length && allowed && main && !this.prepared && held?.nearby(across.setFromMatrixPosition(camera.matrixWorld))) this.programs.step(renderer, camera, "own");
+    if (!lamps.length && allowed && main && !this.prepared && (this.primeFlash || held?.nearby(across.setFromMatrixPosition(camera.matrixWorld)))) this.programs.step(renderer, camera, "own");
     else if (lamps.length && main) {
       // When several lamps arrive lit together, one set of programs covers them all.
       const kinds: Kind[] = shining.length ? ["all"] : [];
@@ -176,7 +191,10 @@ export class Flashlight {
     const own = seen && !!kind && !!mine?.on;
     this.own.visible = !!kind;
     for (const l of this.others) l.visible = kind === "all";
-    if (kind) this.place(this.own, mine ?? shining[0]!, own ? this.power : 0, torch.far, own ? air : 0);
+    if (kind) {
+      this.own.color.setHex(pulse ? 0xffad55 : 0xffffff);
+      this.place(this.own, mine ?? shining[0]!, own ? power : 0, torch.far, own ? air : 0);
+    }
     if (kind === "all") {
       const from = across.setFromMatrixPosition(camera.matrixWorld).clone();
       shining.sort((a, b) => a.at.distanceToSquared(from) - b.at.distanceToSquared(from));
@@ -188,9 +206,9 @@ export class Flashlight {
     this.moved = this.shadow.autoUpdate;
     this.shadow.autoUpdate = own || this.moved;
     sunRegion[3] = this.widened ? this.tile : 0;
-    torchUniforms.torchAt.value.w = own ? this.power : 0;
+    torchUniforms.torchAt.value.w = own ? power : 0;
     torchUniforms.torchMap.value = own ? (this.shadow.map as T.WebGLRenderTarget | null)?.depthTexture ?? null : null;
-    if (own) { torchUniforms.torchAt.value.set(mine.at.x, mine.at.y, mine.at.z, this.power); torchUniforms.torchWay.value.set(mine.way.x, mine.way.y, mine.way.z, air); }
+    if (own) { torchUniforms.torchAt.value.set(mine.at.x, mine.at.y, mine.at.z, power); torchUniforms.torchWay.value.set(mine.way.x, mine.way.y, mine.way.z, air); }
     if (!kind) return;
     // The sampler is the sun's, so the sun has to have one, also at night. Without a shadow of its own it takes nothing from it.
     const { sun } = this;

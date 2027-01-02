@@ -58,7 +58,7 @@ export class Workshop {
     return this.b.floor(x,z,y+.04,base) ?? base;
   };
   readonly batch = new Particles();
-  readonly display = { openings:true, fire:true, haze:true, particles:true };
+  readonly display = { openings:true, fire:true, haze:true, particles:true, flash:true, flashLight:true };
   private particleLight = new ParticleLight();
   draft = site("Emitter");
   selected = -1;
