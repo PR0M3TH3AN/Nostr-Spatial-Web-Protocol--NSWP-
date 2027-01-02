@@ -292,7 +292,15 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,masks,w
       };
       const b=f.blockout, prior=b.state;
       let door,at;
+      // Scene.onBeforeRender calls HeldLight.follow on every redraw. Give
+      // the glove lighting transition a single frame time for A/B/A, just
+      // like the pose. All shaders still switch and all pixels are checked.
+      const held = light && f.heldLight, frameTime = performance.now();
+      const follow = held?.follow;
       try {
+        if (held) held.follow = function (place, fill, eye, looks, model) {
+          return follow.call(this, place, fill, eye, looks, model, frameTime);
+        };
         if(once && name==="gate"){
           door=f.group.children.find(m=>m.name==="forge-effects")?.children.find(m=>m.name==="forge-gate" && Math.abs(m.position.z+8.5)<1.5);
           if(!door)throw Error("Missing lab gate");
@@ -344,6 +352,7 @@ function install({doors,pool,once,outside,automatic,land,culling,batches,masks,w
         done({ views, results, captures, sizes, references: [...references], shorterBy: [...new Set(saved)] });
       } catch (e) { fail(e); }
       finally {
+        if (held) delete held.follow;
         for (const [tree, bounds] of crowns) tree.branches = bounds;
         if (batches) { f.terrainBatches.begin = pack; f.terrainBatches.far.enabled = true; }
         r.renderBufferDirect = direct;
