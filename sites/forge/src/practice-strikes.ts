@@ -66,6 +66,12 @@ export function practiceStrikes(f: Forge, scene: T.Scene) {
   };
   return {
     prepare: () => ensure().prepare(),
+    // A local comparison only draws against the surface. It must never
+    // trigger a fixture, move a crate or change a player's hit history.
+    preview(ray: T.Raycaster) {
+      const hit = first(f, ray);
+      if (hit) strike(hit, ray.ray.direction, madeOf(hit));
+    },
     hit: (ray: T.Raycaster) => practiceHit(f, ray, strike),
     get info() { return strikes?.info; },
     update(dt: number) { strikes?.update(dt); },

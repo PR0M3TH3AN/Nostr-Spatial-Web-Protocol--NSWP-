@@ -114,8 +114,12 @@ try {
   });
   console.log(JSON.stringify(result),errors.slice(0,3));
   assert.ok(result.restored);
-  assert.equal(result.lines.length,result.motion?9:7);
-  if(result.motion)assert.ok(result.flash>=2);
+  assert.equal(result.lines.length,result.motion?16:10);
+  for(const label of ["Rifle + gloves","Mounted flashlight","Mounted laser"])assert.ok(result.lines.some(l=>l.startsWith(label)));
+  if(result.motion){
+    assert.ok(result.flash>=7);
+    for(const label of ["First shot to frame","Glass shot to frame","Shoot glass","Firing + impacts"])assert.ok(result.lines.some(l=>l.startsWith(label)));
+  }
   assert.deepEqual(errors,[]);
   const frames=await page.evaluate(()=>window.samples);
   const columns=["mode","elapsedMs","frameStartMs","draws","triangles","cpuMs","lit","particles","programs","shadowWidth","shadowHeight","sunCasts"];

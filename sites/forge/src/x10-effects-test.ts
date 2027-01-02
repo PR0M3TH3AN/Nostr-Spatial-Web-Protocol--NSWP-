@@ -13,7 +13,7 @@ import { tourSection } from "./x10-speed-tour.js";
 import { setSoftParticles } from "./particle-contacts.js";
 import { setParticleLighting } from "./particle-light.js";
 import { setWaterGlass } from "./water-glass-options.js";
-import { muzzleFire } from "./practice-rifle.js";
+import { muzzleFire, practiceTrials } from "./practice-rifle.js";
 import { PlateWindow } from "./plate-window.js";
 import { PlateDebris } from "./plate-debris.js";
 import { plateOptions } from "./plate-options.js";
@@ -22,6 +22,8 @@ import { glazing,lighting } from "./fx-data.js";
 import { styleOf } from "./effect-style.js";
 
 const labels={
+  held:"Rifle + gloves",beam:"Mounted flashlight",laser:"Mounted laser",firing:"Firing + impacts",
+  aimed:"Aim at window",shootGlass:"Shoot glass",
   normal:"Desk",dry:"Wet floor",steam:"Steam",hard:"Soft edges",unlit:"Smoke lighting",
   flame:"Muzzle fire",flash:"Light + shadows",pane:"Window",flat:"Glass reflections",
   openings:"Light through openings",broken:"Breaking glass",
@@ -32,13 +34,16 @@ const desk:Mode[]=["normal","dry","normal","steam","hard","steam","unlit","steam
 const shots:Mode[]=["normal","flame","flash","flame","normal"];
 const windowModes:Mode[]=["pane","flat","pane","openings","pane","broken","pane"];
 export function effectOrder(motion:boolean) {
-  return [[...desk,...(motion?shots:[])],windowModes.slice()];
+  const handling:Mode[]=["normal","held",...(motion?["firing","held"] as const:[]),"beam","held","laser","held"];
+  const glass:Mode[]=motion?["aimed","shootGlass","aimed"]:[];
+  return [[...handling,...desk,...(motion?shots:[])],[...windowModes,...glass]];
 }
 const delta=(n:number)=> (n>0?"+":"")+n.toFixed(1);
 export function effectLines(turns:Turn[]) {
   const rows:string[]=[];
   const ms=(t:Turn)=>1000*t.seconds/t.frames;
-  for(const [key,ref] of [["dry","normal"],["steam","normal"],["hard","steam"],["unlit","steam"],
+  for(const [key,ref] of [["held","normal"],["beam","held"],["laser","held"],["firing","held"],["shootGlass","aimed"],
+    ["dry","normal"],["steam","normal"],["hard","steam"],["unlit","steam"],
     ["flame","normal"],["flash","flame"],["flat","pane"],["openings","pane"],["broken","pane"]] as const){
     const samples=turns.filter(t=>t.name===key);
     if(!samples.length)continue;
@@ -53,7 +58,9 @@ export function effectLines(turns:Turn[]) {
     const [on,without]=off?[[...base],samples]:[samples,[...base]];
     const mean=(a:Turn[])=>a.reduce((v,t)=>v+ms(t),0)/a.length;
     const peak=(a:Turn[])=>Math.max(...a.map(t=>t.longestMs));
-    rows.push(labels[key]+" · "+delta(mean(on)-mean(without))+" ms · worst "+peak(on).toFixed(0)+" vs "+peak(without).toFixed(0)+" ms");
+    const fps=1000/mean(on);
+    const timing=(["held","beam","laser","firing","shootGlass"] as Mode[]).includes(key)?fps.toFixed(1)+" fps · ":"";
+    rows.push(labels[key]+" · "+timing+delta(mean(on)-mean(without))+" ms · worst "+peak(on).toFixed(0)+" vs "+peak(without).toFixed(0)+" ms");
   }
   return rows;
 }
@@ -96,6 +103,11 @@ export class EffectsTest {
     if(this.running||this.busy())return;
     const {kit,f,room,page}=this,c=kit.controls;
     const motion=!!c.theme.motion;
+    const trial=practiceTrials.get(f),hands=kit.playerHands;
+    if(!trial||!hands)return c.say("Rifle or hands unavailable.");
+    const enabled=hands.enabled;
+    let firstShot:number|undefined,glassShot:number|undefined;
+    let sent:number|undefined;
     const prop=f.group.getObjectByName("guard-desk-rifle");
     if(!prop || prop.parent!==f.group)return c.say("Return the rifle to the desk first.");
     this.running=true;this.lines=[];this.progress="Starting";
@@ -104,6 +116,7 @@ export class EffectsTest {
     let run:MeasuredRun<Mode>|undefined, pane:ReturnType<typeof windowCopy>|undefined;
     let stopped=false,mode:Mode|"full"="full",last=0,next=0,puffs=0,seed=0,hit=false;
     const reset=()=>{
+      trial.reset();sent=undefined;
       room.away("full");f.torch.clearFlash();f.torch.testFlash=false;
       setSoftParticles(true,false);setParticleLighting(true,false);setWaterGlass("reflection",true,false);
       f.fx.display.openings=true;pane?.reset();
@@ -113,7 +126,7 @@ export class EffectsTest {
     const timer=setInterval(()=>run?.watch(),500);
     addEventListener("pagehide",stop);
     try{
-      page.hold(true);room.lend(true);c.add();
+      page.hold(true);room.lend(true);hands.enabled=true;trial.prepare();c.add();
       const turns:Turn[]=[];
       for(const [i,order] of effectOrder(motion).entries()){
         const spot=i?{...x10[0],x:5.02,z:5.26,yaw:180}:x10[0];
@@ -122,6 +135,16 @@ export class EffectsTest {
         if(i)pane=windowCopy(f);
         const observed:CostPage={...page,listen:fn=>page.listen(fn&&((now,d,t,w)=>{
           try{
+            // The callback runs after the main scene draw. Measure from
+            // dispatch to the next submitted scene, including the shot work.
+            if(sent!==undefined){
+              if(!clock?.paused && page.seen()){
+                const delay=performance.now()-sent;
+                if(mode==="shootGlass")glassShot??=delay;
+                if(mode==="firing")firstShot??=delay;
+              }
+              sent=undefined;
+            }
             fn(now,d,t,w);
             if(!run?.running||clock?.paused)return;
             const dt=Math.max(0,Math.min(.1,(now-last)*.001));last=now;
@@ -130,6 +153,12 @@ export class EffectsTest {
               if(now>=puffs){f.fx.batch.add(steam,pipe,up,4,++seed);puffs=now+95;}
             }
             if(!run.countingFrames)return;
+            if(mode==="firing" && now>=next){
+              sent=performance.now();trial.fire();next=now+700;
+            }
+            if(mode==="shootGlass" && !hit){
+              sent=performance.now();trial.fire(()=>pane!.hit());hit=true;
+            }
             if(mode==="broken" && !hit){pane!.hit();hit=true;}
             if((mode==="flame"||mode==="flash") && now>=next){
               muzzleFire(f.fx,at,way,++seed);
@@ -139,28 +168,32 @@ export class EffectsTest {
           }catch{run?.stop("Could not draw this comparison.");}
         }))};
         const subject={
-          lend(){},ready:()=>room.ready() && (mode!=="flash" || f.torch.prepared),
+          lend(){},ready:()=>room.ready() && trial.ready() && (mode!=="flash" && mode!=="beam" || f.torch.prepared),
           inPlace:()=>!run?.countingFrames || mode!=="broken" || hit,
-          measuringEvent:(name:Mode)=>name==="broken"||name==="flash"||name==="flame",
+          measuringEvent:(name:Mode)=>name==="firing"||name==="shootGlass"||name==="broken"||name==="flash"||name==="flame",
           away:(name:Mode|"full")=>{
             reset();mode=name;next=0;puffs=0;hit=false;seed=0;
             if(name==="full")return;
+            if(["held","firing","beam","laser","aimed","shootGlass"].includes(name))
+              trial.show(name==="beam",name==="laser",!!i);
             if(name==="dry")room.away("reflections");
             if(name==="flat")setWaterGlass("reflection",false,false);
             if(name==="openings")f.fx.display.openings=false;
             if(name==="hard")setSoftParticles(false,false);
             if(name==="unlit")setParticleLighting(false,false);
-            if(motion&&!i)f.torch.testFlash=true;
+            if((motion&&!i)||name==="beam"||name==="shootGlass")f.torch.testFlash=true;
             this.progress=labels[name]+" · "+(run!.at+1)+"/"+order.length;c.add();
           }
         };
         run=new MeasuredRun<Mode>(subject,observed,order,()=>{}, {warmMs:350,settleMs:850,countMs:3900},
-          seq=>["full",...new Set(seq),"full"],true,clock);
+          seq=>["full",...new Set(seq.filter(n=>n!=="beam")),"full"],true,clock);
         const result=await run.start();
         if(stopped)return;
         if(result.why){c.say(result.why);return;}
         turns.push(...result.turns);
         this.lines=effectLines(turns);
+        if(firstShot!==undefined)this.lines.unshift("First shot to frame · "+firstShot.toFixed(1)+" ms");
+        if(glassShot!==undefined)this.lines.unshift("Glass shot to frame · "+glassShot.toFixed(1)+" ms");
         run=undefined;
       }
       await trip.move(undefined,clock);
@@ -168,7 +201,7 @@ export class EffectsTest {
     }catch{c.say("Could not finish the effects test.");}
     finally{
       clearInterval(timer);removeEventListener("pagehide",stop);
-      run?.stop();reset();pane?.dispose();room.lend(false);page.hold(false);if(!stopped||run)trip.restore();
+      run?.stop();reset();hands.enabled=enabled;pane?.dispose();room.lend(false);page.hold(false);if(!stopped||run)trip.restore();
       this.cancel=undefined;this.running=false;c.add();
     }
   }
@@ -176,13 +209,13 @@ export class EffectsTest {
     const section=tourSection,hidden=()=>this.running||this.busy();
     return [
       {section,id:"fg-x10-effects-test",hidden:()=>!this.running&&this.busy(),
-        label:()=>this.running?"Stop · "+this.progress:"Test bunker effects · about 2 min",
+        label:()=>this.running?"Stop · "+this.progress:"Test bunker effects · about 3 min",
         act:()=>{if(this.running)this.cancel?.();else void this.start();}},
       {section,id:"fg-x10-effects-guide",kind:"line",hidden,act(){},label:()=>this.kit.controls.theme.motion?
-        "Includes brief flashes and breaking glass. Stand still. Results stay here.":"Motion is off. Skips muzzle flashes. Results stay here."},
+        "Rifle, gloves, lights and glass. Brief flashes. Hold controllers still. Results stay here.":"Motion off. Tests gloves and lights without firing. Results stay here."},
       {section,id:"fg-x10-effects-key",kind:"line",hidden:()=>hidden()||!this.lines.length,act(){},
         label:"Added frame time with effect on · worst frame on vs off. Target 13.9 ms."},
-      ...Array.from({length:9},(_,i):UiAction=>({section,id:"fg-x10-effect-"+i,kind:"line",hidden:()=>hidden()||!this.lines[i],label:()=>this.lines[i]??"",act(){}})),
+      ...Array.from({length:16},(_,i):UiAction=>({section,id:"fg-x10-effect-"+i,kind:"line",hidden:()=>hidden()||!this.lines[i],label:()=>this.lines[i]??"",act(){}})),
     ];
   }
 }

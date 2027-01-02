@@ -205,6 +205,10 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
 
   const priority: { mesh: THREE.Mesh; kind: Kind }[] = [];
   const linking = new Set<Program>();
+  const reflected = new WeakSet<Program>();
+  const remember = (program: Program) => {
+    if (!reflected.has(program)) linking.add(program);
+  };
   const compile = (renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind, mesh: THREE.Mesh) => {
     lit(kind, () => {
       try {
@@ -266,6 +270,9 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         const program = programOf(renderer, material);
         if (!program) continue;
         made.add(program);
+        // The link alone does not populate three's uniform cache. Share
+        // that first-use cost across the frames of the scene scan.
+        if (kind !== usual) remember(program);
         // The usual ones were drawn with before the light went on, but for what is made here.
         if (kind !== usual || had === undefined || count() !== had) programs.set(program, mesh);
       }
@@ -295,7 +302,8 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     for (const [program, mesh] of programs) {
       while (pending(program)) yield;
       // three's first look at a finished program takes a moment too.
-      try { program.getUniforms?.(); } catch { /* as above */ }
+      try { program.getUniforms?.(); reflected.add(program); } catch { /* as above */ }
+      linking.delete(program);
       // The one before a second time: other programs were in use since.
       if (last) draw(last, mesh); else draw(mesh);
       last = mesh;
@@ -323,14 +331,14 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         compile(renderer, camera, job.kind, job.mesh);
         for (const m of materialsOf(job.mesh)) {
           const program = programOf(renderer, m);
-          if (program) linking.add(program);
+          if (program) remember(program);
         }
-        return;
       }
       for (const program of linking) {
         try {
           if (program.isReady?.() === false) continue;
           program.getUniforms?.();
+          reflected.add(program);
         } catch { /* disposed while linking */ }
         linking.delete(program);
         return;

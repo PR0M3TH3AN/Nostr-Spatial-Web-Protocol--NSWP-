@@ -38,6 +38,16 @@ export function muzzleFire(fx:Forge["fx"],at:T.Vector3,way:T.Vector3,seed:number
   fx.batch.add(wisp,at,way,2,seed+43);
 }
 
+// Only the local, scripted comparison can borrow the desk model. No
+// simulated controller input, inventory changes or gameplay hit messages.
+export const practiceTrials = new WeakMap<Forge, {
+  prepare(): void;
+  show(lamp:boolean, laser:boolean, window:boolean):void;
+  ready():boolean;
+  fire(glass?:()=>void):void;
+  reset():void;
+}>();
+
 export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   const {renderer,camera}=kit.drawnWith!;
   const parts=new Parts(true);
@@ -66,6 +76,71 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
     hand=-1;
   };
   home();
+  const prepare=()=>{
+    view.prepare();
+    if(!effectsQueued){
+      effectsQueued=true;
+      for(const mesh of strikes.prepare())f.torch.prepareFlash(mesh,true);
+      f.torch.prepareFlash(f.fx.batch.mesh,true);
+    }
+    if(!modelQueued && view.loaded){
+      modelQueued=true;
+      f.torch.prepareFlash(view.loaded);
+    }
+  };
+  let testing=false;
+  const testId="forge-rifle-comparison";
+  let trialHits:ReturnType<typeof practiceStrikes>|undefined;
+  let lamp=false,laser=false,trialShots=0;
+  const reset=()=>{
+    trialHits?.dispose();trialHits=undefined;
+    if(!testing)return;
+    kit.lamps.hold(testId,null);
+    testing=false;
+    home();
+  };
+  practiceTrials.set(f,{
+    prepare,
+    reset,
+    show(beam,dot,window){
+      reset();
+      testing=true;
+      lamp=beam;laser=dot;
+      const xr=renderer.xr.isPresenting;
+      view.take(!xr);
+      if(xr){
+        // World-fixed repeatable pose. Never move the user's tracked head.
+        kit.scene.add(gun);
+        const eye=camera.getWorldPosition(new T.Vector3());
+        gun.position.copy(eye).add(window ? new T.Vector3(-.15,-.33,.32) : new T.Vector3(.32,-.33,.15));
+        gun.rotation.set(0,window?Math.PI:-Math.PI/2,0);
+        view.grip("right");
+      }else camera.add(gun);
+      if(view.loaded){
+        kit.lamps.hold(testId,view.loaded,{firstPerson:true});
+        kit.lamps.set(testId,{lamp,laser});
+      }
+    },
+    ready(){
+      if(!view.loaded || !kit.playerHands!.loaded)return false;
+      if(!testing)return true;
+      const on=kit.lamps.lit(testId);
+      return on.lamp===lamp && on.laser===laser && (!lamp||f.torch.shines) && kit.playerHands!.visible("right");
+    },
+    fire(glass){
+      if(!testing||!view.fire())throw Error("Missing test rifle");
+      const world=gun.localToWorld(muzzle.clone());
+      const target=f.group.localToWorld(glass?new T.Vector3(5,1.45,7.697):new T.Vector3(7.12,.92,5.94));
+      const way=target.sub(world).normalize();
+      muzzleFire(f.fx,f.group.worldToLocal(world.clone()),way,++trialShots);
+      f.torch.flash(gun,world,way);
+      if(glass)glass();
+      else{
+        ray.set(world,way);
+        (trialHits??=practiceStrikes(f,kit.scene)).preview(ray);
+      }
+    }
+  });
   const fire=()=>{
     if(!available() || performance.now()<next || !view.fire())return;
     next=performance.now()+105;
@@ -144,6 +219,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   window.addEventListener("keydown",key);
   window.addEventListener("pagehide",e=>{
     if(e.persisted)return;
+    reset();practiceTrials.delete(f);
     unregister();
     lights.clear();
     strikes.dispose();
@@ -159,26 +235,22 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
     parts.dispose();
   },{once:true});
   return (dt:number)=>{
+    if(testing){
+      trialHits?.update(dt);
+      view.frame(dt,kit.controls.theme.motion);
+      f.torch.primeFlash=f.torch.testFlash;
+      return;
+    }
     // The torch prepares one shader at a time. Begin on approach so
     // even the first press can borrow its shadow tile. Never warm on a tour.
     f.torch.primeFlash=f.torch.testFlash || available() && f.fx.display.flashLight && kit.controls.theme.motion &&
       (desk || hand>=0 || f.localEye.distanceToSquared(gun.position)<25);
     if(hand>=0 && (!available() || !renderer.xr.isPresenting))kit.letGo(gun);
     if(desk && (!available() || renderer.xr.isPresenting))home();
-    if (available() && f.localEye.distanceToSquared(gun.position)<25) view.prepare();
+    if (available() && !f.torch.primeFlash && f.localEye.distanceToSquared(gun.position)<25) view.prepare();
     // The animated model can arrive after the room scan. Include the
     // impact meshes that otherwise only exist after the first trigger.
-    if(f.torch.primeFlash && !f.standingTest){
-      if(!effectsQueued){
-        effectsQueued=true;
-        for(const mesh of strikes.prepare())f.torch.prepareFlash(mesh,true);
-        f.torch.prepareFlash(f.fx.batch.mesh,true);
-      }
-      if(!modelQueued && view.loaded){
-        modelQueued=true;
-        f.torch.prepareFlash(view.loaded);
-      }
-    }
+    if(f.torch.primeFlash && !f.standingTest)prepare();
     strikes.update(dt);
     if((desk||hand>=0) && view.frame(dt,kit.controls.theme.motion))home();
     lights.update(view.mounted,hand,desk,view.side);
