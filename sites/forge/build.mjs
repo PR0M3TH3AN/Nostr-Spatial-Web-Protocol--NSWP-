@@ -72,6 +72,16 @@ if (tour) {
   catch(e) { throw Error(e.stdout||e.message); }
   cpSync(join(dir,"places"),join(out,"places"),{recursive:true});
 }
+if (x10) {
+  const folder=join(out,"gloves");
+  mkdirSync(folder,{recursive:true});
+  for(const name of ["glove-work.glb","LICENSE-webxr-input-profiles.md","PROVENANCE.md"])
+    cpSync(join(root,"packages/sdk/assets/own-hands",name),join(folder,name));
+  // Same authored prop, contacts and clips as the glove fitting trial. No
+  // signed item, account, inventory or item script is loaded by this room.
+  const model=readFileSync(join(root,"sites/items/models/c94fb049bf2d98b32bd497f7359dc45927a9ccf958847f2440a44f6c17c5629d.glb"));
+  writeFileSync(join(folder,"practice.glb"),model);
+}
 const rifleToTry = rifleAt ? (await import("./rifle-to-try.mjs")).rifleToTry(root, out, rifleAt) : null;
 const shelfIndex = trialFittings ? (await import("./store-pictures.mjs")).shelfPictures(out) : {};
 // The Library's models: a picture of each. The furniture comes only once every Forge that is out reads format 35 (src/library-models.ts).

@@ -82,6 +82,8 @@ export interface GrabOptions {
    */
   release?: "stay" | "return" | "throw";
   onGrab?: (slot: number) => void;
+  /** A fitted glove already draws this controller hand. Never replaces optical tracking. */
+  presentsGrip?: (hand:Handedness) => boolean;
   /** Let go, and how it was thrown (`handThrow`): nought from a still hand, or where the world let go (`letGo`). A world's own game may fly it itself. */
   onRelease?: (slot: number, thrown: HandThrow) => void;
   /**
@@ -518,6 +520,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   interface Grabbable extends Required<Pick<GrabOptions, "reach" | "far" | "pull" | "release">> {
     object: THREE.Object3D;
     onGrab?: (slot: number) => void;
+    presentsGrip?: GrabOptions["presentsGrip"];
     onRelease?: (slot: number, thrown: HandThrow) => void;
     strikes?: boolean;
     onStrike?: (slot: number, met: THREE.Object3D, strike: Strike) => void;
@@ -954,13 +957,14 @@ export function createXrInput(opts: XrInputOptions): XrInput {
 
         slots.forEach((s, i) => {
           const kind = kindOf(s);
+          const guide = kind === "controller" && !held.get(i)?.thing.presentsGrip?.(handOf(s));
           // The kit's held hand where it has one for this controller, moved as it is held; the kit's own drawing otherwise.
           if (s.held) {
-            s.held.group.visible = kind === "controller";
+            s.held.group.visible = guide;
             if (s.held.group.visible) s.held.pose(s.source?.gamepad, opts.solidHands?.());
           }
           if (s.model) {
-            s.model.group.visible = kind === "controller" && performance.now() >= s.plainAt;
+            s.model.group.visible = guide && performance.now() >= s.plainAt;
             const pad = pads.find((p) => p.index === i)?.pad ?? NO_PAD;
             (s.model.trigger.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.trigger);
             (s.model.squeeze.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.squeeze);
@@ -1100,7 +1104,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     update,
     jump,
     grabbable(object, o = {}) {
-      const thing: Grabbable = { object, box: new THREE.Box3(), round: 0, past: Infinity, attach: o.attach ?? true, mark: o.mark ?? true, ...(o.farReach !== undefined ? { farReach: o.farReach } : {}), ...(o.grips ? { grips: o.grips } : {}), ...(o.may ? { may: o.may } : {}), ...(o.onCarry ? { onCarry: o.onCarry } : {}), reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}), ...(o.strikes ? { strikes: true } : {}), ...(o.onStrike ? { onStrike: o.onStrike } : {}), ...(o.blocks ? { blocks: true } : {}), ...(o.onBlock ? { onBlock: o.onBlock } : {}) };
+      const thing: Grabbable = { object, box: new THREE.Box3(), round: 0, past: Infinity, attach: o.attach ?? true, mark: o.mark ?? true, ...(o.farReach !== undefined ? { farReach: o.farReach } : {}), ...(o.grips ? { grips: o.grips } : {}), ...(o.may ? { may: o.may } : {}), ...(o.onCarry ? { onCarry: o.onCarry } : {}), reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.presentsGrip ? { presentsGrip:o.presentsGrip } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}), ...(o.strikes ? { strikes: true } : {}), ...(o.onStrike ? { onStrike: o.onStrike } : {}), ...(o.blocks ? { blocks: true } : {}), ...(o.onBlock ? { onBlock: o.onBlock } : {}) };
       measure(thing);
       things.set(object, thing);
       return () => {

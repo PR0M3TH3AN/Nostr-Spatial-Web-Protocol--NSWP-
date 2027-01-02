@@ -17,6 +17,7 @@
     "./menu-above": "./src/menu-above.ts",
     "./bag": "./src/bag-entry.ts",
     "./terminal": "./src/terminal.ts",
+    "./own-hands": "./src/own-hands.ts",
     "./keep-open": "./src/keep-open.ts",
     "./comments": "./src/comments.ts",
     "./music": "./src/music.ts",

@@ -4,6 +4,7 @@ import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { styleOf } from "./effect-style.js";
+import { practiceHands } from "./practice-hands.js";
 import { Parts } from "./studio-mesh.js";
 import { readModel } from "./studio-file.js";
 
@@ -75,13 +76,15 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   parts.draw(readModel(file,true).model);
   const gun=parts.compact();
   gun.name="guard-desk-rifle";
-  const muzzle=new T.Vector3(0,.192,-.49);
+  const view=practiceHands(camera as T.PerspectiveCamera,gun);
+  const muzzle=new T.Vector3(.005,.191,-.443);
   let shots=0;
   const ray=new T.Raycaster();
   ray.far=80;
   let hand=-1,desk=false,next=0;
   const available=()=>f.playing && !f.standingTest && !f.transitioning && !f.view.active && f.blockout.state.visitors?.items!=="none";
   const home=()=>{
+    view.stop();
     f.group.add(gun);
     gun.rotation.set(0,181*Math.PI/180,-Math.PI/2,"YXZ");
     gun.position.set(6.49,.809,6.21).add(new T.Vector3(0,-.1375,-.055).applyQuaternion(gun.quaternion));
@@ -92,7 +95,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   };
   home();
   const fire=()=>{
-    if(!available() || performance.now()<next)return;
+    if(!available() || performance.now()<next || !view.fire())return;
     next=performance.now()+105;
     const world=gun.localToWorld(muzzle.clone());
     const at=f.group.worldToLocal(world.clone());
@@ -114,12 +117,14 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   const unregister=kit.grabbable(gun,{
     attach:false,farReach:3,grips:[{x:0,y:.086,z:.168}],
     may:()=>available() && !desk && hand<0 && !f.blockout.obstructed(f.localEye,gun.position) ? true : "",
+    presentsGrip:side=>view.grip(side),
     onGrab(slot) {
       hand=slot;
       const controller=renderer.xr.getController(slot);
       controller.add(gun);
       gun.position.set(0,-.086,-.168);
       gun.quaternion.identity();
+      view.take(false);
       controller.addEventListener("selectstart",trigger);
       kit.controls.say("Trigger to shoot. Release grip to return the rifle.");
     },
@@ -130,7 +135,9 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   });
   const canvas=renderer.domElement;
   const click=(event:PointerEvent)=>{
-    if(event.button!==0 || renderer.xr.isPresenting || !available() || hand>=0)return;
+    if(renderer.xr.isPresenting || !available() || hand>=0)return;
+    if(event.button===2 && desk){view.aim(true);return;}
+    if(event.button!==0)return;
     const rect=canvas.getBoundingClientRect();
     const uv=document.pointerLockElement===canvas ? new T.Vector2() :
       new T.Vector2(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height);
@@ -143,27 +150,46 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
       camera.add(gun);
       gun.position.set(.155,-.26,-.2);
       gun.rotation.set(0,.06,0);
-      kit.controls.say("Click to shoot. Press R to return the rifle.");
+      view.take(true);
+      kit.controls.say("Click to shoot · Hold right mouse to aim · R reload · G return");
     }
   };
-  const key=(e:KeyboardEvent)=>{if(desk && e.code==="KeyR" && !e.ctrlKey && !e.metaKey)home();};
+  const key=(e:KeyboardEvent)=>{
+    if(!desk || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLElement &&
+      (e.target.isContentEditable || e.target.matches("input,textarea,select"))))return;
+    if(e.code==="KeyR")view.reload();
+    if(e.code==="KeyG")view.lower();
+  };
+  const relax=()=>view.aim(false);
+  const up=(e:PointerEvent)=>{if(e.button===2)relax();};
+  const menu=(e:Event)=>{if(desk)e.preventDefault();};
+  canvas.addEventListener("contextmenu",menu);
+  window.addEventListener("pointerup",up);
+  window.addEventListener("pointercancel",relax);
+  window.addEventListener("blur",relax);
   canvas.addEventListener("pointerdown",click);
   window.addEventListener("keydown",key);
   window.addEventListener("pagehide",e=>{
     if(e.persisted)return;
     unregister();
+    view.dispose();
+    canvas.removeEventListener("contextmenu",menu);
+    window.removeEventListener("pointerup",up);
+    window.removeEventListener("pointercancel",relax);
+    window.removeEventListener("blur",relax);
     canvas.removeEventListener("pointerdown",click);
     window.removeEventListener("keydown",key);
     gun.removeFromParent();
     for(const mesh of gun.children)if(mesh instanceof T.Mesh)mesh.geometry.dispose();
     parts.dispose();
   },{once:true});
-  return ()=>{
+  return (dt:number)=>{
     // The torch prepares one shader at a time. Begin on approach so
     // even the first press can borrow its shadow tile. Never warm on a tour.
     f.torch.primeFlash=f.torch.testFlash || available() && f.fx.display.flashLight && kit.controls.theme.motion &&
       (desk || hand>=0 || f.localEye.distanceToSquared(gun.position)<25);
     if(hand>=0 && (!available() || !renderer.xr.isPresenting))kit.letGo(gun);
     if(desk && (!available() || renderer.xr.isPresenting))home();
+    if((desk||hand>=0) && view.frame(dt,kit.controls.theme.motion))home();
   };
 }

@@ -55,7 +55,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
     const response = await fetch("/tour-" + id + ".json", {mode:"same-origin",credentials:"omit",redirect:"error"});
     if (!response.ok) throw Error("The room could not be opened.");
     const { checked } = await import("./library.js");
-    let practice: (()=>void) | undefined;
+    let practice: ((dt:number)=>void) | undefined;
     let shadows: import("./room-shadow-test.js").RoomShadowTest | undefined;
     let mood: import("./room-atmosphere-stop.js").AtmosphereStop | undefined;
     let close: import("./close-room-stop.js").CloseStop | undefined;
@@ -85,7 +85,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           await Promise.race([Promise.allSettled([shapes, sheets]), new Promise((done) => setTimeout(done, extrasWithin))]);
           close.frame();
         },
-        frame() { shadows?.frame(); mood?.frame(); close?.frame(); practice?.(); },
+        frame(dt) { shadows?.frame(); mood?.frame(); close?.frame(); practice?.(dt); },
       } : {}),
       async beforeBuild(kit, forge) {
         if (id === "cabin" && forge.fx.models) {
