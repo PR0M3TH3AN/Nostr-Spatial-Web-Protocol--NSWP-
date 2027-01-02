@@ -101,7 +101,7 @@ export class X10Looks {
        act:()=>this.set({...this.current,enhanced:next(depths,this.current.enhanced)},false)},
       {id:"fg-x10-shafts",section,hidden,careful:false,
        label:()=>"Light shafts · "+this.current.shafts+"%",
-       act:()=>this.set({...this.current,shafts:next(rays,this.current.shafts)},false)},
+       act:()=>this.set({...this.current,shafts:next([...rays,0],this.current.shafts)},false)},
     ];
   }
   rows(): UiAction[] {

@@ -1,5 +1,5 @@
 import { paneFilm } from "./pane-film.js";
-import { glassOptions } from "./water-glass-options.js";
+import { glassOptions, paneReflection } from "./water-glass-options.js";
 import { roomStain } from "./room-glass.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -12,7 +12,7 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
   const m = new T.ShaderMaterial({
     name: "forge-glazing",
     uniforms: {
-      ...probe.uniforms,
+      ...probe.uniforms, paneReflection,
       sky: { value: sky },
       base: { value: new T.Color(metal ? l.brass : g.tint) },
       optics: {
@@ -60,6 +60,7 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
       `
     varying vec3 vEye,vN;
     varying vec2 st;
+    uniform bool paneReflection;
     uniform vec3 base,sky;
     uniform vec4 optics,pattern;
     ${paneFilm}
@@ -84,14 +85,21 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
         else if(pattern.x>.5)body*=.16;
       }
       n=normalize(n);
+      // Both sides face the viewer. Keep the projection offset on the
+      // observer's side of the wall, even when looking through the back.
+      if(pattern.x>=0. && dot(v,n)<0.)n=-n;
       float edge=pow(1.-clamp(abs(dot(v,n)),0.,1.),4.);
-      float reflectance=optics.y*(pattern.x<0.?.58:.1+.86*edge);
+      float reflectance=optics.y*(pattern.x<0.?.58:(paneReflection?.20+.76*edge:0.));
+      float alpha=pattern.x<0.?1.:mix(opacity,1.,max(lead,reflectance));
       vec3 color=body;
       if(reflectance>0.){
         vec3 env=localReflection(vEye,n,rough,sky*(.35+.65*max(n.y,0.)));
-        color=mix(body,env*(pattern.x<0.?base*1.6:vec3(1.)),reflectance);
+        // Straight-alpha blending already attenuates the transmitted
+        // scene. Do not attenuate the reflected image by opacity again.
+        float weight=pattern.x<0.?reflectance:reflectance/max(alpha,.0001);
+        color=mix(body,env*(pattern.x<0.?base*1.6:vec3(1.)),weight);
       }
-      gl_FragColor=vec4(mix(color,vec3(.016),lead),pattern.x<0.?1.:mix(opacity,1.,max(lead,reflectance)));
+      gl_FragColor=vec4(mix(color,vec3(.016),lead),alpha);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

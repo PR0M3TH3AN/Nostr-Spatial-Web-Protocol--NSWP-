@@ -20,9 +20,12 @@ export class Contacts {
   private field = new Uint8Array(W * H * D);
   /** `air`: the picture the walls read it from. A worker has none. */
   constructor(private readonly air?: AirVolume) {}
+  private visible=true;
+  get shown(){return this.visible;}
+  set shown(on:boolean){this.visible=on;this.set(this.strength);}
   set(strength: number) {
     this.strength = strength;
-    this.amount.value = this.shapes.length ? strength : 0;
+    this.amount.value = this.visible && this.shapes.length ? strength : 0;
   }
   clear() {
     this.shapes.length = 0;

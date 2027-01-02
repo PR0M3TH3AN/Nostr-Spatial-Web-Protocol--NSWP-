@@ -144,6 +144,7 @@ class Patch {
 }
 
 export class Ripples {
+  show=true;
   readonly uniforms={
     rippleMap:{value:null as T.Texture|null},
     rippleArea:{value:new T.Vector4()},
@@ -245,7 +246,7 @@ export class Ripples {
     this.uniforms.rippleRain.value.set(film.z,rate);
     this.uniforms.rippleRoof.value=rain.rainMap.value;
     this.uniforms.rippleCover.value.set(film.x,film.y,+!!rain.rainMap.value);
-    if(!motion||!f.group.visible||!plan?.wet||!this.water.visible||this.failed){
+    if(!this.show||!motion||!f.group.visible||!plan?.wet||!this.water.visible||this.failed){
       if(this.enabled)this.stop();
       // Keep it for a short pause, not for another world.
       if(this.patch&&(!plan?.wet||this.patch.bed.stale)){

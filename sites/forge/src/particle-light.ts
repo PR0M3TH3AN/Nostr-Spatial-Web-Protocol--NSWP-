@@ -6,8 +6,9 @@ const key = "forge.particles.lighting";
 let enabled = false;
 try { enabled = localStorage.getItem(key) === "on"; } catch { /* no storage */ }
 export function particleLightingEnabled() { return enabled; }
-export function setParticleLighting(on: boolean) {
+export function setParticleLighting(on: boolean, save=true) {
   enabled = on;
+  if (!save) return;
   try { localStorage.setItem(key, on ? "on" : "off"); } catch { /* session only */ }
 }
 

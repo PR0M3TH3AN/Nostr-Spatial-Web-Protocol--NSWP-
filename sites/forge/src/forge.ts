@@ -428,11 +428,11 @@ export class Forge {
   private readonly horizon=new HorizonRender(this.group);
   readonly mechanics:Mechanics;
   readonly story:StoryShow;
-  impact(object:THREE.Object3D,at:THREE.Vector3){
+  impact(object:THREE.Object3D,at:THREE.Vector3,origin=this.localEye){
     if (!this.playing || this.switching || this.view.active || this.blockout.state.visitors?.items === "none") return;
     this.group.worldToLocal(at);
-    const direction = at.clone().sub(this.localEye);
-    this.blockout.water.ripples?.shot(this.localEye,direction);
+    const direction = at.clone().sub(origin);
+    this.blockout.water.ripples?.shot(origin,direction);
     const hit = this.fx.strike(object, at, direction);
     if (!hit) return;
     if (hit.site.kind === "Crate") this.mechanics.impact(hit.id, direction);

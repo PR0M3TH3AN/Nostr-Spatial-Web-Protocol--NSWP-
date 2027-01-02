@@ -55,6 +55,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
     const response = await fetch("/tour-" + id + ".json", {mode:"same-origin",credentials:"omit",redirect:"error"});
     if (!response.ok) throw Error("The room could not be opened.");
     const { checked } = await import("./library.js");
+    let practice: (()=>void) | undefined;
     let shadows: import("./room-shadow-test.js").RoomShadowTest | undefined;
     let mood: import("./room-atmosphere-stop.js").AtmosphereStop | undefined;
     let close: import("./close-room-stop.js").CloseStop | undefined;
@@ -84,7 +85,7 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           await Promise.race([Promise.allSettled([shapes, sheets]), new Promise((done) => setTimeout(done, extrasWithin))]);
           close.frame();
         },
-        frame() { shadows?.frame(); mood?.frame(); close?.frame(); },
+        frame() { shadows?.frame(); mood?.frame(); close?.frame(); practice?.(); },
       } : {}),
       async beforeBuild(kit, forge) {
         if (id === "cabin" && forge.fx.models) {
@@ -92,11 +93,23 @@ const room = (id: "lantern" | "cabin" | "guard", name: string, detail: string, x
           forge.fx.models.previewDressing = cabinDressing(() => true);
         }
         if (id === "guard" && forge.fx.models) {
-          const desk = await import("./guard-dressing.js");
-          // The one to pick up, where this world offers it (its world.json). Until its files have come, the one that is only looked at.
-          const offered = desk.rifleOnDesk(kit, forge.group), looked = rifle();
-          const file = await looked.catch((fault) => { if (offered) return ""; throw fault; });
-          if (file) desk.dressDesk(forge.fx.models, file, offered);
+          if (x10Try && kit.drawnWith) {
+            const [{practiceRifle},{site},{plateOptions},{setParticleLighting},file]=await Promise.all([
+              import("./practice-rifle.js"),import("./fx-data.js"),import("./plate-options.js"),import("./particle-light.js"),rifle(),
+            ]);
+            // Inner reveal of the guard room's south window. Keep the
+            // baked recipe and all authored effect/channel indices intact.
+            forge.fx.previewSites=[{...site("Glass"),x:5000,y:1450,z:7697,w:1600,h:500,d:6,yaw:180,channel:0}];
+            plateOptions.enabled=true;
+            setParticleLighting(true,false);
+            practice=practiceRifle(kit,forge,file);
+          } else {
+            const desk = await import("./guard-dressing.js");
+            // The one to pick up, where this world offers it (its world.json). Until its files have come, the one that is only looked at.
+            const offered = desk.rifleOnDesk(kit, forge.group), looked = rifle();
+            const file = await looked.catch((fault) => { if (offered) return ""; throw fault; });
+            if (file) desk.dressDesk(forge.fx.models, file, offered);
+          }
         }
         // Use the visitor's switches, not the measurement overrides. Fine
         // surfaces already respond to the headset frame budget in Forge.

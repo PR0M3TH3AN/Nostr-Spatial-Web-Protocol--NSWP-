@@ -37,8 +37,8 @@ beforeAll(async () => {
   (fine as unknown as { enabled: boolean }).enabled = true;
   room.apply(full);
   await new Promise((r) => setTimeout(r));
-  // The wet floor comes into the room when it is first asked for, and is there from then on.
-  room.apply({ ...full, mirror: "light" });
+  expect(room.wet.mode).toBe("full");
+  expect(room.wet.mesh.parent).toBe(group);
   room.apply(full);
   room.under(new RoomAtmosphere(group, b, { root: new T.Group(), models: scene.models } as never));
   row = (await import("../src/room-light-row.js")).roomLightRow(b, "travel");
@@ -76,7 +76,7 @@ const own = /^(fg|close|dmg|fine|coat|room|wet|beam|pool)[A-Z]/;
 const asked = (text: string) => [...text.matchAll(/\buniform\s+(?:(?:highp|mediump|lowp)\s+)?\w+\s+([^;]+);/g)].flatMap((x) => x[1]!.split(",").map((n) => n.trim().replace(/\s*\[.*/s, ""))).filter((n) => own.test(n));
 const missing = (text: string) => [...new Set([...text.matchAll(/\b((?:fg|close|dmg|fine|beam)[A-Z]\w*)\s*\(/g)].map((x) => x[1]!))].filter((f) => !new RegExp(`(?:\\b(?:void|bool|int|float|[iu]?vec\\d|mat\\d)\\s+|#define\\s+)${f}\\s*\\(`).test(text));
 /** As a switch does it: the rooms' light goes off or on, and the walls ask for their programs anew. Whether the finished light comes along is for the place's file to say. */
-const show = (on: boolean) => { const { rooms, probes, programs } = b.coatings.shade; probes.here = false; rooms.enabled = rooms.bounce = on; programs.now(); };
+const show = (on: boolean) => { const { rooms, probes, programs } = b.coatings.shade; probes.here = false; rooms.reflections = rooms.enabled = rooms.bounce = on; programs.now(); };
 
 it("lights the damage and the close-up walls whenever it lights the walls, and only calls the light where it is there", () => {
   const damage = ["forge-damage", "forge-damage-far"].map((n) => ({ who: n, m: (group.getObjectByName(n) as T.Mesh).material as T.Material })), all = drawn(), wall = { who: "walls", m: ((b as unknown as { boxes: T.Mesh }).boxes.material) as T.Material };

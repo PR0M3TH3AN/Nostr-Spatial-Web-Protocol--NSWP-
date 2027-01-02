@@ -6,8 +6,9 @@ const key = "forge.particles.softContacts";
 let enabled = true;
 try { enabled = localStorage.getItem(key) !== "off"; } catch { /* no storage */ }
 export function softParticlesEnabled() { return enabled; }
-export function setSoftParticles(on: boolean) {
+export function setSoftParticles(on: boolean, save=true) {
   enabled = on;
+  if (!save) return;
   try { localStorage.setItem(key, on ? "on" : "off"); } catch { /* session only */ }
 }
 

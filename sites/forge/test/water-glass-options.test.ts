@@ -55,3 +55,17 @@ it("bends shallow caustics in place, keeping the same program, textures and scen
   expect(shader.indexOf("white<.87")).toBeLessThan(shader.indexOf("vec2 grainSlope="));
   expect(shader).toContain("if(span==0.)return");
 });
+
+it("switches the facing reflection on already drawn glass without allocating a shader or a second cubemap",()=>{
+  const probe=new LocalReflection(),pane=finish(probe,new T.Color(),glazing,lighting);
+  const {roomCube,paneReflection}=pane.uniforms,version=pane.version;
+  expect(roomCube).toBe(probe.uniforms.roomCube);
+  expect(paneReflection.value).toBe(true);
+  setWaterGlass("reflection",false,false);
+  expect(paneReflection.value).toBe(false);
+  setWaterGlass("reflection",true,false);
+  expect(paneReflection.value).toBe(true);
+  expect(pane.version).toBe(version);
+  expect(pane.forceSinglePass).toBe(true);
+  pane.dispose();
+});

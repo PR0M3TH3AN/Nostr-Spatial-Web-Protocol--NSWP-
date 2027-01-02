@@ -25,7 +25,9 @@ import { freshHex, roomCosts, tellsTour, tellsChanges, type RunHead } from "./ro
 import { closedAt, costLines, doneSays, leftAfter, parts as names, thereAndBack, turnsOf, whatItCosts, type CostTurn, type Part } from "./room-costs-plan.js";
 import { wallsRead } from "./pixel-work.js";
 import { GuardCosts, type CostRoom } from "./room-costs-switches.js";
-import { guardOpening } from "./room-opening.js";
+import { roomGraphics } from "./x10-graphics.js";
+import { effectGraphics } from "./graphics-effects.js";
+import { guardOpening, type Switch } from "./room-opening.js";
 import { SofterEdges, softerPace } from "./softer-edges.js";
 import { goesWhere, shareSwitch, sharing, told } from "./share-tests.js";
 import { drawnNow, pictureAndEdges, rateBefore } from "./speed-report.js";
@@ -308,7 +310,8 @@ const HOW = "Stand still and keep looking at the desk. Parts of the room go away
 /** Ours alone: turns of a second for a trial, never in a real headset, whose figures count. */
 const short: Pace = { settleMs: 300, countMs: 1100, warmMs: 350 };
 export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, close: CloseStop, search = pageAddress()!.search) {
-  const room = new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close));
+  const effects:Switch[]=[];
+  const room = new GuardCosts(forge, kit.scene, mood, close, guardOpening(kit, forge, () => mood, () => close, effects));
   let bench:X10Bench|undefined;
   const page = costPage(kit, forge), quick = /^\?tour=guard&costs=short\b/.test(search);
   const hurry = () => quick && !(forge.inXR && sessionOf(true) === "xr"), timing = () => mood.timing || close.timing || !!bench?.running;
@@ -324,7 +327,9 @@ export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, cl
     const busy=()=>timing()||costs.running||tour.running||!forge.ready||forge.transitioning||!forge.group.visible||
       !!forge.sceneFrame||!!forge.benchmarkFrame||!!forge.standingTest||!!kit.crossingActive?.();
     const settings=new X10Looks(kit.controls,close,mood,room,page,busy);
-    kit.controls.add(...settings.graphics(graphics),...x10Tests(kit,tour,()=>{
+    const shared=effectGraphics(forge,graphics,busy,true);
+    effects.push(...shared.switches);
+    kit.controls.add(...settings.graphics(graphics),...roomGraphics(close,mood,graphics,busy),...shared.rows,...x10Tests(kit,tour,()=>{
       const d=drawnNow(kit.editorXR?.());
       return profileLine(questPace,d.width,d.height);
     },()=>costs.goes(),busy));

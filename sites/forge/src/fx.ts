@@ -58,6 +58,7 @@ export class Workshop {
     return this.b.floor(x,z,y+.04,base) ?? base;
   };
   readonly batch = new Particles();
+  readonly display = { openings:true, fire:true, haze:true, particles:true };
   private particleLight = new ParticleLight();
   draft = site("Emitter");
   selected = -1;
@@ -178,6 +179,8 @@ export class Workshop {
     this.root.visible = true;
   }
   private kit: Effects = {};
+  /** Local scene dressing, outside the authored sites and their saved indices. */
+  previewSites:readonly Site[]=[];
   private nodes: Site[] = [];
   private emitters: {
     id: number;
@@ -450,7 +453,7 @@ export class Workshop {
   apply(load: boolean, region = false, moved?: (x: number, z: number) => boolean) {
     const state = this.b.state;
     const previous = this.nodes;
-    this.nodes = state.effects ?? [];
+    this.nodes = this.previewSites.length ? [...(state.effects??[]),...this.previewSites] : state.effects ?? [];
     this.kit = state.paint?.effects ?? {};
     this.hazards = this.nodes.some(
       (s) => !!s.damage && (s.kind === "Paint" || (s.kind === "Emitter" && s.mode === "Loop")) && styleOf(this.kit, s).burns,
@@ -948,7 +951,7 @@ export class Workshop {
     }
     if (!this.nodes.length && !this.batch.live && !this.batch.mesh.visible && (!this.root.visible || this.openings.visible)) {
       // Static windows can exist without a single effect or moving door.
-      this.openings.frame(this.b,this.nodes,this.fixtures,eye,this.emitters);
+      this.openings.frame(this.b,this.nodes,this.fixtures,eye,this.emitters,undefined,0,1,this.display.openings);
       this.root.visible = this.openings.visible;
       this.time.value += dt;
       return;
@@ -1199,8 +1202,8 @@ export class Workshop {
       const fire = envelope.gain > 0;
       const t = this.time.value;
       this.glow.color.set(light.tint);
-      this.glow.intensity = fire ? envelope.gain * (light.power / 10) * flicker(light, t) * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
-      this.glow.userData.steady = { power: fire ? envelope.gain * (light.power / 10) * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0, at: this.glowPoint };
+      this.glow.intensity = fire && this.display.fire ? envelope.gain * (light.power / 10) * flicker(light, t) * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0;
+      this.glow.userData.steady = { power: fire && this.display.fire ? envelope.gain * (light.power / 10) * (this.kit.shade?.fire ?? 100) * 0.01 * this.model.scale.x ** 2 : 0, at: this.glowPoint };
       if (fire) {
         this.glow.position.copy(this.glowPoint);
         this.glow.position.y += 0.08 * Math.sin(9 * t);
@@ -1209,12 +1212,14 @@ export class Workshop {
       }
       this.glow.distance = (light.reach / 10) * this.model.scale.x;
       this.shimmer!.scale.setScalar(haze.size / 100);
-      this.shimmer!.visible = fire && haze.strength > 0;
+      this.shimmer!.visible = this.display.haze && fire && haze.strength > 0;
     }
-    this.openings.frame(this.b,this.nodes,this.fixtures,eye,this.emitters,this.fireEnvelope,this.time.value,(this.kit.shade?.fire??100)*.01);
+    this.openings.frame(this.b,this.nodes,this.fixtures,eye,this.emitters,this.fireEnvelope,this.time.value,
+      this.display.fire ? (this.kit.shade?.fire??100)*.01 : 0,this.display.openings);
     this.sound.finish();
     const wind = this.b.wind.vector.value;
     this.batch.tick(Math.min(dt, 0.1), wind.x * wind.z, wind.y * wind.z, this.allowed, this.gusts, signal);
+    if (!this.display.particles) this.batch.mesh.visible = false;
     this.root.visible = !!this.nodes.length || !!this.batch.live || this.openings.visible;
   }
 }

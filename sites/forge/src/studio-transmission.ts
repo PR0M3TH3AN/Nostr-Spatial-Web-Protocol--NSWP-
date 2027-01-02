@@ -15,6 +15,7 @@ export type StudioTransmission = {
   wrap?: number;
 };
 type Look = Required<StudioTransmission>;
+export const transmissionVisible = { value: true };
 export const transmissionKey = "forge/studio/transmission/1";
 const limit = 24;
 const depths = { candle: 5, hand: 3, leaf: .2 };
@@ -95,10 +96,12 @@ export function studioTransmission(material: T.MeshStandardMaterial, value?: Stu
     material.customProgramCacheKey = () => (base ?? key.call(material)) + (current.on ? "/studio-thin" : "");
     material.onBeforeCompile = (shader, renderer) => {
       old.call(material, shader, renderer);
+      shader.uniforms.studioThinVisible = transmissionVisible;
       shader.uniforms.studioThin = { value: current.tint };
       if (!current.on) return;
       shader.fragmentShader = shader.fragmentShader.replace("#include <lights_physical_pars_fragment>", `
         #include <lights_physical_pars_fragment>
+        uniform bool studioThinVisible;
         uniform vec4 studioThin;
         vec3 studioBehind = vec3(0.);
         void studioDirect(const in IncidentLight light, const in vec3 p, const in vec3 n,
@@ -114,7 +117,7 @@ export function studioTransmission(material: T.MeshStandardMaterial, value?: Stu
       `).replace("#include <lights_fragment_end>", `
         #include <lights_fragment_end>
         float thinNear = 1. - smoothstep(${nearFull.toFixed(1)}, ${reachUnder(0).toFixed(1)}, length(vViewPosition));
-        reflectedLight.directDiffuse += studioBehind * studioThin.rgb * (RECIPROCAL_PI * thinNear * (1. - metalnessFactor));
+        if(studioThinVisible) reflectedLight.directDiffuse += studioBehind * studioThin.rgb * (RECIPROCAL_PI * thinNear * (1. - metalnessFactor));
       `);
     };
   }

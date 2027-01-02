@@ -34,8 +34,8 @@ export type CloseSetup = {
   /** Fewer lamps and shorter steps in the walls' own shader. */ cheaper: boolean;
   /** Percent of the distance at which all of it is gone. */ distance: number;
 };
-/** Reflections wait, switched off, until the room's own light is steady and has time to spare. */
-export const closeFull: Readonly<CloseSetup> = { grain: true, depth: true, relief: true, damage: "shapes", mirror: "off", cheaper: false, distance: 100 };
+/** X10 opens with the wet floor reflecting the room and its lamps on both desktop and headset. */
+export const closeFull: Readonly<CloseSetup> = { grain: true, depth: true, relief: true, damage: "shapes", mirror: "full", cheaper: false, distance: 100 };
 /** What a headset opens the room with. */
 export const closeCheaper: Readonly<CloseSetup> = { ...closeFull, cheaper: true, distance: 75 };
 export const closeNone: Readonly<CloseSetup> = { grain: false, depth: false, relief: false, damage: "off", mirror: "off", cheaper: false, distance: 100 };

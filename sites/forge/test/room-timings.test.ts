@@ -276,7 +276,7 @@ it("opens with both on in the kind the headset gets, says so in the rows, and on
   const w = rowsOf(eveningCheaper, closeCheaper);
   expect([w.row("fg-evening").on!(), w.row("fg-close").on!()]).toEqual([true, true]);
   expect(["fg-evening-tube", "fg-evening-spot", "fg-evening-window", "fg-evening-dust", "fg-close-quality", "fg-close-distance", "fg-close-mirror"].map(w.says))
-    .toEqual(["Tube light \u00b7 Cheaper", "Spotlight \u00b7 Cheaper", "Window light \u00b7 Cheaper", "Dust \u00b7 Cheaper", "Wall shading \u00b7 Cheaper", "Seen from \u00b7 75%", "Wet floor and glaze \u00b7 Off"]);
+    .toEqual(["Tube light \u00b7 Cheaper", "Spotlight \u00b7 Cheaper", "Window light \u00b7 Cheaper", "Dust \u00b7 Cheaper", "Wall shading \u00b7 Cheaper", "Seen from \u00b7 75%", "Wet floor and glaze \u00b7 Room and lamps"]);
   w.row("fg-evening").act(); w.row("fg-close").act();
   expect([w.mood.on, w.close.on]).toEqual([false, false]);
   const without = rowsOf();

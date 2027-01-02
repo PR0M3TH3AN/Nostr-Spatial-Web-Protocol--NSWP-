@@ -209,10 +209,10 @@ export class OpeningLight {
     }
   }
   frame(b:Blockout,sites:readonly Site[],fixtures:Map<number,T.Object3D>,eye:T.Vector3,
-      emitters:readonly Emitter[]=empty,live?:Pick<FireEnvelope,"owner"|"gain">,seconds=0,fireGain=1){
+      emitters:readonly Emitter[]=empty,live?:Pick<FireEnvelope,"owner"|"gain">,seconds=0,fireGain=1,enabled=true){
     this.visible=false;
     const rooms=b.coatings.shade.rooms;
-    if(!rooms.place.ready || !rooms.uniforms.fgRoomOn.value){
+    if(!enabled || !rooms.place.ready || !rooms.uniforms.fgRoomOn.value){
       if(this.version)this.clear();
       return;
     }

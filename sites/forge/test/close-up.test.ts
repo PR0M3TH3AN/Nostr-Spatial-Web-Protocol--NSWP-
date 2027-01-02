@@ -9,7 +9,7 @@ import { damageShape, looks, sectors } from "../src/damage-shapes.js";
 import { safeGap } from "../same-plane.js";
 import { damageLists, faceAxes, overDamage, RoomDamage } from "../src/damage.js";
 import { guardDamage } from "../src/close-room.js";
-import { CloseRoom, closeFull, closeLines, closeNone, closeTurns } from "../src/close-room-stop.js";
+import { CloseRoom, closeCheaper, closeFull, closeLines, closeNone, closeTurns } from "../src/close-room-stop.js";
 import { FineWalls } from "../src/surface-detail.js";
 import { CloseUp } from "../src/surface-close.js";
 import { slots } from "../src/environment.js";
@@ -271,8 +271,9 @@ it("switches each part by itself and leaves the room as it was", async () => {
   expect(group.children).toHaveLength(0);
 });
 
-it("starts without reflections, and times each part against none", () => {
-  expect(closeFull.mirror).toBe("off");
+it("opens X10 with wet floor reflections on desktop and headset, and times each part against none", () => {
+  expect([closeFull.mirror, closeCheaper.mirror]).toEqual(["full", "full"]);
+  expect(closeNone.mirror).toBe("off");
   expect(closeTurns["None of it"]).toEqual(closeNone);
   const turn = (name: string, gpuMs: number | null) => ({ name, frames: 100, seconds: 2, longestMs: 31, gpuMs });
   const lines = closeLines([turn("Fine grain", 8), turn("Fine grain", 9), turn("All of it", null)]);

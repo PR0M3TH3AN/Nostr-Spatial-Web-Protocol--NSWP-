@@ -31,6 +31,7 @@ import { waterHeight } from "./landscape.js";
 import * as THREE from "three";
 import { buildArrivalUrl } from "@nswp/core";
 import { controlHeld } from "./control-held.js";
+import { effectGraphics } from "./graphics-effects.js";
 import { graphics, x10Tabs } from "./x10-menu.js";
 import { x10Menu, x10Try, pageAddress, rifleToTry as toTry } from "./address.js";
 import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-sdk/three";
@@ -372,7 +373,8 @@ else void startWorld({
           act(){display.farPictures=!display.farPictures;},
         });
         const testing=x10Menu ? ()=>!!display.standingTest : undefined;
-        const pictureTab=x10Menu?graphics:visiting?"travel":"world-settings";
+        const pictureTab=x10Menu?graphics:x10Try?"travel":"forge-graphics";
+        if(!x10Try)kit.controls.addSection({id:pictureTab,label:"Graphics",icon:"look"});
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
         try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }
@@ -386,10 +388,10 @@ else void startWorld({
         });
         const middlePreference="forge.middlePlants";
         try{trees.middleLOD=localStorage.getItem(middlePreference)!=="0";}catch{ /* session only */ }
-        if(!x10Menu)kit.controls.add({
+        kit.controls.add({
           id:"fg-access-middle-plants",section:pictureTab,
           label:"Mid-range plant detail · This device",on:()=>trees.middleLOD,
-          hidden:()=>trees.lowPoly || !trees.generated.active,
+          hidden:()=>!!testing?.() || trees.lowPoly || !trees.generated.active,
           act(){
             trees.middleLOD=!trees.middleLOD;
             try{localStorage.setItem(middlePreference,trees.middleLOD?"1":"0");}catch{ /* session only */ }
@@ -423,6 +425,7 @@ else void startWorld({
           kit.controls.add({ ...row, section: pictureTab, hidden:testing });
         }
         kit.controls.add(roomLightRow(forge.blockout, pictureTab));
+        if(!x10Try)kit.controls.add(...effectGraphics(display,pictureTab,()=>!!display.standingTest).rows);
         tabletop = !visiting && (o.from === "new" || !!editing);
         forge.watch(tabletop);
         if (!visiting) {

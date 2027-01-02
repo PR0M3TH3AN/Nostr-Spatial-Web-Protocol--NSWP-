@@ -41,11 +41,12 @@ export class RoomOpening {
 }
 
 /** To be made as the room opens: the lamps' shadows then stand as they come. */
-export function guardOpening(kit: Pick<WorldKit, "monitor"> & { controls?: Pick<WorldKit["controls"], "theme"> }, forge: Pick<Forge, "blockout" | "handButtons" | "inXR" | "reflections">, mood: () => AtmosphereStop | undefined, close: () => CloseStop | undefined) {
+export function guardOpening(kit: Pick<WorldKit, "monitor"> & { controls?: Pick<WorldKit["controls"], "theme"> }, forge: Pick<Forge, "blockout" | "handButtons" | "inXR" | "reflections">, mood: () => AtmosphereStop | undefined, close: () => CloseStop | undefined, effects:readonly Switch[]=[]) {
   const { rooms } = forge.blockout.coatings.shade, { enabled, bounce, baked, sharp, flicker } = rooms, lamps = { enabled, bounce, baked, sharp, flicker };
   return new RoomOpening(() => {
     const { fine } = forge.blockout.coatings, m = mood(), c = close(), { planting, atmosphere } = forge.blockout, { monitor } = kit;
     return [
+      ...effects,
       // Whoever has switched the bulb's flicker off for their own sake isn't shown it by a test. It is one number, and costs nothing.
       ...(m ? [of(m, "on", true), ...all(m.setup, { ...m.comes, comfort: m.setup.comfort === "off" ? "off" : m.comes.comfort })] : []),
       ...(c ? [of(c, "on", true), ...all(c.setup, c.comes)] : []),
