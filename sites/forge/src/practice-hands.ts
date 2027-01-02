@@ -74,6 +74,7 @@ export function practiceHands(camera:T.PerspectiveCamera,gun:T.Group,hands:Playe
     mixer?.stopAllAction();hands.finger(0);release?.();release=undefined;releaseSupport?.();releaseSupport=undefined;show();
   };
   return {
+    get loaded(){return replacement;},
     get mounted(){return active ? replacement??null : null;},
     get side(){return side;},
     tap(which:"lamp"|"laser"){hands.tap(which);},

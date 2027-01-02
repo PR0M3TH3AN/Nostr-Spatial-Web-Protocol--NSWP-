@@ -589,3 +589,20 @@ it("uses the local shadow tile for a world-held prop without claiming the Bag", 
   r.frame();
   expect(r.light.shines).toBe(false);
 });
+
+it("primes late flash meshes in the main view, without firing or waiting on the GPU", () => {
+  const r = room(false);
+  r.light.primeFlash = true;
+  r.frame(80);
+  expect(r.light.prepared).toBe(true);
+  const mark = new T.Mesh(new T.PlaneGeometry(), new T.MeshLambertMaterial());
+  mark.visible = false;
+  r.scene.add(mark);
+  const offset = r.compiled.length;
+  r.light.prepareFlash(mark, true);
+  r.frame(4, false);
+  expect(r.compiled.length).toBe(offset);
+  r.frame(20);
+  expect(r.compiled.slice(offset)).toEqual([1, 0]);
+  expect([r.spots(), r.sun.castShadow, r.shadowMap.enabled, mark.visible]).toEqual([0, false, false, false]);
+});

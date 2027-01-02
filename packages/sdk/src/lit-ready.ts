@@ -35,6 +35,9 @@ const depthOf = (m: Drawn, material: THREE.Material, own?: THREE.Material | null
 export interface LitReady<Kind extends string> {
   /** Whether the light of this kind can shine without anything being made for it. */
   has(kind: Kind): boolean;
+  /** Prioritize a late model or a normally hidden effect over the scene scan. */
+  prime(mesh: THREE.Mesh, kind: Kind): void;
+  primeStep(renderer: THREE.WebGLRenderer, camera: THREE.Camera): boolean;
   /**
    * A little more of it: call once a picture, inside the scene's own `onBeforeRender` or right before it is drawn. Of several kinds the
    * first that isn't ready goes first, and once all are, each is looked at again when something new was drawn. While a light shines,
@@ -200,6 +203,16 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
   };
   const programOf = (renderer: THREE.WebGLRenderer, m: THREE.Material) => (renderer.properties.get(m) as { currentProgram?: Program }).currentProgram;
 
+  const priority: { mesh: THREE.Mesh; kind: Kind }[] = [];
+  const linking = new Set<Program>();
+  const compile = (renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind, mesh: THREE.Mesh) => {
+    lit(kind, () => {
+      try {
+        renderer.compile({ traverse: (fn: (o: THREE.Object3D) => void) => fn(mesh), traverseVisible: quiet } as unknown as THREE.Object3D, camera, stand);
+      } catch { /* its fault is told in the picture that shows it */ }
+    });
+  };
+
   function* making(renderer: THREE.WebGLRenderer, camera: THREE.Camera, kind: Kind, plainNow: boolean): Generator<void, void> {
     const made = ready.get(kind) ?? new WeakSet<Program>();
     ready.set(kind, made);
@@ -257,11 +270,7 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     for (const mesh of list.values()) {
       const had = count();
       const own = materialsOf(mesh).map((m) => programOf(renderer, m));
-      lit(kind, () => {
-        try {
-          renderer.compile({ traverse: (fn: (o: THREE.Object3D) => void) => fn(mesh), traverseVisible: quiet } as unknown as THREE.Object3D, camera, stand);
-        } catch { /* its fault is told in the picture that shows it */ }
-      });
+      compile(renderer, camera, kind, mesh);
       for (const material of materialsOf(mesh)) {
         const program = programOf(renderer, material);
         if (!program) continue;
@@ -305,6 +314,27 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
   };
   return {
     slow,
+    prime(mesh, kind) { priority.push({ mesh, kind }); },
+    primeStep(renderer, camera) {
+      const job = priority.shift();
+      if (job) {
+        compile(renderer, camera, job.kind, job.mesh);
+        for (const m of materialsOf(job.mesh)) {
+          const program = programOf(renderer, m);
+          if (program) linking.add(program);
+        }
+        return true;
+      }
+      for (const program of linking) {
+        try {
+          if (program.isReady?.() === false) continue;
+          program.getUniforms?.();
+        } catch { /* disposed while linking */ }
+        linking.delete(program);
+        return true;
+      }
+      return false;
+    },
     has: (kind) => done.has(kind),
     step(renderer, camera, asked) {
       const kinds = typeof asked === "string" ? [asked] : asked;
@@ -327,6 +357,7 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
     rest: leave,
     dispose() {
       work = null;
+      priority.length = 0; linking.clear();
       blank?.dispose();
       spot?.dispose();
       for (const d of doubles.values()) d.shadow.dispose();

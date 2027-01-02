@@ -158,6 +158,8 @@ const STRUCK: Record<MadeOf, { mark: number; rim: readonly [number, number, numb
 };
 
 export interface Strikes {
+  /** Optional preflight for a nearby item. No history, raycast, or particles. */
+  prepare(): readonly THREE.Mesh[];
   /** Something struck this, going this way. Says what it was made of. */
   hit(hit: THREE.Intersection, way: THREE.Vector3, kind?: MadeOf, particles?: boolean): MadeOf;
   update(dt: number): void;
@@ -296,8 +298,16 @@ void main(){
   /** About how bright the place is, for dust that no lamp of three's reaches: the light the place says, else as it is. */
   const lit = (): number => Math.min(1.1, itemLightNow() ?? 0.9);
 
+  function cuts() {
+    if (!holes) {
+      holes = createBulletHoles(scene, first);
+      info.holes = holes.info;
+    }
+    return holes;
+  }
   return {
     info,
+    prepare: () => [cuts().mesh, air, marks],
     hit(hit, way, kind = madeOf(hit), particles = true) {
       info.last = kind;
       const what = STRUCK[kind];
@@ -323,8 +333,7 @@ void main(){
         marks.visible = flat > 0;
       }
       if (kind in HOLE_KINDS && kind !== "ground") {
-        if (!holes) (holes = createBulletHoles(scene, first)), (info.holes = holes.info);
-        holes.add(hit, way, kind as HoleKind, undefined, slot);
+        cuts().add(hit, way, kind as HoleKind, undefined, slot);
       } else if (what.mark) {
         const turn = Math.random() * Math.PI * 2;
         const size = what.mark * (0.85 + Math.random() * 0.3);

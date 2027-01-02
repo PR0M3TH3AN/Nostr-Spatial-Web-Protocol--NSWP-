@@ -60,10 +60,12 @@ export function practiceStrikes(f: Forge, scene: T.Scene) {
     probe.ray.direction.normalize();
     return first(f, probe);
   };
+  const ensure = () => strikes ??= createStrikes(scene, again);
   const strike: Strike = (hit, way, kind) => {
-    (strikes ??= createStrikes(scene, again)).hit(hit, way, kind, f.fx.display.particles);
+    ensure().hit(hit, way, kind, f.fx.display.particles);
   };
   return {
+    prepare: () => ensure().prepare(),
     hit: (ray: T.Raycaster) => practiceHit(f, ray, strike),
     get info() { return strikes?.info; },
     update(dt: number) { strikes?.update(dt); },

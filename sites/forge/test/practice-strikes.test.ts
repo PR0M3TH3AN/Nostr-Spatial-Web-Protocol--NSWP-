@@ -83,3 +83,16 @@ it("leaves glass fracture to Forge and respects obstruction before any impact", 
   expect(strikes.info).toBeUndefined();
   strikes.dispose();
 });
+
+it("can prepare the impact materials once without a shot, fragments or marks", () => {
+  const scene = new T.Scene();
+  const strikes = practiceStrikes({} as Forge, scene);
+  const meshes = strikes.prepare();
+  expect(meshes).toHaveLength(3);
+  expect(meshes.every(m => !m.visible)).toBe(true);
+  expect(strikes.prepare()).toEqual(meshes);
+  expect(scene.children).toHaveLength(3);
+  expect(strikes.info).toMatchObject({marks:0, bits:0, holes:{holes:0, waiting:0}});
+  strikes.dispose();
+  expect(scene.children).toHaveLength(0);
+});

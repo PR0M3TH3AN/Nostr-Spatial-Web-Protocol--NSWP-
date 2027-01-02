@@ -48,6 +48,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   const lights=practiceLights(kit,f,which=>view.tap(which));
   const strikes=practiceStrikes(f,kit.scene);
   const muzzle=new T.Vector3(.005,.191,-.443);
+  let effectsQueued=false, modelQueued=false;
   let shots=0;
   const ray=new T.Raycaster();
   ray.far=80;
@@ -165,6 +166,19 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
     if(hand>=0 && (!available() || !renderer.xr.isPresenting))kit.letGo(gun);
     if(desk && (!available() || renderer.xr.isPresenting))home();
     if (available() && f.localEye.distanceToSquared(gun.position)<25) view.prepare();
+    // The animated model can arrive after the room scan. Include the
+    // impact meshes that otherwise only exist after the first trigger.
+    if(f.torch.primeFlash && !f.standingTest){
+      if(!effectsQueued){
+        effectsQueued=true;
+        for(const mesh of strikes.prepare())f.torch.prepareFlash(mesh,true);
+        f.torch.prepareFlash(f.fx.batch.mesh,true);
+      }
+      if(!modelQueued && view.loaded){
+        modelQueued=true;
+        f.torch.prepareFlash(view.loaded);
+      }
+    }
     strikes.update(dt);
     if((desk||hand>=0) && view.frame(dt,kit.controls.theme.motion))home();
     lights.update(view.mounted,hand,desk,view.side);

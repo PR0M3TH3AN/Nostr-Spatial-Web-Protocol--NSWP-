@@ -38,6 +38,17 @@ export class Flashlight {
   // Prime its shader as the visitor approaches, with no light drawn at rest.
   primeFlash = false;
   testFlash = false;
+  prepareFlash(root: T.Object3D, hidden = false) {
+    const visit = (o: T.Object3D) => {
+      const mesh = o as T.Mesh;
+      if (!mesh.isMesh) return;
+      this.programs.prime(mesh, "own");
+      // The effect outlives the pulse. The held model already gets this
+      // variant when drawn normally.
+      if (hidden) this.programs.prime(mesh, "off");
+    };
+    if (hidden) root.traverse(visit); else root.traverseVisible(visit);
+  }
   private burst?: {lamp:HeldLamp; at:number};
   flash(model:T.Object3D,at:T.Vector3,way:T.Vector3) {
     this.burst={at:performance.now(),lamp:{who:"",own:true,on:true,model,
@@ -179,6 +190,8 @@ export class Flashlight {
     if (main && (stood.known = !!mine?.on)) { stood.at.copy(mine!.at); stood.way.copy(mine!.way); }
     const shining = theirs.filter(l => l.on);
     // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
+    if (main && allowed && this.primeFlash && !mine?.on && !shining.length)
+      this.programs.primeStep(renderer, camera);
     if ((!lamps.length || (local?.firstPerson && !local.on && !theirs.length && !pulse && this.primeFlash)) && allowed && main && !this.prepared && (this.primeFlash || held?.nearby(across.setFromMatrixPosition(camera.matrixWorld)))) {
       // Many tiny preparations can otherwise outlast the walk to the prop.
       // Stop after a slow step and never wait for a pending GPU program.
