@@ -62,8 +62,13 @@ function clip(poly:Cell, cell:Cell) {
 export function plateGeometry(cells:Cell[], cracks:Crack[], width:number, height:number, thickness:number):T.BufferGeometry {
   const g=new T.BufferGeometry(), z=thickness*.5;
   const pos:number[]=[],normal:number[]=[],uv:number[]=[],index:number[]=[];
+  // Pair contiguous index spans, preserving triangle order within each
+  // side. Keep cut walls in a separate group that always draws in full.
+  const rear:number[]=[];
   let start=0;
   function group(slot:number){
+    for(const i of rear)index.push(i);
+    rear.length=0;
     if(index.length>start)g.addGroup(start,index.length-start,slot);
     start=index.length;
   }
@@ -81,7 +86,8 @@ export function plateGeometry(cells:Cell[], cracks:Crack[], width:number, height
     for(let i=1;i<poly.length-1;i++){
       const b=poly[i],c=poly[i+1];
       if((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)<=1e-12)continue;
-      index.push(base,base+i,base+i+1,back,back+i+1,back+i);
+      index.push(base,base+i,base+i+1);
+      rear.push(back,back+i+1,back+i);
     }
   }
   const bounds=cells.map(cell=>{
@@ -190,4 +196,32 @@ export function plateMaterials(face:T.Material,probe:LocalReflection,sky:T.Color
     });
   }
   return [face,facet(false),facet(true)];
+}
+
+// The plate and detached pieces have parallel, outward-facing skins with
+// equal counts. A perspective eye can see at most one skin. Three calls
+// these hooks per group and eye, including for the probe camera. Keep the
+// complete range available for raycasts and for single-pass stereo.
+export function facingPlate(mesh:T.Mesh) {
+  const before=mesh.onBeforeRender,after=mesh.onAfterRender;
+  const local=new T.Vector3(),inverse=new T.Matrix4();
+  let trimmed=false;
+  mesh.onBeforeRender=function(renderer,scene,camera,g,material,group){
+    before.call(this,renderer,scene,camera,g,material,group);
+    if(!group || !(camera as T.PerspectiveCamera).isPerspectiveCamera || (camera as T.ArrayCamera).isArrayCamera ||
+      material.side!==T.FrontSide || g.drawRange.start!==0 || g.drawRange.count!==Infinity)return;
+    // Three types this argument as a Group, but passes a geometry group.
+    const span=group as unknown as T.BufferGeometry["groups"][number];
+    if(span.materialIndex!==0 && span.materialIndex!==2)return;
+    const eye=local.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse.copy(this.matrixWorld).invert());
+    if(!Number.isFinite(eye.z) || eye.z===0)return;
+    const count=span.count/2;
+    g.setDrawRange(span.start+(eye.z<0?count:0),count);
+    trimmed=true;
+  };
+  mesh.onAfterRender=function(renderer,scene,camera,g,material,group){
+    if(trimmed){g.setDrawRange(0,Infinity);trimmed=false;}
+    after.call(this,renderer,scene,camera,g,material,group);
+  };
+  return ()=>{mesh.onBeforeRender=before;mesh.onAfterRender=after;};
 }

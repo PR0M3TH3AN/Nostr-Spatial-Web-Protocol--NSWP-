@@ -1,7 +1,7 @@
 import * as T from "three";
 import type { PlateOptions } from "./plate-options.js";
 import { PlateFracture, type Cell, type Pt } from "./plate-fracture.js";
-import { plateGeometry, plateMaterials } from "./plate-geometry.js";
+import { facingPlate, plateGeometry, plateMaterials } from "./plate-geometry.js";
 import type { PlateDebris } from "./plate-debris.js";
 import type { LocalReflection } from "./local-reflection.js";
 
@@ -19,6 +19,7 @@ export class PlateWindow {
   private readonly kick=new T.Vector3();
   private readonly inverse=new T.Quaternion();
   private tests=0;
+  private unhook?:()=>void;
 
   constructor(private readonly pane:T.Mesh, private readonly debris:PlateDebris,
       probe:LocalReflection, sky:T.Color, settings:PlateOptions, makeFace:()=>T.Material) {
@@ -69,6 +70,7 @@ export class PlateWindow {
     const g=this.geometry(this.fracture.cells), s=this.pane.scale;
     g.scale(1/s.x,1/s.y,1/s.z);
     if(this.pane.geometry!==this.original)this.pane.geometry.dispose();
+    this.unhook??=facingPlate(this.pane);
     this.pane.geometry=g;
     this.pane.material=this.materials;
   }
@@ -87,6 +89,7 @@ export class PlateWindow {
     const mid=g.boundingBox!.getCenter(new T.Vector3());
     g.translate(-mid.x,-mid.y,-mid.z);
     const piece=new T.Mesh(g,this.materials);
+    facingPlate(piece);
     piece.name="forge-plate-fragment";
     piece.userData.nswpNoHit=true;
     piece.quaternion.copy(parent.quaternion);
@@ -105,6 +108,7 @@ export class PlateWindow {
     return piece;
   }
   restore() {
+    this.unhook?.();this.unhook=undefined;
     if(this.pane.geometry!==this.original)this.pane.geometry.dispose();
     this.pane.geometry=this.original;
     this.pane.material=this.face;

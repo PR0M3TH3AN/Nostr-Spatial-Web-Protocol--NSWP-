@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as T from "three";
 import { PlateFracture } from "../src/plate-fracture.js";
 import { LocalReflection } from "../src/local-reflection.js";
-import { plateGeometry, plateMaterials } from "../src/plate-geometry.js";
+import { facingPlate, plateGeometry, plateMaterials } from "../src/plate-geometry.js";
 
 function rect(x:number, y:number, right:number, top:number) {
   return [{x,y},{x:right,y},{x:right,y:top},{x,y:top}];
@@ -103,4 +103,36 @@ describe("broken plate geometry",()=>{
       expect(m.transparent).toBe(true);
     }
   });
+});
+
+it("submits one skin and one glint layer per eye, all cut edges, then restores both sides for hits",()=>{
+  const g=plateGeometry([rect(-1,-1,1,1)],[[{x:-.5,y:0},{x:.4,y:.5}]],2,2,.006);
+  const mat=new T.MeshBasicMaterial({side:T.FrontSide});
+  const mesh=new T.Mesh(g,[mat,mat,mat]);
+  mesh.scale.set(1.6,.5,.008);mesh.rotation.y=1.2;mesh.position.set(-4,5,3);mesh.updateMatrixWorld();
+  const undo=facingPlate(mesh),scene=new T.Scene();
+  const p=g.getAttribute("position");
+  expect(g.groups.map(s=>s.materialIndex)).toEqual([0,1,2]);
+  for(const z of [1,-1]){
+    const camera=new T.PerspectiveCamera();
+    camera.position.copy(mesh.localToWorld(new T.Vector3(0,0,z)));
+    camera.updateMatrixWorld();
+    for(const span of g.groups){
+      const args=[{} as T.WebGLRenderer,scene,camera,g,mat,span as unknown as T.Group] as const;
+      mesh.onBeforeRender(...args);
+      if(span.materialIndex===1)expect(g.drawRange.count).toBe(Infinity);
+      else{
+        expect(g.drawRange.count).toBe(span.count/2);
+        const end=g.drawRange.start+g.drawRange.count;
+        expect(g.drawRange.start).toBeGreaterThanOrEqual(span.start);
+        expect(end).toBeLessThanOrEqual(span.start+span.count);
+        for(let i=g.drawRange.start;i<end;i++)expect(p.getZ(g.index!.getX(i))*z).toBeGreaterThan(0);
+      }
+      mesh.onAfterRender(...args);
+      expect(g.drawRange).toEqual({start:0,count:Infinity});
+    }
+  }
+  undo();
+  expect(mesh.onBeforeRender).toBe(T.Mesh.prototype.onBeforeRender);
+  expect(mesh.onAfterRender).toBe(T.Mesh.prototype.onAfterRender);
 });
