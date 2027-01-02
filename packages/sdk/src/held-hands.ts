@@ -31,6 +31,8 @@ export function wantsHeldHands(profiles: readonly string[] | undefined): boolean
 }
 
 export interface HeldModel {
+  /** Blend toward the controller diagram without moving its tracking or its palm. */
+  guideWeight?(amount: number): void;
   /** The hand and its controller, in grip space. */
   readonly group: THREE.Group;
   /**
@@ -222,7 +224,11 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
     movedByPart(edges, at);
     return { shell, edges };
   };
-  mergedController(ctl.scene, side, look);
+  const diagram = mergedController(ctl.scene, side, look);
+  const shell = diagram.one.material as THREE.Material;
+  const edges = diagram.lines.material as THREE.Material;
+  const shellAlpha = shell.opacity, edgeAlpha = edges.opacity;
+  let weight = 1, skinAlpha = 0.55;
   const skin = rimMaterial({ color: 0x3f86ff, rim: 0x9fe8ff, opacity: 0.55, rimPower: 2.2, vertexAlpha: true });
   hand.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
@@ -279,6 +285,14 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
   let holding: { pose: string; amount: number; clip: boolean } | null = null;
   const model: HeldModel = {
     group,
+    guideWeight(amount) {
+      weight = THREE.MathUtils.clamp(amount, 0, 1);
+      diagram.fading = weight < 1;
+      diagram.one.visible = hand.scene.visible = weight > 0;
+      shell.opacity = shellAlpha * weight;
+      edges.opacity = edgeAlpha * weight;
+      skin.opacity = skinAlpha * weight;
+    },
     palm: hand.scene.getObjectByName("palm") ?? null,
     get holding() {
       return holding ? { ...holding } : null;
@@ -299,7 +313,8 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
     },
     pose(pad, solid = false, now = performance.now()) {
       // Editing can start or end with a still controller. Keep the baked wrist fade.
-      skin.opacity = solid ? 1 : 0.55;
+      skinAlpha = solid ? 1 : 0.55;
+      skin.opacity = skinAlpha * weight;
       const b = pad?.buttons ?? HELD_NOTHING;
       const a = pad?.axes ?? HELD_NOTHING;
       const trigger = b[0]?.value ?? 0;
@@ -389,7 +404,7 @@ export function buildHeldHand(ctl: Loaded, hand: Loaded, side: HeldSide, finish:
  * part each is; just before it is drawn it is given where each part is now, and the graphics card puts each point
  * there. So a part moving costs the script six matrices a draw, and nothing is written again.
  */
-function mergedController(root: THREE.Object3D, side: HeldSide, look: HeldSideDrawn["look"]): void {
+function mergedController(root: THREE.Object3D, side: HeldSide, look: HeldSideDrawn["look"]): HeldSideDrawn {
   const parts: THREE.Mesh[] = [];
   root.traverse((o) => (o as THREE.Mesh).isMesh && parts.push(o as THREE.Mesh));
   const pieces = parts.map((mesh) => ({ g: mesh.geometry, edges: ownEdges(mesh) ?? new THREE.EdgesGeometry(mesh.geometry, 35) }));
@@ -456,6 +471,7 @@ function mergedController(root: THREE.Object3D, side: HeldSide, look: HeldSideDr
   root.add(one);
   root.updateMatrixWorld(true);
   place();
+  return drawn;
 }
 
 /**

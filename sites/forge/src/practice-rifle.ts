@@ -4,6 +4,9 @@ import * as T from "three";
 import type { WorldKit } from "../../shared/world.js";
 import type { Forge } from "./forge.js";
 import { styleOf } from "./effect-style.js";
+import { practiceLights } from "./practice-lights.js";
+import { practiceStrikes } from "./practice-strikes.js";
+export { practiceHit } from "./practice-strikes.js";
 import { practiceHands } from "./practice-hands.js";
 import { Parts } from "./studio-mesh.js";
 import { readModel } from "./studio-file.js";
@@ -35,48 +38,15 @@ export function muzzleFire(fx:Forge["fx"],at:T.Vector3,way:T.Vector3,seed:number
   fx.batch.add(wisp,at,way,2,seed+43);
 }
 
-export function practiceHit(f:Forge,ray:T.Raycaster) {
-  const {fx,blockout:b,group}=f;
-  const candidates:T.Object3D[]=[...b.captureObjects()];
-  for(const [i,obj] of fx.fixtures) {
-    const s=fx.list[i];
-    if(obj.visible && obj.parent && s && ["Glass","Gate","Lift","Valve","Crate"].includes(s.kind))candidates.push(obj);
-  }
-  for(const m of group.children)if(m.visible && m.name.startsWith("forge-object-"))candidates.push(m);
-  const hit=ray.intersectObjects(candidates,false)[0];
-  if(!hit)return;
-  const origin=group.worldToLocal(ray.ray.origin.clone()),p=group.worldToLocal(hit.point.clone());
-  if(b.obstructed(f.localEye,origin) || b.obstructed(origin,p))return;
-  const direction=p.clone().sub(origin).normalize();
-  f.impact(hit.object,hit.point.clone(),origin);
-  for(const [id,obj] of fx.fixtures)if(obj===hit.object){
-    const site=fx.list[id]!;
-    if(site.kind!=="Crate" && site.kind!=="Glass" && !site.onHit)fx.hit(p,direction.clone().negate(),"Metal",undefined,false);
-    return site.kind;
-  }
-  const prop=hit.object.name.startsWith("forge-object-");
-  const normal=hit.normal?.clone() ?? hit.face?.normal.clone();
-  if(normal) {
-    const world=hit.object.matrixWorld.clone();
-    if(hit.instanceId!==undefined && hit.object instanceof T.InstancedMesh){
-      const local=new T.Matrix4();
-      hit.object.getMatrixAt(hit.instanceId,local);
-      world.multiply(local);
-    }
-    normal.applyNormalMatrix(new T.Matrix3().getNormalMatrix(world.premultiply(group.matrixWorld.clone().invert())));
-    if(normal.dot(direction)>0)normal.negate();
-  }
-  fx.hit(p,normal??direction.negate(),prop?"Metal":"Concrete",undefined,!prop);
-  return prop?"Prop":"Concrete";
-}
-
 export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   const {renderer,camera}=kit.drawnWith!;
   const parts=new Parts(true);
   parts.draw(readModel(file,true).model);
   const gun=parts.compact();
   gun.name="guard-desk-rifle";
-  const view=practiceHands(camera as T.PerspectiveCamera,gun);
+  const view=practiceHands(camera as T.PerspectiveCamera,gun,kit.playerHands!);
+  const lights=practiceLights(kit,f,which=>view.tap(which));
+  const strikes=practiceStrikes(f,kit.scene);
   const muzzle=new T.Vector3(.005,.191,-.443);
   let shots=0;
   const ray=new T.Raycaster();
@@ -84,6 +54,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   let hand=-1,desk=false,next=0;
   const available=()=>f.playing && !f.standingTest && !f.transitioning && !f.view.active && f.blockout.state.visitors?.items!=="none";
   const home=()=>{
+    lights.clear();
     view.stop();
     f.group.add(gun);
     gun.rotation.set(0,181*Math.PI/180,-Math.PI/2,"YXZ");
@@ -105,7 +76,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
       if(f.fx.display.flashLight && kit.controls.theme.motion) f.torch.flash(gun,world,ray.ray.direction);
     }
     kit.sound("press");
-    practiceHit(f,ray);
+    strikes.hit(ray);
   };
   const trigger=()=>{
     if(hand<0 || kit.editorRayBlocked?.(hand) || kit.editorPaletteOpen?.())return;
@@ -126,7 +97,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
       gun.quaternion.identity();
       view.take(false);
       controller.addEventListener("selectstart",trigger);
-      kit.controls.say("Trigger to shoot. Release grip to return the rifle.");
+      kit.controls.say("Trigger to shoot · Other hand B/Y for lights · Release grip to return");
     },
     onRelease(slot){
       renderer.xr.getController(slot).removeEventListener("selectstart",trigger);
@@ -151,12 +122,13 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
       gun.position.set(.155,-.26,-.2);
       gun.rotation.set(0,.06,0);
       view.take(true);
-      kit.controls.say("Click to shoot · Hold right mouse to aim · R reload · G return");
+      kit.controls.say("Click to shoot · Right aim · R reload · O light · P laser · G return");
     }
   };
   const key=(e:KeyboardEvent)=>{
     if(!desk || e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLElement &&
       (e.target.isContentEditable || e.target.matches("input,textarea,select"))))return;
+    if(available() && lights.key(e.code)){e.preventDefault();return;}
     if(e.code==="KeyR")view.reload();
     if(e.code==="KeyG")view.lower();
   };
@@ -172,6 +144,8 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   window.addEventListener("pagehide",e=>{
     if(e.persisted)return;
     unregister();
+    lights.clear();
+    strikes.dispose();
     view.dispose();
     canvas.removeEventListener("contextmenu",menu);
     window.removeEventListener("pointerup",up);
@@ -190,6 +164,9 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
       (desk || hand>=0 || f.localEye.distanceToSquared(gun.position)<25);
     if(hand>=0 && (!available() || !renderer.xr.isPresenting))kit.letGo(gun);
     if(desk && (!available() || renderer.xr.isPresenting))home();
+    if (available() && f.localEye.distanceToSquared(gun.position)<25) view.prepare();
+    strikes.update(dt);
     if((desk||hand>=0) && view.frame(dt,kit.controls.theme.motion))home();
+    lights.update(view.mounted,hand,desk,view.side);
   };
 }

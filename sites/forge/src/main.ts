@@ -38,6 +38,7 @@ import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
+import { forgeHands, handControls } from "./player-hands.js";
 import { startWorld } from "../../shared/world.js";
 import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
@@ -113,6 +114,7 @@ const slipping = stop ? controlHeld() : undefined;
 const label = mapLabel(() => short(runningBuild()));
 if (uxFixes.open && !window.WebGL2RenderingContext) showStartupHelp("WebGL 2 unavailable");
 else void startWorld({
+  playerHands: forgeHands,
   // Forge walls have no picture to spare for a light of the kit's: it makes this one itself (flashlight.ts).
   lampLight: false,
   lightsLamps: true,
@@ -375,6 +377,7 @@ else void startWorld({
         const testing=x10Menu ? ()=>!!display.standingTest : undefined;
         const pictureTab=x10Menu?graphics:x10Try?"travel":"forge-graphics";
         if(!x10Try)kit.controls.addSection({id:pictureTab,label:"Graphics",icon:"look"});
+        handControls(kit, pictureTab, testing);
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
         try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }

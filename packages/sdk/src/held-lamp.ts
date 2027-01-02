@@ -41,6 +41,8 @@ export interface HeldLamp {
   readonly who: string;
   /** This visitor's own. */
   readonly own: boolean;
+  /** World-owned prop carried by the viewer. Its key stays separate from the Bag. */
+  readonly firstPerson?: boolean;
   readonly on: boolean;
   /** The middle of its lens, in the world, in metres. */
   readonly at: THREE.Vector3;
@@ -74,7 +76,7 @@ export interface HeldLamps {
   /** What of it is on. */
   lit(who: string): Lit;
   /** Someone has this in hand now, by what is drawn of it; null, nothing. What was on for them is forgotten with it. */
-  hold(who: string, model: THREE.Object3D | null): void;
+  hold(who: string, model: THREE.Object3D | null, options?: { firstPerson?: boolean }): void;
   /** Turn them on or off, at once: this visitor's own press, or a world for a body of its own. What the thing hasn't got stays off. */
   set(who: string, lit: Partial<Lit>): void;
   /** Somebody else said what is on of theirs. It shows at once, or as soon as `FLASH_MS` lets it (`update`), and then as they said it last. */
@@ -208,7 +210,7 @@ export function createHeldLamps({ lights = false }: { lights?: boolean } = {}): 
     list.splice(at, 1);
     return true;
   };
-  const take = (list: OneLamp[], who: string, model: THREE.Object3D, name: string): boolean => {
+  const take = (list: OneLamp[], who: string, model: THREE.Object3D, name: string, firstPerson?: boolean): boolean => {
     const lens = lensOn(model, name);
     if (!lens) {
       // Not offered, and dark: what glows of it would be drawn all the same if its maker left it a size.
@@ -219,7 +221,7 @@ export function createHeldLamps({ lights = false }: { lights?: boolean } = {}): 
     if (glow) (glow.visible = false), glow.scale.setScalar(0);
     let rest = lampRests.get(part);
     if (!rest) lampRests.set(part, (rest = lampTurnIn(part, model, new THREE.Quaternion()).invert()));
-    const one: OneLamp = { who, own: who === "", on: false, at: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1), turned: new THREE.Quaternion(), model, part, glow, rest, room };
+    const one: OneLamp = { who, own: who === "", firstPerson, on: false, at: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1), turned: new THREE.Quaternion(), model, part, glow, rest, room };
     if (one.own) list.unshift(one);
     else list.push(one);
     place(one);
@@ -255,13 +257,13 @@ export function createHeldLamps({ lights = false }: { lights?: boolean } = {}): 
     },
     has: (who) => ({ lamp: !!of(lamps, who), laser: !!of(lasers, who) }),
     lit: litOf,
-    hold(who, model) {
+    hold(who, model, options) {
       // Taken out of their hand while it shone is a change as well: taken up again at once, it would flash.
       const said = theirs.get(who), was = litOf(who);
       if (said) said.wish = { lamp: false, laser: false };
       if (said && (was.lamp || was.laser)) said.changed = performance.now();
       const had = [lamps, lasers].map((list) => drop(list, who)).some(Boolean);
-      const has = !!model && [lights && take(lamps, who, model, LAMP_PARTS.lamp), take(lasers, who, model, LAMP_PARTS.laser)].some(Boolean);
+      const has = !!model && [lights && take(lamps, who, model, LAMP_PARTS.lamp, options?.firstPerson), take(lasers, who, model, LAMP_PARTS.laser, options?.firstPerson)].some(Boolean);
       if (had || has) changed();
     },
     set(who, lit) {

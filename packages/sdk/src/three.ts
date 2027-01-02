@@ -1069,3 +1069,4 @@ export { addCameraControls, canRecord, isPhoto, recordClip, saveFile, takePictur
 export { addTalk, lineSeconds, talkLines, talkHeardFrom, TALK_HINT, TALK_PANEL, WALK_AWAY, OPENING_MS, CLICK_AFTER_MS, ENDED_STAYS_S, type AddTalkOptions, type Talk, type TalkView, type TalkVoice } from "./talk.js";
 export { repliesUp } from "./replies-up.js";
 export { createPortalThreshold, createPortalProbe, createPortalWalk, type DoorSurface, type Contact, type Sample, type Decision, type Threshold } from "./portal-threshold.js";
+export { createStrikes, madeOf, type Strikes, type MadeOf } from "./bullets.js";

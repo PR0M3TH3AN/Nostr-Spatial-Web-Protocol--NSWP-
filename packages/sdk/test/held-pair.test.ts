@@ -111,3 +111,20 @@ describe("the two held controllers", () => {
     expect(frame().names).toEqual(["nswp-held-controllers", "LineSegments"]);
   });
 });
+
+it("splits a fading guide, skips a hidden guide, and resumes the same pair", async () => {
+  const { models, one, frame } = await hall();
+  await wait(200);
+  frame(); frame();
+  await wait(200);
+  expect(frame().names).toEqual(["nswp-held-controllers", "LineSegments"]);
+  models.right.guideWeight!(.5);
+  models.right.guideWeight!(.5);
+  expect((one(models.right).material as THREE.Material).opacity).toBeCloseTo(.08);
+  expect((one(models.left).material as THREE.Material).opacity).toBeCloseTo(.16);
+  expect(frame().names).toHaveLength(4);
+  models.right.guideWeight!(0);
+  expect(frame().names).toEqual(["nswp-held-controller", "LineSegments"]);
+  models.right.guideWeight!(1);
+  expect(frame().names).toEqual(["nswp-held-controllers", "LineSegments"]);
+});

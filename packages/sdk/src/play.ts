@@ -1386,7 +1386,7 @@ export function createPlay(o: PlayOptions): Play {
       // At rest its beam leans a little, to meet the ring; as the gun turns away from there it comes to lie along the gun.
       return new THREE.Ray(one.at.clone(), seen.level.clone().lerp(LEVEL, seen.turn).applyQuaternion(turn).applyQuaternion(one.model.getWorldQuaternion(new THREE.Quaternion())).normalize());
     }
-    if (one.own && !isPresenting() && !o.sighting?.())
+    if ((one.own || one.firstPerson) && !isPresenting() && !o.sighting?.())
       return new THREE.Ray(o.camera.getWorldPosition(new THREE.Vector3()), new THREE.Vector3(0, 0, -1).applyQuaternion(o.camera.getWorldQuaternion(new THREE.Quaternion())));
     const bullet = bulletOf(thing);
     const from = (bullet && muzzleOn(thing!, one.model)) || one.at.clone();
@@ -1439,7 +1439,7 @@ export function createPlay(o: PlayOptions): Play {
     const turned = !!lasersSeen.get(one.who)?.turn;
     const bullet = turned ? null : bulletOf(thing);
     const line = laserLine(one, thing);
-    const flatOwn = one.own && !isPresenting();
+    const flatOwn = (one.own || one.firstPerson) && !isPresenting();
     const byRing = flatOwn && !turned && !o.sighting?.();
     const far = one.own ? LASER.far : LASER.others;
     let way = straightOn(line.origin, line.direction, far);

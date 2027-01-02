@@ -98,3 +98,159 @@ describe("first person gloves",()=>{
     hands.dispose();
   });
 });
+
+describe("local reusable grips", () => {
+  it("holds a generic handle by the same logical palm across rigs and sides, with optional sleeves only on desktop", async () => {
+    const h = held(), calls: string[] = [];
+    const hands = createOwnHands(h.camera, { at: "", sleeves: true, load(name) { calls.push(name); return load(name); } });
+    const grip = { at: [.02,.076,.048], palm: [-1,0,0], fingers: [0,0,-1], close: "wrap" as const, closed: .6 };
+    const item = { ...h, grips: [grip] };
+    const palm = (await load("glove-work")).getObjectByName("palm")!.position;
+    h.model.updateMatrix();
+    const before = h.model.matrix.clone();
+    for (const look of ["work", "bulky", "bare"] as const) {
+      await hands.wear(look);
+      expect(hands.look).toBe(look);
+      for (const side of ["left", "right"] as const) {
+        hands.place({ ...item, side, tracked: true });
+        await vi.waitFor(() => expect(hands.visible(side)).toBe(true));
+        const [mesh] = visible(hands.object);
+        expect(visible(hands.object)).toHaveLength(1);
+        const geometry = mesh!.geometry, positions = geometry.getAttribute("position");
+        const ring = look === "bare" ? 20 : 28;
+        expect(geometry.index!.count / 3).toBe((look === "bare" ? 3084 : 3885) + ring);
+        const center = positions.count - 1;
+        const v = (i: number) => new THREE.Vector3().fromBufferAttribute(positions, geometry.index!.getX(i));
+        for (let i = geometry.index!.count - 3 * ring; i < geometry.index!.count; i += 3) {
+          expect(geometry.index!.getX(i)).toBe(center);
+          expect(v(i + 1).sub(v(i)).cross(v(i + 2).sub(v(i))).z).toBeGreaterThan(0);
+        }
+        const wrist = mesh!.parent!.matrix;
+        const sign = side === "left" ? -1 : 1;
+        const point = new THREE.Vector3(sign * palm.x, palm.y, palm.z).applyMatrix4(wrist);
+        expect(point.distanceTo(new THREE.Vector3(sign * .02,.076,.048))).toBeLessThan(.0001);
+        expect(wrist.determinant()).toBeCloseTo(1);
+        expect(h.model.matrix.equals(before)).toBe(true);
+      }
+    }
+    expect(calls).not.toContain("sleeve");
+    await vi.waitFor(() => {
+      hands.place(item);
+      expect(visible(hands.object)).toHaveLength(2);
+    });
+    expect(visible(hands.object).some(m => m.skeleton.bones.length === 2)).toBe(true);
+    hands.place({ ...item, tracked: true });
+    expect(visible(hands.object)).toHaveLength(1);
+    hands.sleeves = false;
+    hands.place(item);
+    expect(visible(hands.object)).toHaveLength(1);
+    expect(calls.filter(n => n === "sleeve")).toHaveLength(1);
+    hands.dispose();
+  });
+
+  it("follows a moving latch by its pinch midpoint, seeks through a glove swap and releases to support on cancel", async () => {
+    const h = held(), hands = createOwnHands(h.camera, { at: "", load });
+    const cover = new THREE.Group(), latch = new THREE.Group();
+    h.model.add(cover);
+    cover.add(latch);
+    cover.position.set(.01,.202,-.084);
+    latch.position.set(0,.015,.172);
+    const contact = { node: latch, at: [.01,0,.015], progress: .55 };
+    const item = { ...h, grips: [{at:[0,.09,.06]}, {at:[0,.09,-.06]}] };
+    const source = await load("glove-work");
+    source.updateMatrixWorld(true);
+    for (const side of ["left","right"] as const) {
+      item.side = side;
+      const other = side === "left" ? "right" : "left";
+      const supporting = () => visible(hands.object).find(m => m.name.endsWith(other))!;
+      for (const look of ["bare","bulky"] as const) {
+        await hands.wear(look);
+        hands.place(item);
+        await vi.waitFor(() => expect(hands.visible(other)).toBe(true));
+        const before = supporting().parent!.matrix.clone();
+        for (const angle of [-.35,-1.2]) {
+          cover.rotation.x = angle;
+          hands.place({ ...item, contact });
+          h.camera.updateMatrixWorld(true);
+          const tip = (digit: string) => {
+            const last = digit + "-phalanx-distal";
+            const p = source.getObjectByName(digit + "-tip")!.getWorldPosition(new THREE.Vector3());
+            source.getObjectByName(last)!.worldToLocal(p);
+            if (other === "left") p.x = -p.x;
+            return supporting().skeleton.getBoneByName(last)!.localToWorld(p);
+          };
+          const midpoint = tip("thumb").lerp(tip("index-finger"), .5);
+          const target = latch.localToWorld(new THREE.Vector3().fromArray(contact.at));
+          expect(midpoint.distanceTo(target)).toBeLessThan(.0001);
+          expect(cover.rotation.x).toEqual(angle);
+        }
+        hands.place(item);
+        expect(supporting().parent!.matrix.equals(before)).toBe(true);
+        hands.place({ ...item, contact: { ...contact, node: new THREE.Group() } });
+        expect(supporting().parent!.matrix.equals(before)).toBe(true);
+        hands.place({ ...item, support: false, contact: { ...contact, progress: 1 } });
+        expect(hands.visible(other)).toBe(false);
+      }
+    }
+    hands.dispose();
+  });
+
+  it("composes independent XR guides, keeps tracked wrists and never fades a grip", async () => {
+    const h = held(), hands = createOwnHands(h.camera, { at: "", load });
+    const left = { grip: new THREE.Group(), guide: .25, trigger: 0, squeeze: 0 };
+    left.grip.position.set(-.1,.2,-.3);
+    const right = { grip: new THREE.Group(), guide: .75 };
+    await hands.wear("work");
+    hands.place(null, 0, { left, right });
+    await vi.waitFor(() => expect(hands.visible("left")).toBe(true));
+    const mesh = (side: string) => visible(hands.object).find(m => m.name.endsWith(side))!;
+    const material = (side: string) => mesh(side).material as THREE.Material;
+    expect(material("left").opacity).toBe(.75);
+    expect(material("right").opacity).toBe(.25);
+    expect(material("left").depthTest).toBe(true);
+    const finger = (digit: string) => mesh("left").skeleton.getBoneByName(digit + "-finger-phalanx-intermediate")!.matrix.clone();
+    const index = finger("index"), middle = finger("middle");
+    const position = () => mesh("left").getWorldPosition(new THREE.Vector3());
+    const wrist = position();
+    left.trigger = 1;
+    hands.place(null, 0, { left });
+    expect(finger("index").equals(index)).toBe(false);
+    expect(finger("middle").equals(middle)).toBe(true);
+    left.squeeze = 1;
+    hands.place(null, 0, { left });
+    expect(finger("middle").equals(middle)).toBe(false);
+    left.guide = right.guide = 1;
+    hands.place({ ...h, tracked: true, support: true }, 0, { left, right });
+    expect(position().distanceTo(wrist)).toBeLessThan(.0001);
+    expect(material("right").opacity).toBe(1);
+    expect(material("left").opacity).toBe(1);
+    hands.place(null, 0, { left, right });
+    expect(visible(hands.object)).toHaveLength(0);
+    hands.place(h);
+    expect(visible(hands.object)).toHaveLength(2);
+    expect(material("left").transparent).toBe(false);
+    hands.dispose();
+  });
+
+  it("disposes superseded A-B-A responses and loads completed after teardown", async () => {
+    const h = held(), pending: Array<(f: THREE.Object3D) => void> = [];
+    const hands = createOwnHands(h.camera, { at: "", load: () => new Promise(resolve => pending.push(resolve)) });
+    const a = hands.wear("bare"), b = hands.wear("work"), current = hands.wear("bare");
+    const stale = await load("glove-bare"), late = await load("glove-work");
+    const dispose = (file: THREE.Object3D) => vi.spyOn(visible(file)[0]!.geometry, "dispose");
+    const oldDrop = dispose(stale), lateDrop = dispose(late);
+    pending[0]!(stale);
+    await a;
+    expect(oldDrop).toHaveBeenCalledOnce();
+    expect(hands.loaded).toBe(false);
+    pending[2]!(await load("glove-bare"));
+    await current;
+    expect(hands.loaded).toBe(true);
+    hands.dispose();
+    pending[1]!(late);
+    await b;
+    expect(lateDrop).toHaveBeenCalledOnce();
+    expect(hands.object.children).toHaveLength(0);
+    expect(hands.object.parent).toBeNull();
+  });
+});

@@ -159,7 +159,7 @@ const STRUCK: Record<MadeOf, { mark: number; rim: readonly [number, number, numb
 
 export interface Strikes {
   /** Something struck this, going this way. Says what it was made of. */
-  hit(hit: THREE.Intersection, way: THREE.Vector3): MadeOf;
+  hit(hit: THREE.Intersection, way: THREE.Vector3, kind?: MadeOf, particles?: boolean): MadeOf;
   update(dt: number): void;
   readonly info: { marks: number; bits: number; last: MadeOf | null; holes: BulletHoles["info"] | null };
   dispose(): void;
@@ -298,8 +298,7 @@ void main(){
 
   return {
     info,
-    hit(hit, way) {
-      const kind = madeOf(hit);
+    hit(hit, way, kind = madeOf(hit), particles = true) {
       info.last = kind;
       const what = STRUCK[kind];
       hit.object.updateWorldMatrix(true, false);
@@ -344,7 +343,7 @@ void main(){
       }
       const own = struckMaterial(hit);
       const light = lit();
-      for (const b of what.bits) for (let n = 0; n < b.n; n++) {
+      if (particles) for (const b of what.bits) for (let n = 0; n < b.n; n++) {
         const i = nextBit++ % STRIKES.bits;
         c.set(b.color);
         if (b.own && own?.color && !own.map && own.color.getHex() !== 0xffffff) c.lerp(own.color, 0.6);
@@ -360,7 +359,7 @@ void main(){
         info.bits++;
       }
       for (const a of [from, go, color, how]) a.needsUpdate = true;
-      air.visible = true;
+      if (particles) air.visible = true;
       return kind;
     },
     update(dt) {

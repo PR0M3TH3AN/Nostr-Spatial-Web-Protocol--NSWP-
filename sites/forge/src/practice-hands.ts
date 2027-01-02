@@ -3,7 +3,7 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { drawnOver, fitToSize } from "nswp-sdk/three";
-import {createOwnHands,createHeldMoves,HELD_HOLD_SHOULDER,HELD_HOLD_TOUCH,heldSize,placeInView,takesItemLight,type HeldByMe} from "nswp-sdk/own-hands";
+import {type PlayerHands,createHeldMoves,HELD_HOLD_SHOULDER,HELD_HOLD_TOUCH,heldSize,placeInView,takesItemLight,type HeldByMe} from "nswp-sdk/own-hands";
 
 const size=[.098,.275,.882] as const,grips=[{at:[.036,.087,.221]},{at:[.005,.155,-.075]}];
 const sight=new T.Vector3(-.005,-.256,-.297);
@@ -28,29 +28,27 @@ function discard(scene:T.Object3D) {
   }
 }
 
-export function practiceHands(camera:T.PerspectiveCamera,gun:T.Group){
+export function practiceHands(camera:T.PerspectiveCamera,gun:T.Group,hands:PlayerHands){
   const at=new URL("./gloves/",location.href).href;
   const model:HeldByMe={model:gun,side:"right",grips,size};
   const simple=gun.children.slice(),moves=createHeldMoves();
-  const hands=createOwnHands(camera,{at,look:"work"});
+  const support = new T.Object3D();
+  support.position.fromArray(grips[1]!.at);
+  gun.add(support);
+  let release:(()=>void)|undefined, releaseSupport:(()=>void)|undefined;
   const hip=new T.Vector3(),last=new T.Vector3(),eye=new T.Vector3(),dimensions=heldSize(size);
   let replacement:T.Object3D|undefined,mixer:T.AnimationMixer|undefined,shot:T.AnimationAction|undefined,reload:T.AnimationAction|undefined;
-  let active=false,desktop=false,leaving=false,loading=false,gone=false,aim=false,focus=0,step=0,trigger=0;
+  let active=false,desktop=false,leaving=false,loading=false,tried=false,gone=false,aim=false,focus=0,step=0,trigger=0;
   let side:"left"|"right"|undefined;
   const show=()=>{
     if(!replacement)return;
-    if(active){
-      gun.add(replacement);
-      drawnOver(replacement,desktop);
-    }else{
-      drawnOver(replacement,false);
-      replacement.removeFromParent();
-    }
-    for(const m of simple)m.visible=!active;
+    if (replacement.parent !== gun) gun.add(replacement);
+    drawnOver(replacement,active && desktop);
+    for(const m of simple)m.visible=false;
   };
   async function load(){
     if(gone||loading||replacement)return;
-    loading=true;
+    tried=loading=true;
     try{
       const {scene,animations}=await new GLTFLoader().loadAsync(at+"practice.glb");
       if(gone){discard(scene);return;}
@@ -73,18 +71,26 @@ export function practiceHands(camera:T.PerspectiveCamera,gun:T.Group){
   }
   const stop=()=>{
     active=false;aim=false;focus=0;trigger=0;side=undefined;leaving=false;
-    mixer?.stopAllAction();hands.finger(0);hands.place(null);show();
+    mixer?.stopAllAction();hands.finger(0);release?.();release=undefined;releaseSupport?.();releaseSupport=undefined;show();
   };
   return {
+    get mounted(){return active ? replacement??null : null;},
+    get side(){return side;},
+    tap(which:"lamp"|"laser"){hands.tap(which);},
+    prepare(){if(!tried && !gone)void load();},
     take(flat:boolean){
       active=true;desktop=flat;model.tracked=!flat;side=undefined;model.side="right";
       camera.getWorldPosition(last);step=0;
-      moves.take();show();void load();void hands.wear("work");
+      moves.take();show();void load();release=hands.bind(()=>replacement && (desktop||side)?model:null);
     },
     grip(hand:"left"|"right"|"none"){
       if(hand==="none"||!active||desktop)return false;
-      side=hand;
-      return !!replacement && hands.shown && model.side===hand;
+      if (side!==hand) {
+        releaseSupport?.();
+        side=hand;
+        releaseSupport=hands.actions.contactsFor(hand,gun,{support});
+      }
+      return !!replacement && hands.visible(hand) && model.side===hand;
     },
     aim(on:boolean){aim=on;},
     reload(){
@@ -119,15 +125,16 @@ export function practiceHands(camera:T.PerspectiveCamera,gun:T.Group){
       if(!motion)shot?.stop();
       mixer?.update(dt);
       model.side=side??"right";
+      model.support=desktop || hands.actions.role(side==="left"?"right":"left")==="support";
       hands.finger(aim||trigger>0?1:0);
       trigger=Math.max(0,trigger-dt);
-      hands.place(replacement && (desktop||side)?model:null,dt);
+
       return false;
     },
     stop,
     dispose(){
-      gone=true;stop();hands.dispose();delete gun.userData.nswpReload;
-      if(replacement){if(mixer)mixer.uncacheRoot(mixer.getRoot());discard(replacement);}
+      gone=true;stop();support.removeFromParent();delete gun.userData.nswpReload;
+      if(replacement){replacement.removeFromParent();if(mixer)mixer.uncacheRoot(mixer.getRoot());discard(replacement);}
     }
   };
 }

@@ -166,9 +166,12 @@ export class Flashlight {
     const sources = allowed && held ? held.lamps : [];
     const age=this.burst ? performance.now()-this.burst.at : Infinity;
     if(this.burst && age>=95)this.clearFlash();
-    const pulse=allowed && main && this.burst && !sources.some(l=>l.own && l.on) ? this.burst.lamp : undefined;
+    // World-owned first-person props share the visitor's shadow map. A dark
+    // attachment must not request two additional remote spotlights.
+    const local = sources.find(l => l.firstPerson && l.on) ?? sources.find(l => l.own) ?? sources.find(l => l.firstPerson);
+    const pulse=allowed && main && this.burst && !local?.on ? this.burst.lamp : undefined;
     const lamps=pulse ? [pulse,...sources] : sources;
-    const carried = lamps.find(l => l.own), theirs = lamps.filter(l => !l.own);
+    const carried = local, theirs = lamps.filter(l => !l.own && !l.firstPerson);
     const power=pulse ? 58*(1-T.MathUtils.smoothstep(age,16,95)) : this.power;
     this.renderer = renderer; this.lamps = lamps;
     const { stood } = this, seen = main || photo;
@@ -176,7 +179,7 @@ export class Flashlight {
     if (main && (stood.known = !!mine?.on)) { stood.at.copy(mine!.at); stood.way.copy(mine!.way); }
     const shining = theirs.filter(l => l.on);
     // One lies near, for the taking: its light is made before it is in hand, and then nothing more until it is.
-    if (!lamps.length && allowed && main && !this.prepared && (this.primeFlash || held?.nearby(across.setFromMatrixPosition(camera.matrixWorld)))) {
+    if ((!lamps.length || (local?.firstPerson && !local.on && !theirs.length && !pulse && this.primeFlash)) && allowed && main && !this.prepared && (this.primeFlash || held?.nearby(across.setFromMatrixPosition(camera.matrixWorld)))) {
       // Many tiny preparations can otherwise outlast the walk to the prop.
       // Stop after a slow step and never wait for a pending GPU program.
       const end=performance.now()+.8;

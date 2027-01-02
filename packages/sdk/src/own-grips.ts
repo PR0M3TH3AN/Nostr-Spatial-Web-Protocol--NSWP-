@@ -17,7 +17,7 @@ import * as THREE from "three";
 
 /** What the grips are read from: a Three.js renderer, or anything that answers the same questions. */
 export interface OwnGripsOptions {
-  renderer: { xr: { getControllerGrip?(i: number): THREE.Object3D; getFrame?(): XRFrame | null; getReferenceSpace?(): XRReferenceSpace | null } };
+  renderer: { xr: { getControllerGrip?(i: number): THREE.Object3D; getFrame?(): XRFrame | null; getReferenceSpace?(): XRReferenceSpace | null; getSession?(): XRSession | null } };
   /** The controllers' target rays (`renderer.xr.getController(i)`): one slot each. */
   controllers: readonly THREE.Object3D[];
   /** Where a grip with no parent is put: the visitor's rig. */
@@ -27,6 +27,14 @@ export interface OwnGripsOptions {
 }
 
 export interface OwnGrips {
+  /**
+   * What a controller's slot (three's, and the page's `controllers`) carries now. Never read by its place in the session's
+   * own list: a controller put down and taken up again comes back at the end of that list, and in the slot it had.
+   * A slot that hasn't been told what it carries takes what no other slot has, in the list's order.
+   */
+  source(slot: number): XRInputSource | undefined;
+  /** The slot of the hand on this side, or -1. */
+  slot(side: "left" | "right"): number;
   /** A hand's grip, where it is tracked: in the world, as an object to read its place and turn from. Null where not. */
   of(side: "left" | "right"): THREE.Object3D | null;
   /** Each frame in a headset, from inside the frame's own drawing: a tracked hand's grip read afresh. */
@@ -131,7 +139,18 @@ export function createOwnGrips(o: OwnGripsOptions): OwnGrips {
     const i = said >= 0 ? said : slots.every((s) => sideOf(s) === null) ? (side === "left" ? 0 : 1) : -1;
     return i >= 0 ? slots[i] : undefined;
   };
+  const carried = (i: number): XRInputSource | undefined => {
+    const list = [...(o.renderer.xr.getSession?.()?.inputSources ?? [])];
+    // One that is no longer in the session's list is carried by nobody: its controllers were taken for a moment.
+    const known = (s: (typeof slots)[number]) => (s.source && list.includes(s.source) ? s.source : undefined);
+    const own = slots[i] && known(slots[i]!);
+    if (own || !slots[i]) return own;
+    const free = list.filter((source) => !slots.some((s) => known(s) === source));
+    return free[slots.slice(0, i).filter((s) => !known(s)).length];
+  };
   return {
+    source: carried,
+    slot: (side) => slots.findIndex((_, i) => carried(i)?.handedness === side),
     of(side) {
       const s = slotOf(side);
       if (!s) return null;

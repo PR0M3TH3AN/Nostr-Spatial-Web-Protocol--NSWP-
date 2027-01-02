@@ -75,8 +75,6 @@ if (tour) {
 if (x10) {
   const folder=join(out,"gloves");
   mkdirSync(folder,{recursive:true});
-  for(const name of ["glove-work.glb","LICENSE-webxr-input-profiles.md","PROVENANCE.md"])
-    cpSync(join(root,"packages/sdk/assets/own-hands",name),join(folder,name));
   // Same authored prop, contacts and clips as the glove fitting trial. No
   // signed item, account, inventory or item script is loaded by this room.
   const model=readFileSync(join(root,"sites/items/models/c94fb049bf2d98b32bd497f7359dc45927a9ccf958847f2440a44f6c17c5629d.glb"));
@@ -319,6 +317,7 @@ const copySounds = (from, to) => {
   }
 };
 copySounds(join(root, "packages", "sdk", "sounds"), join(out, "sounds", "kit"));
+cpSync(join(root, "packages", "sdk", "assets", "own-hands"), join(out, "gloves"), { recursive: true });
 cpSync(join(root, "packages", "sdk", "assets", "hands"), join(out, "hands", "kit"), { recursive: true });
 cpSync(join(root, "packages", "sdk", "assets", "docent"), join(out, "docent", "kit"), { recursive: true });
 // Its rules, as a world's (scripts/build-sites.mjs), and its worker from itself: a trial serves these.

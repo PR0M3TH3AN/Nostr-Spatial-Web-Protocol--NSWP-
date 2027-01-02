@@ -573,3 +573,19 @@ it("keeps just the full-resolution flash tile while primed at night and frees it
   expect(day.size).toEqual([1024+tile,1024]);
   expect(day.casts).toHaveLength(2);
 });
+
+it("uses the local shadow tile for a world-held prop without claiming the Bag", () => {
+  const r = room();
+  r.lamps.hold("local-test", r.model, { firstPerson: true });
+  r.frame(150);
+  expect(r.light.prepared).toBe(true);
+  expect(r.compiled).not.toContain(3);
+  expect(r.lamps.has("").lamp).toBe(false);
+  r.lamps.set("local-test", { lamp: true });
+  r.frame();
+  expect(r.spots()).toBe(1);
+  expect(r.light.shines).toBe(true);
+  r.lamps.hold("local-test", null);
+  r.frame();
+  expect(r.light.shines).toBe(false);
+});
