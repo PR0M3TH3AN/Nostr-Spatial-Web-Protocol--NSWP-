@@ -1,5 +1,7 @@
 import { displayCages } from "./speed-exhibit.js";
 import { speedTests } from "./speed-flag.js";
+import { studioPacked } from "./studio-packed.js";
+import { getStudioTransmission, studioTransmission } from "./studio-transmission.js";
 import { fibres } from "./studio-fibres.js";
 import { buildingLayer } from "./studio-finishes.js";
 import {cage, validateCage, type Cage} from "./studio-cage.js";
@@ -112,6 +114,8 @@ function customGlaze(f:FinishLayer,m:T.MeshStandardMaterial) {
     map.generateMipmaps=map.needsUpdate=true;
   }
   m.userData.enamelBase=f.color??0x808080;
+  // Fine finishes own the normal chunk, including their headset fast path.
+  if (!isFineThing(m.name)) studioPacked(m);
 }
 function disposeSurface(m:T.MeshStandardMaterial){
   m.map?.dispose();
@@ -372,6 +376,8 @@ export class Parts {
       m.rotation.y = (p.yaw * Math.PI) / 180;
       m.updateMatrix();
     });
+    const enamelMaterial=this.surfaces.get("Enamel");
+    if (enamelMaterial) studioTransmission(enamelMaterial, getStudioTransmission(model));
     for (const [key,g] of this.edited) if (!active.has(key)){
       g.dispose();
       this.edited.delete(key);

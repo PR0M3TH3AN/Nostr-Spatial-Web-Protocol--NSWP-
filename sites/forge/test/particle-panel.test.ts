@@ -209,3 +209,30 @@ it("starts a new effect without the last one's smoke, and flies on when only a s
   expect(typeof tool.editor.key).toBe("number");
   expect(tool.view.batch.live).toBe(candle);
 });
+
+it("previews the five new effects and compares soft intersections without editing the world", async () => {
+  const { tool, root, settle, past, run } = setUp();
+  tool.open();
+  await settle();
+  for (const preset of ["Welding sparks", "Cooling embers", "Steam vent", "Underwater bubbles", "Drifting dust"]) {
+    root.find(preset, "button").press();
+    await settle();
+    expect(tool.editor.name).toBe(preset);
+    tool.frame(1 / 60);
+    expect(tool.view.batch.live).toBeGreaterThan(0);
+  }
+  expect(root.textContent).toContain("KiB/frame");
+  const toggle = root.find("Soft intersections", "button");
+  const old = tool.soft;
+  toggle.press();
+  expect(tool.soft).toBe(!old);
+  expect(toggle.getAttribute("aria-pressed")).toBe(String(!old));
+  run("soft");
+  expect(tool.soft).toBe(old);
+  const lit = tool.litSmoke;
+  root.find("Scene lighting for smoke","button").press();
+  expect(tool.litSmoke).toBe(!lit);
+  run("litSmoke");
+  expect(tool.litSmoke).toBe(lit);
+  expect(past).toHaveLength(0);
+});

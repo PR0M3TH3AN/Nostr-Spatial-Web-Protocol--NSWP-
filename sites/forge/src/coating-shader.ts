@@ -1,3 +1,4 @@
+import { allPatterns, WallPatterns, wallImage, wallOctave, wallStack, wallWarp } from "./wall-patterns.js";
 import {mirrorThings} from "./mirror-light.js";
 import {closeUp} from "./studio-limits.js";
 import {Shade} from "./shade.js";
@@ -22,15 +23,18 @@ const cornerRows = (receiver: string) => pixelWork.finishRows && receiver !== "g
 // sampled. Base paints still blend continuously under the detail layer.
 export class CoatingShader {
   readonly fine = closeUp() ? new FineWalls() : undefined;
+  readonly walls = new WallPatterns();
   // At .24 repeats per metre the cabin's 128 px grain has a 32.55 mm
   // pitch. Differentiating that bilinear height gives rectangular facets.
   // Retire this coarse grain up close, keeping all authored layer normals.
-  get closeLayers() {
+  get closeLayers() { return this.wallLayers(true); }
+  wallLayers(fine: boolean, mask = allPatterns) {
+    if (!fine) return layerSource("", mask);
     const bed = this.fine?.close.on ? `
     if(styleId<1.5 && closeMortar.x>=0. && closeSheets)
       forgeHeight-=.0016*closeMortar.x*closeParts.y*fineWeight*coatWeight${CloseUp.depthScale};
     ` : "";
-    return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;" + bed);
+    return layerSource("if(boards && k.x<.5)detail*=1.-fineClose;" + bed, mask);
   }
   wallNormal(fine:boolean,dressed:boolean) {
     // Keep the unpolished response through the fade, including imported
@@ -88,6 +92,7 @@ export class CoatingShader {
     this.fine?.coats.clear();
     this.fine?.apply(p);
     this.atlas.apply(p);
+    this.walls.apply(p, !!this.fine);
     this.sky.value = horizon ?? new T.Color(0xbbd7ef);
     this.active.value = false;
     this.groundActive = false;
@@ -165,7 +170,7 @@ export class CoatingShader {
       }
       ${at}`);
   }
-  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, receiver: "ground" | "building" | "traced" = "ground", laid = false, plainGround = false) {
+  bind(shader: T.WebGLProgramParametersWithUniforms, grain: T.Texture, receiver: "ground" | "building" | "traced" = "ground", laid = false, plainGround = false, mask = allPatterns) {
     this.shade.bind(shader, undefined, laid ? "laid" : receiver);
     Object.assign(shader.uniforms, this.reflection?.uniforms,this.maps.uniforms, {
       coatStack: this.atlas.texture,
@@ -189,6 +194,15 @@ export class CoatingShader {
     const sky=this.reflection?"localReflection(vViewPosition,normal,finishLight.x,coatSky,outgoingLight)":"coatSky";
     const reflect=preview||mirrorThings ? "if(finishLight.z>0.)" : "";
     const specular=skip?"if(finishLight.y!=0.)":`vec3 halfV=${half};\n       float shine=${shine};\n       `;
+    // Preserve the original descending comparisons for exactly the patterns
+    // the table can select. Grain (0) takes the unmodified g.g below.
+    let first = true;
+    const pattern = (id: number, body: string) => {
+      if (!(mask & (1 << id))) return "";
+      const branch = first ? "if" : "else if";
+      first = false;
+      return `${branch}(k.x>${id === 1 ? ".5" : id - .5})${body}`;
+    };
     shader.fragmentShader =
       `
      ${this.reflection?(receiver==="ground"?roomGroundGLSL:reflectionGLSL):""}
@@ -197,7 +211,7 @@ export class CoatingShader {
      // for a whole fragment program, and the walls of a lit room no longer fitted there.
      // The tile a visitor drew is in the same picture, under them: a wall already uses as many pictures as it may.
      uniform highp sampler2D coatTable;
-     float coatTileAt(vec2 uv,int level){
+     ${mask & wallImage ? `float coatTileAt(vec2 uv,int level){
        int last=(16>>level)-1;
        vec2 q=uv*float(last+1)-.5,f=fract(q);
        ${pixelWork.tileReads ? `ivec2 a=(ivec2(floor(q))&last)+(level==0?ivec2(${tileRows[0]}):level==1?ivec2(${tileRows[1]}):ivec2(${tileRows[2]}));
@@ -210,32 +224,32 @@ export class CoatingShader {
        int low=int(level);
        ${pixelWork.tileReads ? "if(level<=0.)return coatTileAt(uv,0);" : ""}
        return mix(coatTileAt(uv,low),coatTileAt(uv,min(low+1,2)),level-float(low));
-     }
+     }` : ""}
      ${cornerRows(receiver) ? `flat varying vec4 coatKnobs,coatLight,coatPattern,coatTint;flat varying vec2 coatFreq;
      vec4 coatRow(int kind,int slotId){return kind==0?coatKnobs:kind==1?coatLight:kind==2?coatPattern:kind==3?coatTint:vec4(coatFreq,0.,0.);}` :
      "vec4 coatRow(int kind,int slotId){return texelFetch(coatTable,ivec2(max(slotId,0),kind),0);}"}
      uniform vec3 coatSky;
      uniform sampler2D coatNoise;
      ${plainGround ? "const bool coatOn=false;" : "uniform bool coatOn;"}
-     uniform highp sampler2DArray coatStack;
-     uniform float coatReady[${slots.length}];
+     ${mask & wallStack ? `uniform highp sampler2DArray coatStack;
+     uniform float coatReady[${slots.length}];` : ""}
      ${closest ? "vec2 closeMortar=vec2(-1.,0.);" : ""}
      float coatDetail(vec2 uv, vec4 k,int slotId){
        vec4 m=coatRow(2,slotId);
        vec2 freq=coatRow(4,slotId).xy;
        uv=mat2(m.x,m.y,-m.y,m.x)*uv*k.y+vec2(17.,41.)*m.z;
-       if(m.w>0.)uv+=(texture2D(coatNoise,uv*.097).rg-.5)*m.w*2.;
+       ${mask & wallWarp ? "if(m.w>0.)uv+=(texture2D(coatNoise,uv*.097).rg-.5)*m.w*2.;" : ""}
        vec2 dx=dFdx(uv),dy=dFdy(uv);
        float footprint=length(abs(dx)+abs(dy));
        if(footprint>=.32)return 0.;
-       vec2 g=${preview ? "k.x>11.5 ? vec2(0.) : " : ""}textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
+       vec2 g=${preview && (mask & wallImage) ? "k.x>11.5 ? vec2(0.) : " : ""}textureGrad(coatNoise,uv*.24,dx*.24,dy*.24).rg;
        float f=g.g;
-       if(k.x>11.5)f=coatTile(uv,dx,dy);
-       else if(k.x>10.5){
+       ${pattern(12, "f=coatTile(uv,dx,dy);")}
+       ${pattern(11, `{
          float board=fract(floor(uv.y*4.)*.618);
          vec2 cut=.5-abs(fract(vec2(uv.x+board,uv.y*4.))-.5);
          f=smoothstep(0.,.0625,min(cut.x*4.,cut.y))*(.5+.22*board+.19*sin(uv.y*76.+g.r*5.+20.*board)+.08*g.g);
-       }else if(k.x>9.5){
+       }`)}${pattern(10, `{
          vec2 cell=uv*vec2(2.,4.);
          cell.x+=floor(cell.y)*.5;
          vec2 joint=abs(fract(cell)-.5);
@@ -243,17 +257,17 @@ export class CoatingShader {
          float seam=max(joint.x*2.-.5,joint.y)+.009*(g.g-.5)+.006*sin(uv.x*93.+uv.y*117.);
          closeMortar=vec2(smoothstep(.414,.47,seam),1.-smoothstep(0.,.023,abs(seam-.422)));` : ""}
          f=(1.-smoothstep(.414,.47,max(joint.x*2.-.5,joint.y)))*(.72+.23*fract(dot(floor(cell),vec2(.718,.419)))+.05*g.g);
-       }
-       else if(k.x>8.5)f=1.-abs(g.r+g.g*.35-.67)*2.;
-       else if(k.x>7.5)f=smoothstep(.05,.48,length(fract(uv*2.+g*.44)-.5));
-       else if(k.x>6.5)f=.5+.46*sin(length(uv*vec2(1.,.22))*32.+g.r*6.);
-       else if(k.x>5.5)f=.5+.48*sin(uv.x*8.+g.r*12.+g.g*2.);
-       else if(k.x>4.5)f=abs(g.r-.5)*2.4+.23*g.g;
-       else if(k.x>3.5)f=g.r;
-       else if(k.x>2.5)f=1.-smoothstep(.35,.54,length(fract(uv*3.+g*.15)-.5));
-       else if(k.x>1.5)f=.5+.42*sin(uv.y*29.+g.r*5.);
-       else if(k.x>.5)f=smoothstep(.005,.09,abs(g.r-.5+.06*(g.g-.5)))*.87;
-       if(freq.y>0.)f+=(textureGrad(coatNoise,uv*.93,dx*.93,dy*.93).r-.5)*freq.y;
+       }`)}
+       ${pattern(9, "f=1.-abs(g.r+g.g*.35-.67)*2.;")}
+       ${pattern(8, "f=smoothstep(.05,.48,length(fract(uv*2.+g*.44)-.5));")}
+       ${pattern(7, "f=.5+.46*sin(length(uv*vec2(1.,.22))*32.+g.r*6.);")}
+       ${pattern(6, "f=.5+.48*sin(uv.x*8.+g.r*12.+g.g*2.);")}
+       ${pattern(5, "f=abs(g.r-.5)*2.4+.23*g.g;")}
+       ${pattern(4, "f=g.r;")}
+       ${pattern(3, "f=1.-smoothstep(.35,.54,length(fract(uv*3.+g*.15)-.5));")}
+       ${pattern(2, "f=.5+.42*sin(uv.y*29.+g.r*5.);")}
+       ${pattern(1, "f=smoothstep(.005,.09,abs(g.r-.5+.06*(g.g-.5)))*.87;")}
+       ${mask & wallOctave ? "if(freq.y>0.)f+=(textureGrad(coatNoise,uv*.93,dx*.93,dy*.93).r-.5)*freq.y;" : ""}
        return clamp((f-.5)*freq.x,-.5,.5)*(1.-smoothstep(.045,.32,footprint));
      }
    ` +
@@ -271,7 +285,7 @@ export class CoatingShader {
       );
   }
 }
-function layerSource(near="") { return `
+function layerSource(near="", mask=allPatterns) { return `
   vec4 finishLight=vec4(0.);
   if(coatOn){
     vec4 k=coatRow(0,coatSlot);
@@ -282,7 +296,7 @@ function layerSource(near="") { return `
     diffuseColor.rgb=mix(diffuseColor.rgb,tint.rgb,tint.w*coatWeight*clamp(.5+detail,0.,1.)*k.z);
     diffuseColor.rgb*=1.+detail*k.z;
     forgeHeight+=detail*k.w;
-    vec2 uvStack=coatUV*.25*k.y;
+    ${mask & wallStack ? `vec2 uvStack=coatUV*.25*k.y;
     vec2 dxStack=dFdx(coatUV)*.25*k.y,dyStack=dFdy(coatUV)*.25*k.y;
     if(coatReady[coatSlot]>.5){
       float slice=float(2*coatSlot);
@@ -292,7 +306,7 @@ function layerSource(near="") { return `
       diffuseColor.rgb=diffuseColor.rgb*(1.-pigment.a*coverage)+pigment.rgb*coverage*coatShade;
       forgeHeight+=((response.r-.5)*.027-detail*k.w*pigment.a)*coverage;
       finishLight.xyz=mix(finishLight.xyz,response.gba*vec3(1.,coatWeight,coatWeight),stackWeight);
-    }
+    }` : ""}
   }
 `;
 }

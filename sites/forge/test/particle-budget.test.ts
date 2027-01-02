@@ -1,3 +1,4 @@
+import { setSoftParticles } from "../src/particle-contacts.js";
 import * as T from "three";
 import { it, expect } from "vitest";
 import { capacity, Particles, birthFraction, particleFade, particleScale } from "../src/particles.js";
@@ -150,6 +151,12 @@ it("draws what the engine always had with the small shader, and takes the big on
   const batch = new Particles(), small = batch.mesh.material as T.ShaderMaterial, at = new T.Vector3();
   for (const burst of bursts) for (const layer of styleOf({}, burst).layers) batch.add(layer, at);
   batch.tick(.001, 0, 0);
+  const feathered = batch.mesh.material as T.ShaderMaterial;
+  expect(feathered.defines?.EVERY_LOOK).toBeUndefined();
+  expect(feathered.uniforms.styles).toBeUndefined();
+  expect(feathered.uniforms.fgDepth).toBeDefined();
+  setSoftParticles(false);
+  try { batch.tick(0,0,0); } finally { setSoftParticles(true); }
   expect(batch.mesh.material).toBe(small);
   expect(small.defines?.EVERY_LOOK).toBeUndefined();
   const fire = styleOf({}, "Fire").layers[0];

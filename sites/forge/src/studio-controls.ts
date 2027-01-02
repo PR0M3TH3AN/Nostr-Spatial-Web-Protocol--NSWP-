@@ -8,6 +8,8 @@ export type StudioSlider = Slider & {
   studio?: {
     min: number;
     unit: string;
+    /** Integer steps in one displayed unit, e.g. 100 for hundredths of a millimetre. */
+    stepsPerUnit?: number;
     reset?: () => number;
     choices?: () => readonly string[];
     segments?: boolean;

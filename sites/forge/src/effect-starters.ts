@@ -47,4 +47,29 @@ export const starters: Starter[] = [
       layer({ title: "Smoke", look: "Cloud", shape: "Ball", area: 300, lift: 450, rate: 4, life: 2600, speed: 900, drag: 60, puff: 3000, delay: 180, start: 240, end: 560, tint: 0x4a443f, fade: 0x8b8580, opacity: 55, wind: 60, fadeIn: 12, ragged: 140 }),
       layer({ title: "Sparks", shape: "Ball", area: 150, lift: 350, rate: 26, life: 1300, speed: 6200, drag: 25, gravity: -7, puff: 3000, start: 26, end: 8, tint: 0xfff0b0, fade: 0xff6a1a, glow: 90, trail: 60, floor: "Bounce", bounce: 45 }),
     ] } },
+  { name: "Welding sparks", recipe: {
+    ...layer({ title: "Hot spray", shape: "Cone", spread: 90, lift: 240, rate: 95, life: 760, speed: 3700, gravity: -9, drag: 12,
+      start: 26, end: 8, tint: 0xfff5c4, mid: 0xffb64a, fade: 0xe52b04, glow: 95, trail: 32, floor: "Bounce", bounce: 28, twinkle: 22 }),
+    light: { tint: 0x9aceff, power: 14, height: 24, reach: 19, flicker: 160, pace: 100 },
+    also: [
+      layer({ title: "Arc", look: "Star", lift: 240, rate: 24, life: 160, speed: 110, start: 270, end: 160, spin: 160, tint: 0xeafaff, fade: 0x447fff, glow: 100, varySize: 40 }),
+      layer({ title: "Fumes", look: "Cloud", lift: 270, rate: 7, life: 1600, speed: 780, gravity: 1, drag: 70, wind: 32, start: 90, end: 390, tint: 0xbfd6f2, fade: 0x607383, opacity: 18, fadeIn: 18, wander: 12, seed: 47 }),
+    ] } },
+  { name: "Cooling embers", recipe: {
+    ...layer({ title: "Live coals", shape: "Disc", area: 360, lift: 32, rate: 25, life: 1800, speed: 8, start: 100, end: 42, varySize: 52,
+      tint: 0xffbe51, mid: 0xe0370c, fade: 0x531407, opacity: 89, glow: 62, fadeIn: 9, fadeOut: 42, twinkle: 26 }),
+    also: [layer({ title: "Cinders", shape: "Cone", area: 260, lift: 40, spread: 25, rate: 18, life: 1800, speed: 1080, drag: 32, wind: 40, swirl: 68,
+      wander: 26, start: 31, end: 8, tint: 0xffd97c, mid: 0xff6c27, fade: 0xb51305, glow: 96, fadeIn: 5, twinkle: 54, seed: 11 })] } },
+  { name: "Steam vent", recipe: {
+    ...layer({ title: "Vapour", shape: "Cone", look: "Cloud", area: 35, spread: 14, rate: 18, life: 1600, speed: 1850, drag: 56, wind: 38, wander: 14,
+      start: 120, end: 640, varySize: 25, ragged: 124, tint: 0xe3f8ff, fade: 0xa5bcca, opacity: 30, fadeIn: 12 }),
+    also: [layer({ title: "Jet", shape: "Cone", area: 20, spread: 9, rate: 24, life: 370, speed: 2100, start: 70, end: 210,
+      tint: 0xf8fffc, fade: 0xd7e7fa, opacity: 40, fadeIn: 4, seed: 12 })] } },
+  { name: "Underwater bubbles", recipe: {
+    ...layer({ title: "Bubbles", look: "Bubble", shape: "Cone", area: 110, spread: 9, rate: 11, life: 2900, speed: 680, drag: 9, wind: 9, wander: 20,
+      start: 46, end: 140, varySize: 63, tint: 0x9fe6fa, fade: 0xe6faff, opacity: 88, fadeIn: 10, fadeOut: 22, twinkle: 19 }),
+    also: [layer({ title: "Fine bubbles", look: "Bubble", shape: "Cone", area: 140, spread: 16, rate: 23, life: 1700, speed: 520, wander: 18,
+      start: 14, end: 49, varySize: 40, tint: 0x69c9ec, fade: 0xb5f1ff, opacity: 68, fadeIn: 7, fadeOut: 44, seed: 14 })] } },
+  { name: "Drifting dust", recipe: layer({ title: "Motes", shape: "Box", area: 1680, high: 1350, lift: 200, rate: 15, life: 7000, speed: 44, aim: 180,
+    wind: 5, wander: 7, start: 26, end: 19, varySize: 70, tint: 0xffedc4, fade: 0xc5a575, opacity: 65, fadeIn: 21, fadeOut: 35, twinkle: 73 }) },
 ];

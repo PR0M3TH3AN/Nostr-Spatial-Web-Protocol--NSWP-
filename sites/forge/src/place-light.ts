@@ -736,27 +736,41 @@ export class PlaceLight {
     this.send();
   }
 
+  // One exact decode per possible byte instead of up to 144 powers per sprite.
+  private static readonly airLight = Float64Array.from({ length: 256 }, (_, byte) => placeOpen(byte));
   /**
    * The light of the air at a point of the place, for things its own programs don't draw (sdk item-light.ts): six colours,
-   * +x, -x, +y, -y, +z, -z, as they are now, and the part of them that comes from the room's main lamp. The same numbers
-   * the walls' programs read, mixed between the eight cells around the point. The room it is in, or -1.
+   * +x, -x, +y, -y, +z, -z, as they are now, and optionally the part of them that comes from the room's main lamp.
+   * The room it is in, or -1. Finished rooms exclude exterior lamp-only volumes and rooms returned to live lighting.
    */
-  air(at: { x: number; y: number; z: number }, light: Float32Array, lamp: Float32Array) {
-    const m = this.shown, p = [at.x, at.y, at.z];
-    const room = m ? m.book.rooms.findIndex(r => p.every((v, k) => v >= r.min[k]! && v <= r.max[k]!)) : -1;
-    if (!m || room < 0) return -1;
-    const r = m.book.rooms[room]!, [W, H] = m.book.air, data = m.sky.image.data as unknown as Uint8Array, now = this.uniforms.fgPlaceLamp.value[room]!.w;
-    const q = p.map((v, k) => Math.min(r.air[k]! - 1, Math.max(0, (v - r.min[k]!) / (r.max[k]! - r.min[k]!) * r.air[k]! - .5)));
-    light.fill(0); lamp.fill(0);
+  air(at: { x: number; y: number; z: number }, light: Float32Array, lamp?: Float32Array, finishedOnly = false) {
+    const m = this.shown;
+    if (!m) return -1;
+    const { x, y, z } = at, rooms = m.book.rooms;
+    let room = 0;
+    for (; room < rooms.length; room++) {
+      const r = rooms[room]!;
+      if (x >= r.min[0] && x <= r.max[0] && y >= r.min[1] && y <= r.max[1] && z >= r.min[2] && z <= r.max[2]) break;
+    }
+    const r = rooms[room];
+    if (!r || (finishedOnly && (r.around || !this.highs[room]!.w))) return -1;
+    const W = m.book.air[0], H = m.book.air[1], data = m.sky.image.data as unknown as Uint8Array;
+    const now = this.uniforms.fgPlaceLamp.value[room]!.w, decode = PlaceLight.airLight;
+    const qx = Math.min(r.air[0] - 1, Math.max(0, (x - r.min[0]) / (r.max[0] - r.min[0]) * r.air[0] - .5));
+    const qy = Math.min(r.air[1] - 1, Math.max(0, (y - r.min[1]) / (r.max[1] - r.min[1]) * r.air[1] - .5));
+    const qz = Math.min(r.air[2] - 1, Math.max(0, (z - r.min[2]) / (r.max[2] - r.min[2]) * r.air[2] - .5));
+    const ix = Math.floor(qx), iy = Math.floor(qy), iz = Math.floor(qz);
+    const first = r.airAt[0] + ix + W * (r.airAt[1] + iy + H * (r.airAt[2] + iz)), stride = W * H * r.air[2];
+    light.fill(0); lamp?.fill(0);
     for (let corner = 0; corner < 8; corner++) {
-      let share = 1;
-      const cell = q.map((v, k) => { const low = Math.floor(v), on = corner >> k & 1; share *= on ? v - low : 1 - v + low; return r.airAt[k]! + low + on; });
+      const share = (corner & 1 ? qx - ix : 1 - qx + ix) * (corner & 2 ? qy - iy : 1 - qy + iy) * (corner & 4 ? qz - iz : 1 - qz + iz);
       if (share <= 0) continue;
+      const cell = first + (corner & 1) + W * ((corner >> 1 & 1) + H * (corner >> 2));
       for (let way = 0; way < 6; way++) {
-        const o = 4 * (cell[0]! + W * (cell[1]! + H * (cell[2]! + way * r.air[2]!))), part = data[o + 3]! / 255;
+        const o = 4 * (cell + way * stride), part = data[o + 3]! / 255;
         for (let c = 0; c < 3; c++) {
-          const v = share * placeOpen(data[o + c]!);
-          lamp[3 * way + c]! += v * part * now;
+          const v = share * decode[data[o + c]!]!;
+          if (lamp) lamp[3 * way + c]! += v * part * now;
           light[3 * way + c]! += v * (part * now + 1 - part);
         }
       }

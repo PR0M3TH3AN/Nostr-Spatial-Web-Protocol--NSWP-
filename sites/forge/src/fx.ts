@@ -1,3 +1,4 @@
+import { ParticleLight, particleLightingEnabled } from "./particle-light.js";
 import { readVan, type Van } from "./van-placement.js";
 import { reflectionVan, vanSite } from "./van-probe.js";
 import { FireEnvelope, lightGain } from "./light-lod.js";
@@ -45,6 +46,7 @@ export class Workshop {
   readonly probe = new LocalReflection();
   readonly root = new T.Group();
   readonly batch = new Particles();
+  private particleLight = new ParticleLight();
   draft = site("Emitter");
   selected = -1;
   testing = false;
@@ -606,7 +608,7 @@ export class Workshop {
         const valve = s.kind === "Valve";
         const mesh = new T.Mesh<T.BufferGeometry, T.Material>(
           valve ? (sharedWheel ??= wheel()) : new T.PlaneGeometry(),
-          valve ? new T.MeshBasicMaterial() : finish(this.probe, this.b.water.sky, this.kit.glass ?? glazing, light),
+          valve ? new T.MeshBasicMaterial() : finish(this.probe, this.b.water.sky, this.kit.glass ?? glazing, light, false, this.time),
         );
         mesh.position.copy(point);
         mesh.rotation.y = (s.yaw * Math.PI) / 180;
@@ -959,6 +961,9 @@ export class Workshop {
       } else m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);
     }
     if (!holdMotion && playing && this.motions.length) for (let ch = 1; ch <= 16; ch++) this.report(ch, this.phases[ch]);
+    this.batch.lighting = particleLightingEnabled() ? this.particleLight.set(
+      this.b.roomFill, this.b.roomSun, this.b.roomLamps, this.model.scale.x, this.b.coatings.shade.rooms, this.lamp, this.glow,
+    ) : undefined;
     this.batch.configureView(camera);
     if (this.paused) {
       this.batch.tick(0, 0, 0);

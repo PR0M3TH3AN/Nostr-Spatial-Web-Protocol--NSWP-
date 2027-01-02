@@ -192,6 +192,8 @@ export function readDraft(raw: string, world = false) {
 type Snapshot = { restoreEdit?: () => void; model: Model; index: number; name: string; source: string; line: number; left?: number; choice?: true };
 export class Draft {
   model = lantern();
+  /** Local preview settings live outside the model and the undo record. */
+  onEdited?: (before: Model, after: Model) => void;
   index = 0;
   /** What the thing is called; "" until somebody names it. It is no part of the model (studio-names.ts). */
   name = "";
@@ -352,6 +354,7 @@ export class Draft {
       const source = origins.get(next.parts[index]);
       if (source) this.births.set(part, this.birth(source));
     });
+    this.onEdited?.(this.model, checked);
     this.step();
     this.model = checked;
     this.index = i ?? this.index;

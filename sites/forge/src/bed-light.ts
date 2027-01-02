@@ -1,3 +1,4 @@
+import { causticLens } from "./water-glass-options.js";
 import * as T from "three";
 import type {Blockout} from "./blockout.js";
 import {weatherTile} from "./weathering.js";
@@ -41,6 +42,7 @@ function cover(m:number[],x:number,z:number,right:number,back:number){
 }
 export class BedLight {
   readonly uniforms={
+    causticLens,
     bedSun:{value:new T.Vector4(0,1,0,0)},
     bedEye:{value:new T.Vector3()},
     bedCover:{value:new T.Matrix4()},
@@ -108,6 +110,7 @@ export class BedLight {
 }
 
 export const bedLightPars=bedLightBuild?`
+uniform bool causticLens;
 uniform vec4 bedSun,bedShade;
 uniform vec3 bedEye;
 uniform mat4 bedCover;
@@ -140,7 +143,7 @@ float bedNet(vec2 site,float time,float down,float pixels,float lens){
   return clamp(max(0.,1./(area+blur)-.62)*.47*much+.5*max(0.,-lens),0.,1.);
 }
 // The last one is the share of the bed that the water lets through and the mirror leaves.
-float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,float foam,float clearWater,float pixels,float through,bool roof){
+float bedBeam(vec3 point,vec3 view,vec3 facet,float depth,vec3 clocks,float foam,float clearWater,float pixels,float through,bool roof){
   vec3 delta=point-bedEye;
   float range2=dot(delta,delta);
   if(bedSun.w+waterLamps[0].w<=0. || range2>=225. || view.y<=.19 || depth<=.07 || depth>=6. ||
@@ -150,13 +153,22 @@ float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,float foam,float clea
   // Project along the eye ray through the transparent sheet. Check
   // the depth at the predicted bed before correcting the intercept.
   vec2 ray=view.xz/view.y;
+  // Bend only the bed's light pattern. Reuse the water normal and the same
+  // depth query. No second scene, color copy or sampling across eyes.
+  float bend=0.;
+  if(causticLens && depth<3.6){
+    vec3 path=refract(-view,facet,1./1.333);
+    bend=smoothstep(.06,.25,dot(view,facet))*smoothstep(.07,.24,depth)*(1.-smoothstep(1.4,3.6,depth))*
+      smoothstep(.15,.45,-path.y)*(1.-smoothstep(.06,.15,pixels));
+    ray=mix(ray,path.xz/min(-.15,path.y),bend);
+  }
   vec2 guess=point.xz-ray*depth;
   vec2 there=textureLod(shoreMap,guess/waterSpan+.5,0.).rg;
   float down=there.x*8.-.25+lift;
   float mismatch=abs(depth-down)/max(.26,depth);
   if(mismatch>=.52 || down<=.07 || down>=6. || there.y<=.012)return 0.;
   vec2 hit=point.xz-ray*down;
-  vec3 toBed=delta-view*(down/view.y);
+  vec3 toBed=causticLens?delta-vec3(ray.x,1.,ray.y)*down:delta-view*(down/view.y);
   range2=max(range2,dot(toBed,toBed));
   if(max(abs(hit.x),abs(hit.y))>=waterSpan*.5 || range2>=225.)return 0.;
   float openSky=roof?0.:bedSun.w*smoothstep(.87,.987,direct);
@@ -189,14 +201,16 @@ float bedBeam(vec3 point,vec3 view,float depth,vec3 clocks,float foam,float clea
   // Never mix the two clocks, only the light of both.
   float net=clocks.z<1.?bedNet(site,clocks.x,down,pixels,lens):0.;
   if(clocks.z>0.)net=mix(net,bedNet(site,clocks.y,down,pixels,lens),clocks.z);
+  // Concentrate the highlights, leaving dim cells, foam and shore alone.
+  if(bend>0.)net*=1.+bend*.76*smoothstep(.12,.86,net);
   return gain*net;
 }
 `:"";
 
 export const bedLightApply=bedLightBuild?`
         float through=(1.-mirror)*(1.-absorb);
-        if(!submerged && bedSun.w+waterLamps[0].w>0. && bank<.72 && cascade<.2){
-          float beam=bedBeam(p,v,depth,vec3(seconds,riverTime,channelMix),foam,optics.x,length(abs(chopDx)+abs(chopDy))*.727,through,roof);
+        if(localLight>0. && !submerged && bedSun.w+waterLamps[0].w>0. && bank<.72 && cascade<.2){
+          float beam=bedBeam(p,v,facet,depth,vec3(seconds,riverTime,channelMix),foam,optics.x,length(abs(chopDx)+abs(chopDy))*.727,through,roof);
           // The water is a transparent layer. Scale the contribution by
           // transmission and the local dye to keep it below the reflection.
           // It brightens what is there, so the bed keeps its color.

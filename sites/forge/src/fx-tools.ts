@@ -1,3 +1,4 @@
+import { setWaterGlass, waterGlassOn } from "./water-glass-options.js";
 import {effectAxes} from "./transform-selection.js";
 import { traceLabel } from "./play-rules.js";
 import type { UiAction } from "nswp-sdk/ui";
@@ -1178,6 +1179,9 @@ export function effectTools(
     () => glass().tint,
     (tint) => tune({ glass: { ...glass(), tint } }),
   );
+  for (const [key,label] of [["wet","Rain beads"],["thick","Thick edges"],["fracture","Cracked glass"]] as const)
+    row("glass-"+key, () => label+" · "+(waterGlassOn(key)?"On":"Off")+" · This device",
+      () => setWaterGlass(key,!waterGlassOn(key)), undefined, () => waterGlassOn(key));
   group = "Light";
   const shade = () => fx.palette.shade ?? { indoor: 92, trees: 68 };
   for (const key of ["indoor", "trees"] as const)

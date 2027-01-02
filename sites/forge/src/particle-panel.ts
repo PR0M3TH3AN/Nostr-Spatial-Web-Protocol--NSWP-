@@ -52,9 +52,9 @@ export const particleStyle = (wide: string) => `
   .bar select{background:none;border:0;border-radius:7px;padding:0 6px;cursor:pointer}
   .bar option{background:#202020}
   .shelf{display:flex;gap:4px;padding:8px 10px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#666 transparent;background:#202020;border-top:1px solid #424242}
-  .shelf button{flex:none;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;width:80px;padding:4px;border-radius:8px;font-size:12px;line-height:1.2}
-  .shelf i{display:grid;place-items:center;width:72px;height:46px;border-radius:5px;background:#121316}
-  .shelf span{max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shelf button{flex:none;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;min-width:80px;padding:4px;border-radius:8px;font-size:12px;line-height:1.2}
+  .shelf i{display:grid;place-items:center;width:100%;height:46px;border-radius:5px;background:#121316}
+  .shelf span{max-width:144px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .shelf button[aria-pressed=true]{background:#eee;color:#181818}
   .shelf hr{flex:none;width:1px;margin:4px 6px;border:0;background:#4a4a4a}
   .side{display:flex;flex-direction:column;min-height:0;background:#202020}
@@ -68,6 +68,9 @@ export const particleStyle = (wide: string) => `
   .cost div i{display:block;height:100%;width:100%;transform-origin:left;background:#8fd694}
   .cost b{color:#f1f1f1;font-weight:650}
   .cost[data-level=Heavy] i{background:#ffc46b}.cost[data-level="Too heavy"] i{background:#ff8f7e}.cost[data-level="Too heavy"] b{color:#ff9d8f}
+  .cost .live{display:block;margin-top:4px;font-variant-numeric:tabular-nums}
+  .contact{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 16px 10px;font-size:12px;color:#bbb}
+  .contact button{background:#343434;padding:0 10px;font-size:12px}.contact button[aria-pressed=true]{color:#9de1b3}
   .cost p{margin:4px 0 0;color:#ffcf9a}
   .settings{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#666 transparent;padding-bottom:10px}
   section,details{border-top:1px solid #3a3a3a}
@@ -110,7 +113,7 @@ export const particleStyle = (wide: string) => `
   @media not all and ${wide}{
     button,.row select{min-height:40px}.row{grid-template-columns:104px minmax(0,1fr) 74px;min-height:38px}.value{height:36px}
     .value input,header input,.layer input{font-size:16px}input[type=range]{height:36px}
-    .shelf{padding:6px 10px}.shelf button{width:66px;min-height:0}.shelf i{width:58px;height:34px}.shelf span{max-width:58px}
+    .shelf{padding:6px 10px}.shelf button{min-width:66px;min-height:0}.shelf i{height:34px}
     footer{padding-bottom:max(10px,env(safe-area-inset-bottom))}
   }
   /* Lying down. A media query of its own inside the other: "not" would turn the two of them round together. The corner is the kit's. */
@@ -206,8 +209,25 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
   const remove = button("Delete", () => say(editor.remove()));
   acts.append(copy, original, remove);
   const cost = make("div", "cost"), fill = make("i"), level = make("b"), numbers = make("span"), advice = make("p");
-  cost.append(make("div", "", fill), level, " ", numbers, advice);
+  const live = make("span", "live");
+  live.title = "Projected sprite area after thinning, before depth testing. Bytes cover dynamic instance attributes.";
+  let nextReading = 0;
+  cost.append(make("div", "", fill), level, " ", numbers, live, advice);
   const settings = make("div", "settings"), layers = make("div", "layers");
+  const soft = button("Soft intersections", () => { tool.toggleSoft(); showSoft(); });
+  soft.setAttribute("aria-label", "Soft intersections");
+  const lit = button("Scene lighting for smoke", () => { tool.toggleLighting(); showSoft(); });
+  lit.setAttribute("aria-label", "Scene lighting for smoke");
+  const comparison = make("span");
+  const showSoft = () => {
+    lit.setAttribute("aria-pressed",String(tool.litSmoke));
+    lit.textContent = "Scene lighting for smoke · " + (tool.litSmoke ? "On" : "Off");
+    const on = tool.soft;
+    soft.setAttribute("aria-pressed", String(on));
+    soft.textContent = "Soft intersections · " + (on ? "On" : "Off");
+    comparison.textContent = (on ? "After" : "Before") + " · This device only";
+  };
+  settings.append(make("div", "contact", soft, comparison), make("div", "contact", lit, make("span","","In world · This device")));
   settings.append(make("section", "", make("h3", "", "Layers"), layers));
 
   /** The control being dragged or typed in: the world's answer must not move it. */
@@ -327,6 +347,7 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
   root.append(make("style", "", particleStyle(wide.media)), make("div", "frame", view, shelf, side));
 
   function worth() {
+    showSoft();
     const it = tool.cost, words = costWords(it);
     cost.dataset.level = it.level;
     fill.style.transform = "scaleX(" + Math.min(1, Math.max(it.share, 0.01)).toFixed(3) + ")";
@@ -445,6 +466,13 @@ export function particlePanel(tool: ParticleTool, f: Pick<Forge, "undo" | "redo"
         if (!hidden) { measure(); sync(); shelf.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }); }
       }
       tool.refresh();
+      if (hidden) return;
+      const now = performance.now();
+      if (now >= nextReading) {
+        nextReading = now + 250;
+        const reading = tool.liveCost;
+        if (live.textContent !== reading) live.textContent = reading;
+      }
     },
   };
 }

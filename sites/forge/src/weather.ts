@@ -66,7 +66,8 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
    ${storm?.vertex??""}
    void main(){
      ${storm?.place??`vec3 relative=mod(origin+shift-center+7.,14.)-7.;
-     float d=length(relative);fade=smoothstep(.7,1.6,d)*(1.-smoothstep(4.,7.,d));`}
+     float d=length(relative);fade=smoothstep(.7,1.6,d)*(1.-smoothstep(4.,7.,d));
+     if(fade<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}`}
      vec3 p=relative+center;
      if(dropUnderCover(p,groundOffset,size.y)){
        gl_Position=vec4(2.,2.,2.,1.);
@@ -90,6 +91,7 @@ function precipitation(scene: T.Scene, storm?: StormRain) {
          float over=p.y+groundOffset-(code*.125-8.);
          over-=waterTurns*31.75*floor(over/31.75+.5);
          if(code>1.5)fade*=smoothstep(0.,max(.12,size.y),over);
+         if(fade<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
        }
      }
      torchLit=fgTorchPoint(p);

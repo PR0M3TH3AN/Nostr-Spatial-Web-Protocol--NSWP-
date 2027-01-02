@@ -41,3 +41,27 @@ it("restores the full program for a single flow, grade, fall or landing in a rep
     expect(mesh.material.defines.FG_STILL).toBe(1);
   }
 });
+
+it("keeps a lake on the still shader beside a flowing group, including a shared corner after editing",()=>{
+  const {mesh,water,plan}=pool(), source=mesh.geometry.clone();
+  water.configure({},90,[{x:0,z:0,look:"Marsh"}]);
+  // Two adjacent triangles. Corner 3 touches only the world's water.
+  source.setIndex([0,1,2,2,1,3]);
+  source.addGroup(0,3,0);
+  source.addGroup(3,3,1);
+  source.userData.parts=[1,0];
+  const draw=(attr:string,index:number)=>{
+    const g=source.clone();
+    g.getAttribute(attr).setX(index,.01);
+    water.rebuild(plan,"Lagoon",g);
+    const m=mesh.material as unknown as T.ShaderMaterial[];
+    expect(m).toHaveLength(2);
+    expect(m.every(p=>p.defines.FG_MIRROR===1)).toBe(true);
+    return m.map(p=>!!p.defines.FG_STILL);
+  };
+  expect(draw("current",3)).toEqual([true,false]);
+  expect(draw("impact",1)).toEqual([false,false]);
+  expect(draw("impact",0)).toEqual([false,true]);
+  source.userData.parts=[1,1];
+  expect(draw("current",3)).toEqual([false,false]);
+});

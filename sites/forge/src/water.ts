@@ -43,6 +43,50 @@ function stillSheetProgram(g:T.BufferGeometry){
   return zero(g.getAttribute("current"),4)&&zero(g.getAttribute("impact"),1);
 }
 
+function stillProgram(m:T.ShaderMaterial,still:boolean){
+  if(still===!!m.defines.FG_STILL)return;
+  if(still)m.defines.FG_STILL=1;else delete m.defines.FG_STILL;
+  m.needsUpdate=true;
+}
+
+// Each existing material gets one program. A shared vertex with current
+// disqualifies both groups, even when they name different bodies of water.
+// Bound the scan across all groups and fall back to the general shader.
+function choosePrograms(g:T.BufferGeometry,materials:T.ShaderMaterial|T.ShaderMaterial[]){
+  if(!Array.isArray(materials)){
+    stillProgram(materials,stillSheetProgram(g));
+    return;
+  }
+  const index=g.index,flow=g.getAttribute("current"),impact=g.getAttribute("impact");
+  const n=g.getAttribute("position")?.count, moving=new Set<T.ShaderMaterial>();
+  if(!index||!n||!(flow instanceof T.BufferAttribute)||flow.count!==n||flow.itemSize!==4||
+     !(impact instanceof T.BufferAttribute)||impact.count!==n||impact.itemSize!==1){
+    for(const m of materials)stillProgram(m,false);
+    return;
+  }
+  // A large index buffer may still reference a small, wholly still sheet.
+  // Preserve its existing fast path before budgeting a per-group scan.
+  if(index.count>65536 && stillSheetProgram(g)){
+    for(const m of materials)stillProgram(m,true);
+    return;
+  }
+  let left=65536;
+  for(const {start,count,materialIndex} of g.groups){
+    const m=materials[materialIndex??0];
+    if(!m||moving.has(m))continue;
+    if(count>left||start<0||start+count>index.count){moving.add(m);continue;}
+    const a=flow.array,b=impact.array;
+    for(let i=start;i<start+count;i++){
+      const v:number=index.array[i],k=v*4;
+      left--;
+      if(b[v]!==0||a[k]!==0||a[k+1]!==0||a[k+2]!==0||a[k+3]!==0){
+        moving.add(m);break;
+      }
+    }
+  }
+  for(const m of materials)stillProgram(m,!moving.has(m));
+}
+
 export class Water {
   readonly lamps=new WaterLamps();
   readonly bedLight=bedLightBuild?new BedLight():undefined;
@@ -404,8 +448,12 @@ export class Water {
         }
         float mirror=submerged?0.:(1.-cascade)*surface.w*waterShine(abs(dot(v,facet)))*(1.-.46*surface.y*surface.y);
         vec3 lampLit,lampGlint;vec2 toward;
-        lampsOnWater(p,r,mix(420.,60.,surface.y),lampLit,lampGlint,toward);
-        lampLit*=localLight;lampGlint*=localLight;toward*=localLight;
+        if(localLight>0.){
+          lampsOnWater(p,r,mix(420.,60.,surface.y),lampLit,lampGlint,toward);
+          lampLit*=localLight;lampGlint*=localLight;toward*=localLight;
+        }else{
+          lampLit=lampGlint=vec3(0.);toward=vec2(0.);
+        }
         vec3 light=ambientTint;
         light=waterAmbient(light,roof);
         light+=lampLit;
@@ -549,6 +597,7 @@ export class Water {
     const parts = partsOf(this.mesh.geometry), sea = this.own?.sea ?? 0, used = new Set([...parts ?? [], sea]);
     this.mesh.material = parts ? parts.map((part) => this.surfaceOf(part)) : this.base;
     this.horizon.material = this.surfaceOf(sea);
+    if (this.plan?.wet) choosePrograms(this.mesh.geometry, this.mesh.material);
     for (const [part, m] of this.parts) if (!used.has(part)) { m.dispose(); this.parts.delete(part); }
     if (this.rollingMesh) {
       const { seaLook } = this, u = this.rollingMesh.material.uniforms;
@@ -678,14 +727,6 @@ export class Water {
     const { plan, own } = this, wet = !!plan?.wet;
     this.mesh.geometry.dispose();
     this.mesh.geometry = wet ? prepared ?? waterGeometry(plan!, this.swell, this.comes, this.mesh.geometry, own) : new T.BufferGeometry();
-    if(wet){
-      const still=stillSheetProgram(this.mesh.geometry);
-      for(const m of [this.base,...this.parts.values()]){
-        if(still===!!m.defines.FG_STILL)continue;
-        if(still)m.defines.FG_STILL=1;else delete m.defines.FG_STILL;
-        m.needsUpdate=true;
-      }
-    }
     this.sea = plan && (this.swell || this.comes) && !own?.lakes ? openSea(plan, true) : undefined;
     this.mesh.visible = wet;
     this.beside = undefined;

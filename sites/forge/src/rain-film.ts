@@ -100,6 +100,20 @@ function solid(m:T.Material){
      !m.alphaTest && !("fog" in m && !m.fog)));
 }
 
+// The film keeps flowing at its usual rate. Once per second compare the
+// same roof inputs that would otherwise have been drawn again from above.
+type Roof = {
+  mesh: T.Mesh;
+  seen: number;
+  position?: T.BufferAttribute | T.InterleavedBufferAttribute;
+  index?: T.BufferAttribute | null;
+  positionVersion?: number;
+  indexVersion?: number;
+  instances?: number;
+  start?: number;
+  count?: number;
+};
+
 class Catchment {
   private depth = new T.WebGLRenderTarget(size, size, { ...nearest, depthTexture: new T.DepthTexture(size, size, T.UnsignedIntType) });
   private read = new T.WebGLRenderTarget(size, size, { ...nearest, depthBuffer: false });
@@ -107,7 +121,12 @@ class Catchment {
   private camera = new T.OrthographicCamera(-width/2,width/2,width/2,-width/2,0,768);
   private cover = new T.Scene();
   private solid = new T.MeshBasicMaterial({ colorWrite: false, side: T.DoubleSide });
-  private proxies = new WeakMap<T.Mesh,T.Mesh>();
+  private proxies = new WeakMap<T.Mesh,Roof>();
+  private transform = new T.Matrix4();
+  private visit = 0;
+  private roofs = -1;
+  private renderer?: T.WebGLRenderer;
+  private restored = () => { this.fresh = true; };
   private inverse = new T.Matrix4();
   private integration = new T.Scene();
   private inputs = {
@@ -136,7 +155,8 @@ class Catchment {
 
   // Share geometry and instance buffers, without borrowing the visitor's
   // camera, visibility filters, callbacks, scene children or material hooks.
-  private capture(model:T.Group, renderer:T.WebGLRenderer, x:number,z:number) {
+  private capture(model:T.Group, renderer:T.WebGLRenderer, x:number,z:number, dirty:boolean) {
+    const visit=++this.visit;
     model.updateWorldMatrix(true,true);
     this.inverse.copy(model.matrixWorld).invert();
     this.camera.position.set(x,512,z);
@@ -144,19 +164,39 @@ class Catchment {
     model.traverseVisible(o=>{
       if(!(o instanceof T.Mesh) || o.name==="forge-terrain-batch" || o.name==="forge-grass")return;
       if(!(Array.isArray(o.material)?o.material.some(solid):solid(o.material)))return;
-      let copy=this.proxies.get(o);
-      if(!copy){
-        copy=o instanceof T.InstancedMesh ? new T.InstancedMesh(o.geometry,this.solid,0) : new T.Mesh(o.geometry,this.solid);
-        this.proxies.set(o,copy);
+      if(o instanceof T.InstancedMesh && !o.count)return;
+      let roof=this.proxies.get(o);
+      if(!roof){
+        const mesh=o instanceof T.InstancedMesh ? new T.InstancedMesh(o.geometry,this.solid,0) : new T.Mesh(o.geometry,this.solid);
+        this.proxies.set(o,roof={ mesh, seen:-1 });
       }
-      copy.geometry=o.geometry;
+      const { mesh:copy }=roof;
+      const g=o.geometry, position=g.getAttribute("position"), index=g.index;
+      const version=position instanceof T.InterleavedBufferAttribute ? position.data.version : position?.version;
+      this.transform.multiplyMatrices(this.inverse,o.matrixWorld);
+      // Detect a replacement even if the number of visible roofs didn't change.
+      // Keep the old capture cadence for deformed or procedural geometry.
+      dirty ||= roof.seen!==visit-1 || copy.geometry!==g || !copy.matrixWorld.equals(this.transform)
+        || roof.position!==position || roof.positionVersion!==version || roof.index!==index || roof.indexVersion!==index?.version
+        || roof.start!==g.drawRange.start || roof.count!==g.drawRange.count
+        || !!g.morphAttributes.position || o instanceof T.SkinnedMesh || g instanceof T.InstancedBufferGeometry;
+      roof.seen=visit;
+      roof.position=position;
+      roof.positionVersion=version;
+      roof.index=index;
+      roof.indexVersion=index?.version;
+      roof.start=g.drawRange.start;
+      roof.count=g.drawRange.count;
+      copy.geometry=g;
+      copy.matrixWorld.copy(this.transform);
       // A shape that changes form needs its own amounts here too, and three.js gives a mesh of many none. Without them it
       // stops at the first one, and the rain on everything with it.
       const forms=o.geometry.morphAttributes.position;
       if(forms)copy.morphTargetInfluences=o.morphTargetInfluences??forms.map(()=>0);
-      copy.matrixWorld.multiplyMatrices(this.inverse,o.matrixWorld);
       if(copy instanceof T.InstancedMesh && o instanceof T.InstancedMesh){
-        if(!o.count)return;
+        dirty ||= copy.instanceMatrix!==o.instanceMatrix || copy.count!==o.count
+          || roof.instances!==o.instanceMatrix.version || !!o.morphTexture;
+        roof.instances=o.instanceMatrix.version;
         copy.instanceMatrix=o.instanceMatrix;
         copy.count=o.count;
         copy.morphTexture=o.morphTexture;
@@ -165,12 +205,20 @@ class Catchment {
       }
       objects.push(copy);
     });
+    if(!dirty && this.roofs===objects.length)return;
+    this.roofs=objects.length;
     renderer.setRenderTarget(this.depth);
     renderer.clear();
     renderer.render(this.cover,this.camera);
   }
 
   advance(renderer:T.WebGLRenderer,model:T.Group,dt:number,eye:T.Vector3,rate:number,film:number,revision:string){
+    if(this.renderer!==renderer){
+      this.renderer?.domElement?.removeEventListener("webglcontextrestored",this.restored);
+      this.renderer=renderer;
+      renderer.domElement?.addEventListener("webglcontextrestored",this.restored);
+      this.fresh=true;
+    }
     this.refresh+=dt;
     this.age+=dt;
     // A stream of terrain edits can invalidate cover on every frame.
@@ -182,8 +230,9 @@ class Catchment {
     const xr=renderer.xr.enabled,shadow=renderer.shadowMap.enabled;
     try{
       renderer.xr.enabled=renderer.shadowMap.enabled=false;
-      if(this.refresh>=1 || this.revision!==revision || this.x!==x || this.z!==z){
-        this.capture(model,renderer,x,z);
+      const changed=this.fresh || this.revision!==revision || this.x!==x || this.z!==z;
+      if(this.refresh>=1 || changed){
+        this.capture(model,renderer,x,z,changed);
         this.refresh=0;
         this.revision=revision;
       }
@@ -210,6 +259,7 @@ class Catchment {
   }
 
   dispose(){
+    this.renderer?.domElement?.removeEventListener("webglcontextrestored",this.restored);
     this.depth.dispose();
     this.read.dispose();
     this.write.dispose();

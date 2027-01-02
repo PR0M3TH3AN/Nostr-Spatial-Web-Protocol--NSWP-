@@ -220,6 +220,7 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
       input = document.createElement("input"), unit = document.createElement("small");
     const gesture = numberGesture(slider, raw => run(row.id,raw));
     const {min,max,value:before} = gesture;
+    const scale = spec.stepsPerUnit ?? 1;
     const clay = row.id === "fg-studio-mesh-bench-size";
     const title = clay ? "Brush radius (% of longest side)" : row.label + (spec.unit ? " ("+spec.unit.trim()+")" : "");
     const axis = /^Position ([XYZ])$/.exec(row.label)?.[1];
@@ -230,14 +231,14 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
     label.title = "Drag horizontally. Hold Shift for fine steps.";
     unit.textContent = spec.unit;
     input.type = "number";
-    input.step = "1";
+    input.step = String(1/scale);
     input.required = true;
-    input.min = String(min);
-    input.max = String(max);
-    input.value = String(gesture.value);
+    input.min = String(min/scale);
+    input.max = String(max/scale);
+    input.value = String(gesture.value/scale);
     input.setAttribute("aria-label",title);
-    input.title = min+" to "+max+spec.unit + (spec.relative ? " per edit" : "");
-    const formatted=precision.enabled && /^(mm|°|%)$/.test(spec.unit.trim());
+    input.title = min/scale+" to "+max/scale+spec.unit + (spec.relative ? " per edit" : "");
+    const formatted=scale===1 && precision.enabled && /^(mm|°|%)$/.test(spec.unit.trim());
     const display=formatted?document.createElement("span"):null;
     const describe=()=>{
       const n=gesture.value;
@@ -257,17 +258,17 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
 
     // Long distances use relative scrubbing. Short bounded properties also
     // get an absolute track for jumping to a location with one tap.
-    const range = !(precision.enabled && (axis || spec.unit.trim()==="mm")) && !spec.relative && !row.id.startsWith("fg-studio-adjust-") ? document.createElement("input") : null;
+    const range = !(precision.enabled && (axis || formatted && spec.unit.trim()==="mm")) && !spec.relative && !row.id.startsWith("fg-studio-adjust-") ? document.createElement("input") : null;
     let pointer: number | undefined, origin = 0;
     let scrub: ReturnType<typeof scrubNumber> | undefined;
     let frame = 0, previewed = false;
     let keyHeld: string | undefined, ignoreTrack = false;
     const show = () => {
-      input.value = String(gesture.value);
+      input.value = String(gesture.value/scale);
       input.removeAttribute("aria-invalid");
       describe();
       if (range) {
-        range.value = input.value;
+        range.value = String(gesture.value);
         range.setAttribute("aria-valuetext",input.value+spec.unit);
       }
     };
@@ -316,20 +317,20 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
     input.onfocus = () => { begin(); if(display)unit.textContent=spec.unit; };
     input.oninput = () => {
       begin();
-      const valid = input.validity.valid && Number.isSafeInteger(input.valueAsNumber);
+      const valid = input.validity.valid && Number.isSafeInteger(Math.round(input.valueAsNumber * scale));
       input.setAttribute("aria-invalid",String(!valid));
       if (valid) {
-        gesture.move(input.valueAsNumber);
-        if (range) range.value = input.value;
+        gesture.move(input.valueAsNumber * scale);
+        if (range) range.value = String(gesture.value);
       }
     };
     /** Takes what was typed. Past a limit it takes the limit and says so, for the old number back would look like a refusal. */
     const typed = (keepFocus = false) => {
-      const n = input.valueAsNumber, none = !input.value || !Number.isFinite(n) || n === before;
+      const n = input.valueAsNumber * scale, none = !input.value || !Number.isFinite(n) || n === before;
       if (!none) {
         gesture.move(n);
-        if (n > max) say(max + " is the most");
-        else if (n < min) say(min + " is the least");
+        if (n > max) say(max / scale + " is the most");
+        else if (n < min) say(min / scale + " is the least");
       }
       finish(none, keepFocus);
     };
@@ -391,8 +392,8 @@ export function studioPanel(main: HTMLElement, run: Run, refresh: () => void, sa
     }
     if (range) {
       range.type = "range";
-      range.min = input.min;
-      range.max = input.max;
+      range.min = String(min);
+      range.max = String(max);
       range.dataset.id = row.id+"-track";
       range.setAttribute("aria-label",title+" slider");
       show();

@@ -1,3 +1,5 @@
+import { setWaterGlass, waterGlassOn } from "./water-glass-options.js";
+import { bedLightBuild } from "./bed-light.js";
 import {hasChosenSky,skyFor} from "./open-sky.js";
 import { newKinds, waveSettings } from "./new-kinds.js";
 import { changeWater, ownIndex, waterName, waterPaint, type ChosenWater } from "./water-choice.js";
@@ -1031,6 +1033,12 @@ export function appearance(f: Forge, add: Add, change: Change, refresh: () => vo
       fades.least,
       (n) => (n / 10).toFixed(1) + " m deep",
     );
+    if (bedLightBuild) add({
+      id: "fg-wave-caustics",
+      label: () => "Shallow caustics · " + (waterGlassOn("caustics") ? "Enhanced" : "Standard") + " · This device",
+      on: () => waterGlassOn("caustics"),
+      act: () => setWaterGlass("caustics", !waterGlassOn("caustics")),
+    });
     // The waves' own way, or the wind's.
     const own = () => (one() ? entry()?.fx?.heading : palette().waterFX?.heading), stream = () => one()?.kind === "river";
     add({

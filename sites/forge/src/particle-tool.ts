@@ -1,12 +1,15 @@
+import { particleLightingEnabled, setParticleLighting } from "./particle-light.js";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
 import { EffectEditor, fromTrack, parts, spoken, toTrack, type Control, type Key } from "./effect-editor.js";
 import { fitsEffect, soloEffect } from "./collaboration.js";
 import { costOf, costWords } from "./effect-cost.js";
+import { maxOwn } from "./effect-fields.js";
 import { starters, type Starter } from "./effect-starters.js";
 import type { Forge } from "./forge.js";
 import { bursts, site, type Burst } from "./fx-data.js";
 import { desktop } from "./panel-layout.js";
+import { softParticlesEnabled, setSoftParticles } from "./particle-contacts.js";
 import { ParticleStage, type Hole } from "./particle-stage.js";
 import type { Studio } from "./voxel/studio.js";
 
@@ -78,6 +81,14 @@ export class ParticleTool {
   }
   get view() { return (this.stage ??= new ParticleStage(this.f.fx.probe)); }
   get cost() { return costOf(this.editor.shown); }
+  get liveCost() {
+    const { count, submittedFill, instanceBytes } = this.view.batch;
+    return `Preview · ${count} drawn · ~${(submittedFill * 100).toFixed(1)}% fill · ${(instanceBytes / 1024).toFixed(1)} KiB/frame`;
+  }
+  get litSmoke() { return particleLightingEnabled(); }
+  toggleLighting() { setParticleLighting(!this.litSmoke); }
+  get soft() { return softParticlesEnabled(); }
+  toggleSoft() { setSoftParticles(!this.soft); }
   get choices(): Choice[] {
     return [
       ...this.editor.mine.map((e): Choice => ({ name: e.name, key: e.id, own: true })),
@@ -190,13 +201,17 @@ export function particleTools(f: Forge, kit: WorldKit, add: (a: UiAction) => voi
   row("paint", { label: "Paint a patch", act: () => tool.place("Paint") });
   row("pause", { label: () => (tool.view.paused ? "Play" : "Pause"), act() { tool.view.paused = !tool.view.paused; again(); } });
   row("wind", { label: "Wind", on: () => tool.view.wind, act() { tool.view.wind = !tool.view.wind; again(); } });
+  row("litSmoke", { label: "Scene lighting for smoke", detail: () => tool.litSmoke ? "On in world · This device" : "Off · This device",
+    on: () => tool.litSmoke, act() { tool.toggleLighting(); again(); } });
+  row("soft", { label: "Soft intersections", detail: () => tool.soft ? "After · On for this device" : "Before · Off for this device",
+    on: () => tool.soft, act() { tool.toggleSoft(); again(); } });
   // "Done" at the top of every sheet only puts the sheet away.
   row("done", { label: "Back to the world", act: () => { tool.close(); f.wrist.home(); again(); } });
 
   // Which effect.
   row("pick-new", { label: "New effect", act: () => say(editor.make("New effect")) });
   row("pick-copy", { label: () => "Copy " + editor.name, act: () => say(editor.copy()) });
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < maxOwn + starters.length + defaults.length; i++) {
     const it = () => tool.choices[i];
     row("pick-" + i, { label: () => it()?.name ?? "", on: () => !!it() && tool.chosen(it()), act: () => { tool.choose(it().key); again(); } }, () => !!it());
   }

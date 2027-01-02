@@ -1,4 +1,5 @@
 import type { UiAction } from "nswp-sdk/ui";
+import { sliderText } from "./slider-steps.js";
 import type { Draft } from "./studio-model.js";
 
 // The shared wrist sends a zero-based track position every 60 ms, with
@@ -49,6 +50,8 @@ export class StudioWrist {
       slider: {
         ...slider, value,
         text: () => {
+          const format = sliderText.get(row.id);
+          if (format && this.pending?.row === row) return format(value());
           const text = slider.text?.() ?? "";
           return this.pending?.row === row
             ? text.replace(/^-?\d+/, n => String(Number(n) + value() - slider.value()))

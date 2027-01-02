@@ -52,7 +52,7 @@ import {castsWhole} from "./shadow-edge.js";
 import {Weather} from "./weather.js";
 import {Water} from "./water.js";
 import type { Land } from "./coast.js";
-import {CoatingShader,layerGLSL,ownPattern} from "./coating-shader.js";
+import {CoatingShader,ownPattern} from "./coating-shader.js";
 import { without } from "./light-programs.js";
 import { ceilingPanel, hasCeiling, RoomSkins, skinColors, skinPars, SkinRows, SkinTable, skinVertex, slotGLSL } from "./skin-draw.js";
 import { hasOwnSkins, settle, skinOf } from "./voxel/skins.js";
@@ -141,7 +141,8 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
         shader.fragmentShader = "#define FG_FINE_SKIN\nvarying float fineScale;\n" + shader.fragmentShader;
       }
     }
-    coat?.bind(shader,weatherTile(),traced ? "traced" : "building",traced&&skins?.laid);
+    const mask = coat?.walls.mask(skins, shader.defines ?? this.defines);
+    coat?.bind(shader,weatherTile(),traced ? "traced" : "building",traced&&skins?.laid,false,mask);
     shade?.probes.bindGrid(shader);
     shader.uniforms.showGuides = guides;
     shader.uniforms.plainLook = plain;
@@ -209,7 +210,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
         float stackWeight=1.;
         vec2 coatUV=plane;
         float forgeHeight=0.;
-        ${fine ? coat.closeLayers : layerGLSL}
+        ${coat.wallLayers(!!fine, mask)}
         ${building?"if(styleId>6.5)coatSlot=-2;":""}
         ${fine?.coordinates ?? ""}${sampleMaps}${fine?.sample ?? ""}
         #include <alphamap_fragment>`)
@@ -225,6 +226,7 @@ function gridMaterial(instanced: boolean, guides: { value: number }, plain: { va
   coat?.shade.programs.own(mat,"rooms","probes","noMirrors","noMaps","noLines","cheapClose","cut");
   shade?.programs.own(mat,"probes");
   skins?.users.push(mat);
+  if (skins) coat?.walls.register(mat, skins);
   mat.customProgramCacheKey = function() {
     return (instanced ? "building-grid" : traced ? "trace-grid" : "terrain-grid")
       + (skins?.own ? "-own" : skins?.on ? "-skins" : "") + (traced && skins?.laid ? "-laid" : "")

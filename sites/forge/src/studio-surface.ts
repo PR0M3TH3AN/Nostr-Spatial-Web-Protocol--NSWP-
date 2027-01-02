@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { Forge } from "./forge.js";
+import { transmissionControls } from "./studio-transmission-controls.js";
 import { layerTools } from "./layer-tools.js";
 import { slots } from "./environment.js";
 import { Particles } from "./particles.js";
@@ -124,6 +125,7 @@ export class StudioSurface {
           }),
         ),
     });
+    transmissionControls(row, d, hide, refresh);
     for (const [i, key] of ["Red", "Green", "Blue"].entries()) {
       const shift = (2 - i) * 8;
       const channel = () => ((finish().color ?? 0x808080) >> shift) & 255;

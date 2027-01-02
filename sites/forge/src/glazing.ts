@@ -1,3 +1,5 @@
+import { paneFilm } from "./pane-film.js";
+import { glassOptions } from "./water-glass-options.js";
 import { roomStain } from "./room-glass.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -5,7 +7,7 @@ import { LocalReflection, reflectionGLSL } from "./local-reflection.js";
 import type { Shade } from "./shade.js";
 import { panes, glazing, lighting } from "./fx-data.js";
 
-export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, l: typeof lighting, metal = false) {
+export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, l: typeof lighting, metal = false, clock:T.IUniform<number> = { value:0 }) {
   const mode = metal ? -1 : panes.indexOf(g.style);
   const m = new T.ShaderMaterial({
     name: "forge-glazing",
@@ -27,6 +29,9 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
     depthWrite: metal,
     side: metal ? T.FrontSide : T.DoubleSide,
     vertexShader: `
+    #ifdef FG_PANE_DETAIL
+    varying vec3 paneRight;
+    #endif
     varying vec3 vEye,vN;
     varying vec2 st;
     void main(){
@@ -40,6 +45,13 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
       vec4 pos=modelViewMatrix*local;
       vEye=-pos.xyz;
       vN=normalMatrix*surfaceNormal;
+      #ifdef FG_PANE_DETAIL
+        #ifdef USE_INSTANCING
+          paneRight=mat3(modelViewMatrix)*axes[0];
+        #else
+          paneRight=modelViewMatrix[0].xyz;
+        #endif
+      #endif
       st=uv;
       gl_Position=projectionMatrix*pos;
     }`,
@@ -50,12 +62,16 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
     varying vec2 st;
     uniform vec3 base,sky;
     uniform vec4 optics,pattern;
+    ${paneFilm}
     float hash(vec2 cell){return fract(sin(dot(cell,vec2(13.16,71.09))+pattern.w)*1743.); }
     void main(){
       vec3 n=normalize(vN),v=normalize(vEye);
       vec3 body=base;
       float rough=optics.z,opacity=optics.x;
       vec2 p=st*pattern.y;
+      #ifdef FG_PANE_DETAIL
+        paneDetail(st,v,n,body,rough,opacity);
+      #endif
       float lead=0.;
       if(pattern.x<0.){
         body*=.28+.72*abs(dot(n,normalize(vec3(.3,.75,.4))));
@@ -70,13 +86,17 @@ export function finish(probe: LocalReflection, sky: T.Color, g: typeof glazing, 
       n=normalize(n);
       float edge=pow(1.-clamp(abs(dot(v,n)),0.,1.),4.);
       float reflectance=optics.y*(pattern.x<0.?.58:.1+.86*edge);
-      vec3 env=localReflection(vEye,n,rough,sky*(.35+.65*max(n.y,0.)));
-      vec3 color=mix(body,env*(pattern.x<0.?base*1.6:vec3(1.)),reflectance);
+      vec3 color=body;
+      if(reflectance>0.){
+        vec3 env=localReflection(vEye,n,rough,sky*(.35+.65*max(n.y,0.)));
+        color=mix(body,env*(pattern.x<0.?base*1.6:vec3(1.)),reflectance);
+      }
       gl_FragColor=vec4(mix(color,vec3(.016),lead),pattern.x<0.?1.:mix(opacity,1.,max(lead,reflectance)));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
   });
+  if (!metal) glassOptions(m,clock);
   m.forceSinglePass = true;
   return m;
 }

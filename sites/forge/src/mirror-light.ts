@@ -177,6 +177,8 @@ vec4 planeRead(vec3 p,vec3 ray,float travel,float free,float wind,float current,
     dy.y*=size.y/storedRows;
   }
   ` : ""}vec4 center=textureLod(bankPlane,uv,lod);
+  // At a pinned contact all three taps are the same. Keep the filter weights.
+  if(span==0.)return edge*(.44*center+.28*(center+center));
   vec4 wings=textureLod(bankPlane,uv-dy,lod)+textureLod(bankPlane,uv+dy,lod);
   // Two overlapping inner taps keep the vertical smear continuous
   // across the finest forks. No additional reads near the shoreline.
@@ -304,7 +306,12 @@ export const waterMirrorLight=mirrored(`
     mirror*=edge;
     spec*=edge;
   }
-  if(mirror>0. && atBank && localLight>0.){
+  // Opaque whitewater takes no reflected bank. Keep the shore fade and
+  // all derivatives above this branch, including at a river mouth.
+  float white=1.;
+  if(mirror>0. && atBank && localLight>0.)
+    white=max(rush,channelMix*smoothstep(1.,2.3,pattern.x)*smoothstep(.5,1.,pattern.y));
+  if(white<.87){
     vec3 flatRay=vec3(-v.x,v.y,-v.z);
     float wind=max(smoothstep(.018,.23,mix(basin.x,stream.x,channelMix)),
       bankWeather.z*(.88-.45*bankWeather.y));
@@ -361,14 +368,11 @@ export const waterMirrorLight=mirrored(`
     slope*=free*inversesqrt(1.+dot(slope,slope)*55.);
     vec3 bent=reflect(-v,normalize(vec3(slope.x,1.,slope.y)));
     float angle=length(bent-flatRay);
-    float white=max(rush,channelMix*smoothstep(1.,2.3,pattern.x)*smoothstep(.5,1.,pattern.y));
-    vec4 land=vec4(0.);
-    if(white<.87){
-      if(rainHalf.y>0.){
-        land=vec4(patchRoom(rainBank,p,bent,sky,.6+surface.y*3.),1.);
-      }else{
-        land=plane*planeRead(p,bent,travel,free,wind,current,surface.y+min(.24,angle)+rain*.34);
-      }
+    vec4 land;
+    if(rainHalf.y>0.){
+      land=vec4(patchRoom(rainBank,p,bent,sky,.6+surface.y*3.),1.);
+    }else{
+      land=plane*planeRead(p,bent,travel,free,wind,current,surface.y+min(.24,angle)+rain*.34);
     }
     // The bank takes the sky's place in the water, by the same angle.
     float calm=(1.-smoothstep(.14,.87,white))*localLight,covered=land.a*calm;
