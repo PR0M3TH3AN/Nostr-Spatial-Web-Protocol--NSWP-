@@ -63,3 +63,48 @@ it("hides the patch when shut, moves the aperture with the gate and reuses geome
   lights.clear();
   expect(root.children).toHaveLength(0);
 });
+
+it("carries stationary fire through the gap only while its own point light is unavailable",async()=>{
+  const {b,gate,root,door}=setup(),lights=new OpeningLight(root);
+  const {styleOf}=await import("../src/effect-style.js");
+  const emitter={id:7,style:styleOf({},"Fire"),point:new T.Vector3(0,0,1.1),bright:true,
+    site:{...site("Emitter"),mode:"Loop" as const}};
+  const emitters=[emitter],fixtures=new Map([[0,gate]]);
+  const frame=(owner=-1,gain=1)=>lights.frame(b,[door as ReturnType<typeof site>],fixtures,new T.Vector3(0,1.6,-1),emitters,{owner,gain});
+  gate.position.x=1;
+  for(let i=0;i<130;i++)frame();
+  const visible=()=>root.children.filter(c=>c.visible).length;
+  expect(visible()).toBe(2);
+  const lamp=root.children[1] as T.Mesh<T.BufferGeometry,T.ShaderMaterial>;
+  const full=lamp.material.uniforms.gain.value.x;
+  expect(full).toBeGreaterThan(0);
+  frame(7,.5);
+  expect(lamp.material.uniforms.gain.value.x).toBeCloseTo(.5*full);
+  frame(7);
+  expect(visible()).toBe(1);
+  emitter.bright=false;
+  frame();
+  expect(visible()).toBe(1);
+  gate.position.x=0;
+  frame();
+  expect(visible()).toBe(0);
+});
+
+it("lights a baked static window even in an empty effects list and goes idle again",async()=>{
+  const {b}=setup();
+  const {Workshop}=await import("../src/fx.js");
+  const {Stickers}=await import("../src/decals.js");
+  const model=new T.Group();
+  Object.assign(b.state,{blocks:[{type:"room",x:-2000,y:0,z:-3900,w:4000,d:4000,thickness:200,
+    openings:[{wall:"+Z",sill:0,width:1600,height:2000,offset:0}]}]});
+  const fx=new Workshop(model,b,new Stickers(model),{context:{state:"suspended"}} as ConstructorParameters<typeof Workshop>[3]);
+  fx.root.visible=fx.batch.mesh.visible=false;
+  const frame=(z:number)=>fx.tick(.016,null,new T.Vector3(0,1.6,z),false,false,()=>false);
+  for(let n=0;n<80;n++)frame(2);
+  expect(fx.root.getObjectByName("forge-opening-light")?.visible).toBe(true);
+  expect(fx.root.visible).toBe(true);
+  frame(16);
+  expect(fx.root.visible).toBe(false);
+  frame(2);
+  expect(fx.root.visible).toBe(true);
+});

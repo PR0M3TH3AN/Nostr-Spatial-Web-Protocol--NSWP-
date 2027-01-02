@@ -946,7 +946,10 @@ export class Workshop {
       try { this.probe.step(renderer, this.model, dt, () => [...this.b.captureObjects(), ...this.solids], this.b.water.sky); }
       finally { room.value = was; indirect.value = bounced; }
     }
-    if (!this.nodes.length && !this.batch.live && !this.batch.mesh.visible && !this.root.visible) {
+    if (!this.nodes.length && !this.batch.live && !this.batch.mesh.visible && (!this.root.visible || this.openings.visible)) {
+      // Static windows can exist without a single effect or moving door.
+      this.openings.frame(this.b,this.nodes,this.fixtures,eye,this.emitters);
+      this.root.visible = this.openings.visible;
       this.time.value += dt;
       return;
     }
@@ -1008,7 +1011,6 @@ export class Workshop {
       } else m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);
     }
     if (!holdMotion && playing && this.motions.length) for (let ch = 1; ch <= 16; ch++) this.report(ch, this.phases[ch]);
-    this.openings.frame(this.b,this.nodes,this.fixtures,eye);
     this.batch.lighting = particleLightingEnabled() ? this.particleLight.set(
       this.b.roomFill, this.b.roomSun, this.b.roomLamps, this.model.scale.x, this.b.coatings.shade.rooms, this.lamp, this.glow,
     ) : undefined;
@@ -1209,9 +1211,10 @@ export class Workshop {
       this.shimmer!.scale.setScalar(haze.size / 100);
       this.shimmer!.visible = fire && haze.strength > 0;
     }
+    this.openings.frame(this.b,this.nodes,this.fixtures,eye,this.emitters,this.fireEnvelope,this.time.value,(this.kit.shade?.fire??100)*.01);
     this.sound.finish();
     const wind = this.b.wind.vector.value;
     this.batch.tick(Math.min(dt, 0.1), wind.x * wind.z, wind.y * wind.z, this.allowed, this.gusts, signal);
-    this.root.visible = !!this.nodes.length || !!this.batch.live;
+    this.root.visible = !!this.nodes.length || !!this.batch.live || this.openings.visible;
   }
 }
