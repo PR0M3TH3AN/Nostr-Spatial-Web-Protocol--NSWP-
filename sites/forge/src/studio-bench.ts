@@ -14,6 +14,7 @@ import { MODEL_BUDGET } from "@nswp/core";
 import { PartTransform } from "./studio-transform.js";
 import { trialBench, type BenchHistory } from "./mesh-bench.js";
 import { MeshEdit } from "./studio-edit.js";
+import { coverPreview } from "./studio-action.js";
 import { handlePoint, studioGrip } from "./studio-grip.js";
 import { worldSigner, publishItem, fitToSize, heldModelOn, holdInHand, howHeld, palmOnGrip } from "nswp-sdk/three";
 import { account, Cloud } from "./cloud.js";
@@ -186,7 +187,13 @@ export class Workbench {
     return this.f.panel === "studio" && !this.f.playing && this.f.view.active;
   }
   private preview?: { side: "left" | "right"; controller: T.Object3D; follow(): void; release(): void };
+  private action?: ReturnType<typeof coverPreview>;
   private stopPreview() {
+    if (this.action) {
+      this.action.dispose();
+      this.action = undefined;
+      if (this.view) this.view.pivot.visible = true;
+    }
     this.preview?.release();
     this.preview = undefined;
   }
@@ -268,6 +275,12 @@ export class Workbench {
     if (this.preview && this.f.studioController(this.preview.side) !== this.preview.controller) {
       this.stopPreview();
       this.kit.controls.add();
+    }
+    if (this.action) {
+      if (this.f.inXR || !this.kit.playerHands?.enabled) {
+        this.stopPreview();
+        this.kit.controls.add();
+      } else this.action.frame(this.yaw, this.pitch, this.zoom);
     }
     this.preview?.follow();
     if (!this.preview)this.view?.surface.tick(this.f.blockout.state.paint?.effects);
@@ -403,7 +416,7 @@ export class Workbench {
     this.kit.controls.add();
   }
   get canTransform(){
-    return !!this.view && !this.saving && !this.preview && !this.edit.editing && !this.stamp && !this.drag && !this.transform.active;
+    return !!this.view && !this.saving && !this.preview && !this.action && !this.edit.editing && !this.stamp && !this.drag && !this.transform.active;
   }
   /** The arrows stand on a face, an edge or a point as they do on a part. */
   get canHandle(){
@@ -434,7 +447,7 @@ export class Workbench {
       }};
   }
   private previewNumber(pose: Draft["part"] | null) {
-    if (!this.view || this.transform.active || this.edit.editing || this.preview || this.repeat?.active) return;
+    if (!this.view || this.transform.active || this.edit.editing || this.preview || this.action || this.repeat?.active) return;
     this.showTransform(pose ?? this.draft.part);
     if (!pose) this.view.grip.visible = !!this.draft.model.grip;
   }
@@ -464,7 +477,7 @@ export class Workbench {
     if (this.mesh) return this.mesh.grab(a, b, blocked);
     const held=!!(a||b);
     if(!held)this.waitForRelease=false;
-    if(!this.view||this.preview||this.repeat?.active||this.edit.editing||blocked){
+    if(!this.view||this.preview||this.action||this.repeat?.active||this.edit.editing||blocked){
       if(held)this.waitForRelease=true;
       this.finishTransform(true);
       return false;
@@ -489,7 +502,7 @@ export class Workbench {
   private missed=false;
   pick(ray: T.Raycaster, id: number, extend=false, fine=false, enter=false) {
     this.missed=false;
-    if (this.mesh || this.preview || !this.view || this.edit.dragging || this.transform.active) return;
+    if (this.mesh || this.preview || this.action || !this.view || this.edit.dragging || this.transform.active) return;
     this.view.parts.group.updateWorldMatrix(true,true);
     const parts = this.view.parts.meshes;
     if (selecting && this.edit.editing) {
@@ -729,7 +742,7 @@ export class Workbench {
     button("group-up","Up one level",()=>selection.up(d.part),()=>root()||this.edit.editing);
     button("group-enter",()=>"Enter "+scope(),()=>selection.enter(d.part),()=>leaf()||this.edit.editing);
     button("group-part","Edit picked part",()=>{selection.depth=9;selection.extra=[];},()=>leaf()||this.edit.editing);
-    this.repeat?.actions(add,()=>this.edit.editing || !!this.preview || !!this.stamp || this.transform.active,
+    this.repeat?.actions(add,()=>this.edit.editing || !!this.preview || !!this.action || !!this.stamp || this.transform.active,
       ()=>{this.draw();c.add();},()=>this.update());
     button("group-mark",()=>"Mark "+scope(),()=>{selection.marked=d.members.map(p=>p.id);},()=>root()||this.edit.editing);
     button("group-join",()=>"Group with marked ("+selection.marked.length+")",()=>gather(d,[...selection.marked,...d.members.map(p=>p.id)]),()=>!selection.marked.length||this.edit.editing);
@@ -1035,6 +1048,37 @@ export class Workbench {
         const handle = d.model.parts.find(p => p.id === d.model.grip);
         return "Grip · " + handle?.name + (handle?.shape === "Ring" ? " · top" : " · centre");
       }, act() {} });
+    const inactive = () => !this.action;
+    const refresh = () => c.add();
+    add({
+      id: "fg-studio-action-open",
+      label: () => this.action ? "End cover preview" : "Preview open cover · " + d.part.name,
+      hidden: () => this.f.inXR || !this.kit.playerHands || !d.model.grip || this.edit.editing,
+      act: () => {
+        if (this.action) this.stopPreview();
+        else {
+          if (!this.kit.playerHands?.enabled) return c.say("Turn on First-person hands to preview.");
+          if (!this.view || !this.f.editorCamera || !this.canTransform || this.repeat?.active) return c.say("Finish the current edit first.");
+          try {
+            this.action = coverPreview(d.model, d.part.id, this.view.parts.meshes, this.f.editorCamera, this.kit.playerHands);
+            this.view.pivot.visible = false;
+            this.action.frame(this.yaw, this.pitch, this.zoom);
+          } catch (e) { this.f.warning((e as Error).message); }
+        }
+        refresh();
+      },
+    });
+    add({id:"fg-studio-action-note",kind:"line",label:"Preview only · The selected part hinges at its back edge. Scrub to check the front lip.",hidden:inactive,act(){}});
+    add(studioNumber({id:"fg-studio-action-phase",label:"Action phase",hidden:inactive},0,100,"%",
+      ()=>this.action?.phase ?? 0,n=>{ this.action?.seek(n); refresh(); },
+      {preview:n=>this.action?.preview(n ?? undefined)}));
+    add(studioNumber({id:"fg-studio-action-shift",label:"Contact across lip",hidden:inactive},-100,100," mm",
+      ()=>this.action?.shift ?? 0,n=>{ this.action?.move(n); refresh(); },
+      {preview:n=>this.action?.preview(undefined,n ?? undefined)}));
+    add({id:"fg-studio-action-side",label:()=>"Leading hand · "+this.action?.held.side,hidden:inactive,act:()=>{this.action?.swap();refresh();}});
+    add({id:"fg-studio-action-clip",label:"Move cover",hidden:inactive,on:()=>!!this.action?.clip,act:()=>{this.action?.toggleClip();refresh();}});
+    add({id:"fg-studio-action-contact",label:"Follow contact",hidden:inactive,on:()=>!!this.action?.contact,act:()=>{this.action?.toggleContact();refresh();}});
+    add({id:"fg-studio-action-fit",label:"Measure hand fit",hidden:inactive,act:()=>{if(this.action)c.say(this.action.measure());}});
     for (const side of ["right", "left"] as const) add({
       id: "fg-studio-try-" + side,
       label: () => this.preview?.side === side ? "Return to stand" : "Try " + side + " hand",

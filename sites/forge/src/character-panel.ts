@@ -187,7 +187,15 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
   title.textContent = "Characters";
   note.textContent = "This visit only";
   done.textContent = "Done";
+  let handLab: ReturnType<typeof import("./character-hands.js").characterHands> | undefined;
+  let handGeneration = 0;
+  function closeHands() {
+    handGeneration++;
+    handLab?.dispose();
+    handLab = undefined;
+  }
   done.onclick = () => {
+    closeHands();
     desk.hidden = true;
   };
   header.append(title, note, done);
@@ -196,6 +204,7 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
   const tiles = new Map<HTMLCanvasElement, () => CanvasImageSource | null>();
   let page = "";
   function refresh() {
+    closeHands();
     const next = selected + "/" + place + "/" + Boolean(pending || pendingEdit);
     if (next !== page) {
       desk.scrollTop = 0;
@@ -387,6 +396,22 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
       hidden: xr,
       hotbar: true,
     });
+  add("hand-lab", "Glove fit & calibration", async () => {
+    if (!renderer || xr()) return;
+    const generation = ++handGeneration;
+    try {
+      const { characterHands } = await import("./character-hands.js");
+      if (generation !== handGeneration || xr()) return;
+      handLab?.dispose();
+      desk.hidden = false;
+      tiles.clear();
+      desk.scrollTop = 0;
+      handLab = characterHands(renderer, main, refresh);
+    } catch {
+      refresh();
+      c.say("Glove preview unavailable.");
+    }
+  }, () => !renderer || xr() || picked());
   chrNames.forEach((name, i) =>
     add("put-" + name, chrTitle(name), () => put(name), picked, {
       kind: "tile",
@@ -934,6 +959,7 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
   parent.add(marker);
   function update(dt: number) {
     if (world !== forge?.reviewWorld()) {
+      closeHands();
       strip?.dispose();
       strip = undefined;
       shownDraft = undefined;
@@ -951,7 +977,10 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
       desk.hidden = true;
     }
     visitor();
-    if ((xr() || kit.editorCovered?.()) && !desk.hidden) desk.hidden = true;
+    if ((xr() || kit.editorCovered?.()) && !desk.hidden) {
+      closeHands();
+      desk.hidden = true;
+    }
     const now = performance.now();
     if (renderer && now - requested < 350 && now - last > 115 && (!(moving() ? strip : cards) || c.theme.motion)) {
       last = now;
@@ -1013,6 +1042,7 @@ export function chrPanel(kit: WorldKit, forge?: Forge) {
   }
   let version = -1;
   function dispose() {
+    closeHands();
     desk.remove();
     cards?.dispose();
     strip?.dispose();

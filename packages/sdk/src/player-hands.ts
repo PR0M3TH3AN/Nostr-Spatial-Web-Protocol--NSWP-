@@ -7,6 +7,7 @@ import { createOwnHands, type OwnHandsOptions, type HeldByMe, type FreeGrip, typ
 export * from "./own-hands.js";
 export * from "./hand-actions.js";
 export type { HandHelp };
+export { openCover, handFit, handWrist, validContact, OPEN_COVER, type HandFit } from "./hand-contact.js";
 export { heldToReload, RELOAD_TIMES, RELOAD_HOLD, RELOAD_HOLD_UPRIGHT } from "./held-reload.js";
 
 export interface PlayerHandOptions extends OwnHandsOptions, Pick<HandActionOptions, "menu" | "blocked"> {
