@@ -58,7 +58,11 @@ export type CostEnd<N extends string = Away> = { turns: CostTurn<N>[]; /** The w
 import { recordIntervals } from "./frame-profile.js";
 type Counting = { gaps?: number[]; from: number; last: number; frames: number; longest: number; work: number; worked: number; draws: number; triangles: number; programs: number | null; load: ReturnType<CostPage["load"]> };
 
-export type RunRoom<N extends string> = Pick<CostRoom, "ready" | "waitingFor" | "inPlace" | "lend"> & { away(what: N | "full"): void };
+export type RunRoom<N extends string> = Pick<CostRoom, "ready" | "waitingFor" | "inPlace" | "lend"> & { away(what: N | "full"): void;
+  /** A scripted event creates its own shaders during counting. Include their
+   * cost and high-water count instead of discarding the event as a warm-up. */
+  measuringEvent?(name:N):boolean;
+};
 
 /** Both tests use the same frame clock, interruption handling and cleanup.
  * "full" gives back every switch, including any temporary headset override. */
@@ -262,7 +266,10 @@ export class MeasuredRun<N extends string> {
     if (Number.isFinite(work)) { c.work += work; c.worked++; }
     if (!this.stillChanging) {
       if (!this.room.ready()) return this.again(now, this.room.waitingFor || "the room wasn't ready");
-      if (this.newPrograms(this.page.programs())) return this.again(now, "new shaders were loading");
+      const programs=this.page.programs();
+      if(this.room.measuringEvent?.(this.order[this.at]!)){
+        if(programs!==null)c.programs=Math.max(c.programs??0,programs);
+      } else if (this.newPrograms(programs)) return this.again(now, "new shaders were loading");
     }
     if (now - c.from < this.p.countMs) return;
     if (!this.stillChanging && !this.room.inPlace()) return this.again(now, "objects kept changing");

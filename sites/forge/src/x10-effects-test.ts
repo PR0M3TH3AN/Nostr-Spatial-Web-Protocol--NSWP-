@@ -67,8 +67,8 @@ function windowCopy(f:Forge) {
   const face=()=>finish(fx.probe,sky,fx.palette.glass??glazing,fx.palette.light??lighting);
   const sheet=new T.Mesh(new T.PlaneGeometry(),face()),debris=new PlateDebris(fx.root);
   sheet.position.copy(original.position);sheet.quaternion.copy(original.quaternion);sheet.scale.copy(original.scale);
-  const visible=original.visible;
-  original.parent.add(sheet);original.visible=false;
+  const visible=original.visible,mask=original.layers.mask;
+  original.parent.add(sheet);original.visible=false;original.layers.mask=0;
   let cracked:PlateWindow|undefined;
   const reset=()=>{cracked?.restore();cracked=undefined;debris.clear();};
   return {
@@ -79,7 +79,7 @@ function windowCopy(f:Forge) {
       cracked.strike(sheet.position,new T.Vector3(0,0,1));
     },
     tick(dt:number){cracked?.tick(dt);if(debris.count)debris.tick(dt,()=>0);},
-    dispose(){reset();sheet.removeFromParent();sheet.geometry.dispose();sheet.material.dispose();original.visible=visible;},
+    dispose(){reset();sheet.removeFromParent();sheet.geometry.dispose();sheet.material.dispose();original.visible=visible;original.layers.mask=mask;},
   };
 }
 const steam={...styleOf({},"Smoke").layers[0]!,life:630,area:160,high:450,start:370,end:690,lift:0,speed:360};
@@ -140,7 +140,8 @@ export class EffectsTest {
         }))};
         const subject={
           lend(){},ready:()=>room.ready() && (mode!=="flash" || f.torch.prepared),
-          inPlace:()=>true,
+          inPlace:()=>mode!=="broken" || hit,
+          measuringEvent:(name:Mode)=>name==="broken"||name==="flash"||name==="flame",
           away:(name:Mode|"full")=>{
             reset();mode=name;next=0;puffs=0;hit=false;seed=0;
             if(name==="full")return;
