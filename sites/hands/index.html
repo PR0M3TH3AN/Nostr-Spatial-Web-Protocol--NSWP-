@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#11242c">
+  <title>Hand Lab · BitPortal Kit</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./room.css">
+</head>
+<body>
+  <canvas id="view" aria-label="Calibration bay. Drag to look around, click to use the tool."></canvas>
+  <main id="hud">
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"><path d="M8 25V10l5-3 1 13V5l5-2 2 17V5l5 2 1 15 3-11 4 2-1 15 5-5 3 4-11 12H17z"/><path d="m17 29 7-3 5 4"/></svg>
+        <div><small>BITPORTAL KIT</small><strong>Hand Lab</strong></div>
+      </div>
+      <div class="commands">
+        <button id="diagnostics" title="Diagnostics (D)" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 13h5l3-9 4 16 3-9 2 2h3"/></svg><span>Stats</span></button>
+        <button id="options" title="Controls and settings" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg><span>Controls</span></button>
+        <button id="vr" disabled><svg viewBox="0 0 24 24"><path d="M3 6h18l1 10-5 2-5-4-5 4-5-2z"/><path d="M6 11h3m6 0h3"/></svg>Enter VR</button>
+      </div>
+    </header>
+    <aside id="panel" hidden>
+      <h2>Controls</h2>
+      <p>Drag to look around. Click to use the tool. Right-click to aim.</p>
+      <p>In VR, trigger uses the tool. A or X changes tools. B or Y changes gloves. Squeeze at the rear grip to transfer, or at the rifle’s front grip to support.</p>
+      <div class="settings">
+        <button id="baseline"><kbd>B</kbd> Hands on</button>
+        <button id="sleeves" aria-pressed="true">Sleeves</button>
+        <button id="help">VR guide · Near</button>
+        <button id="hide"><kbd>H</kbd> Hide HUD</button>
+      </div>
+    </aside>
+    <pre id="info" hidden></pre>
+    <div id="reticle"></div>
+    <output id="notice" role="status">Preparing gloves…</output>
+    <div id="meter" hidden><span></span></div>
+    <div class="actions">
+      <button id="use"><kbd>F</kbd><span>Light off</span></button>
+      <button id="aim" aria-pressed="false"><kbd>R</kbd>Aim</button>
+      <button id="swap"><kbd>X</kbd>Swap</button>
+      <button id="support" hidden><kbd>E</kbd><span>Support</span></button>
+      <button id="cancel" hidden><kbd>C</kbd>Cancel</button>
+    </div>
+    <footer>
+      <section aria-label="Tools" class="tools">
+        <button data-tool="lamp" aria-pressed="true"><svg viewBox="0 0 36 28"><path d="M4 3h5l7 4h13v10H16l-7 4H4zM9 3v18M16 7v10M20 17v8h6v-8M1 6v12"/></svg>Lamp<kbd>1</kbd></button>
+        <button data-tool="scanner" aria-pressed="false"><svg viewBox="0 0 36 28"><path d="M9 2h18v24H9zM12 5h12v12H12zM14 21h3m3 0h2M28 7h2v6h-2"/></svg>Scanner<kbd>2</kbd></button>
+        <button data-tool="rifle" aria-pressed="false" disabled><svg viewBox="0 0 36 28"><path d="M1 12h8V9h16v3h8v8l-7-4h-4v6h-3v-6h-3l-2 5-3-1 1-5H8v-2H1zM16 9V6h8v3"/></svg>Rifle<kbd>3</kbd></button>
+      </section>
+      <section aria-label="Gloves" class="looks">
+        <button data-look="work" aria-pressed="true"><i></i>Leather</button>
+        <button data-look="bulky" aria-pressed="false"><i></i>Bulky</button>
+        <button data-look="bare" aria-pressed="false"><i></i>Bare</button>
+        <kbd title="Cycle gloves">G</kbd>
+      </section>
+    </footer>
+  </main>
+  <button id="restore" hidden>Show HUD</button>
+  <script type="module" src="./room.js"></script>
+</body>
+</html>

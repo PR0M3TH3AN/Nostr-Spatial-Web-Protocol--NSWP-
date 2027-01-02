@@ -271,6 +271,7 @@ const copySounds = (from, to) => {
   }
 };
 copySounds(join(root, "packages", "sdk", "sounds"), join(out, "sounds", "kit"));
+cpSync(join(root, "packages", "sdk", "assets", "own-hands"), join(out, "gloves"), { recursive: true });
 cpSync(join(root, "packages", "sdk", "assets", "hands"), join(out, "hands", "kit"), { recursive: true });
 cpSync(join(root, "packages", "sdk", "assets", "docent"), join(out, "docent", "kit"), { recursive: true });
 // Its rules, as a world's (scripts/build-sites.mjs), and its worker from itself: a trial serves these.

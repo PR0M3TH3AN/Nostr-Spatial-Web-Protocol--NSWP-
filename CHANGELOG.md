@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- Optional local [first-person hands](docs/player-hands.md) for desktop and XR controllers, with three glove looks, controller help, explicit two-hand contacts, reusable item animations and a [Hand Lab](sites/hands/README.md). Forge opts in. Worlds that use the new `nswp-sdk/own-hands` entry copy the glove assets with their notices. No change to saved worlds or public presence.
+
 ## 0.189.0
 
 - **The kit's plugin, cut for kit 0.189.0** (`plugins/bitportal-kit/`, version 0.189.0): nothing in it changed since kit 0.188.0, so there is nothing new to publish.

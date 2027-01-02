@@ -24,7 +24,7 @@
  *   input.grabbable(mesh);
  */
 import { handsOff, heardPad } from "./hands-off.js";
-import { tellHolds } from "./hand-holds.js";
+import { equipmentOf, inputOf, routerOf, tellHolds, type HandInput } from "./hand-holds.js";
 import { pinchTaken } from "./pinch-taken.js";
 import * as THREE from "three";
 import { FADE_S, Locomotion, NO_PAD, readPad, type Comfort, type Handedness, type HeldPad, type PadLike, type PadState, isIntense } from "./actions.js";
@@ -83,6 +83,8 @@ export interface GrabOptions {
    */
   release?: "stay" | "return" | "throw";
   onGrab?: (slot: number) => void;
+  /** A fitted glove already draws this controller hand. Never replaces optical tracking. */
+  presentsGrip?: (hand: Handedness) => boolean;
   /** Let go, and how it was thrown (`handThrow`): nought from a still hand, or where the world let go (`letGo`). A world's own game may fly it itself. */
   onRelease?: (slot: number, thrown: HandThrow) => void;
   /**
@@ -373,7 +375,9 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       }
     }) as never);
     listen(ray, "disconnected", (() => {
+      if (slot.source) routerOf.get(rig)?.lost(slot.source as XRInputSource);
       slot.source = null;
+      slot.held?.guideWeight?.(1);
       if (slot.held) slot.held.group.parent?.remove(slot.held.group);
       slot.held = null;
       // Gone a moment, as a headset's own keyboard comes up: what it held waits for it (`tendGone`).
@@ -519,6 +523,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   interface Grabbable extends Required<Pick<GrabOptions, "reach" | "far" | "pull" | "release">> {
     object: THREE.Object3D;
     onGrab?: (slot: number) => void;
+    presentsGrip?: GrabOptions["presentsGrip"];
     onRelease?: (slot: number, thrown: HandThrow) => void;
     strikes?: boolean;
     onStrike?: (slot: number, met: THREE.Object3D, strike: Strike) => void;
@@ -614,6 +619,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
   const FAR_REACH = 6;
 
   const isHeld = (object: THREE.Object3D): boolean => {
+    if (routerOf.get(rig)?.held()?.model === object) return true;
     for (const h of held.values()) if (h.thing.object === object) return true;
     return false;
   };
@@ -789,19 +795,97 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     }
   };
 
-  stops.push(tellHolds(rig, (side) => [...held.values()].some((h) => h.side === side)));
-  slots.forEach((s, i) => {
-    // A controller's grip picks up; a tracked hand has no grip, so its pinch does, when something is in reach.
-    listen(s.ray, "squeezestart", (() => void grab(i, "squeeze")) as never);
-    listen(s.ray, "squeezeend", (() => {
+  const showGuide = (s: (typeof slots)[number], i: number, dt: number) => {
+    const side = handOf(s);
+    const pad = s.source?.gamepad;
+    const options = routerOf.get(rig)?.options;
+    const controller = kindOf(s) === "controller";
+    let weight = controller ? 1 : 0;
+    if (controller && side !== "none" && options?.guide) {
+      if (!s.grip.visible || !renderer.xr.isPresenting || handsOff(renderer.xr.getSession?.())) {
+        options.resetGuide?.(side);
+        weight = 0;
+      } else {
+        // During holdUntilWarm the group's visible getter stays false
+        // even when requested. Don't count our own previous fade as loading.
+        if (s.held) s.held.group.visible = true;
+        weight = THREE.MathUtils.clamp(options.guide(side, s.grip, dt, pad?.buttons[0]?.value ?? 0, pad?.buttons[1]?.value ?? 0, !!s.held?.group.visible), 0, 1);
+      }
+    }
+    if (controller && held.get(i)?.thing.presentsGrip?.(side)) weight = 0;
+    if (s.held) {
+      s.held.group.visible = weight > 0;
+      if (s.held.group.visible && (dt > 0 || !options)) s.held.pose(pad, opts.solidHands?.());
+      s.held.guideWeight?.(weight);
+    }
+    if (s.model) s.model.group.visible = weight > 0 && performance.now() >= s.plainAt;
+  };
+  const thumb = new THREE.Vector3();
+  const handInput: HandInput = {
+    source(side) {
+      const source = slots.find((s) => handOf(s) === side)?.source;
+      const session = renderer.xr.getSession?.();
+      return renderer.xr.isPresenting && source && session && Array.from(session.inputSources).includes(source as XRInputSource) ? source as XRInputSource : null;
+    },
+    grip(side) {
+      const slot = slots.find((s) => handOf(s) === side);
+      if (!slot) return null;
+      const grip = slot.source?.hand ? slot.hand : slot.grip;
+      return grip.visible ? grip : null;
+    },
+    blocked: () => handsOff(renderer.xr.getSession?.()),
+    menu: () => !!opts.menuOpen?.(),
+    // Three updates the event source's joints before dispatching selectstart,
+    // even between animation frames. Missing tips must invalidate that pinch.
+    pinch(source, out) {
+      const hand = slots.find((s) => s.source === source)?.hand;
+      const joints = (hand as { joints?: Record<string, THREE.Object3D> } | undefined)?.joints;
+      if (!joints) return undefined;
+      const a = joints["thumb-tip"], b = joints["index-finger-tip"];
+      return a?.visible && b?.visible ? a.getWorldPosition(out).lerp(b.getWorldPosition(thumb), 0.5) : null;
+    },
+    grabbing(side) {
+      for (const h of held.values()) if (h.side === side) return true;
+      return false;
+    },
+    grab(source) {
+      const i = slots.findIndex((slot) => slot.source === source);
+      return i >= 0 && grab(i, source.hand ? "pinch" : "squeeze");
+    },
+    release(source) {
+      const i = slots.findIndex((slot) => slot.source === source);
       if (held.get(i)?.by === "squeeze" && !handsOff(renderer.xr.getSession?.())) release(i);
-    }) as never);
-    listen(s.ray, "selectstart", (() => {
-      if (kindOf(s) === "hand") grab(i, "pinch");
-    }) as never);
-    listen(s.ray, "selectend", (() => {
-      if (held.get(i)?.by === "pinch" && !handsOff(renderer.xr.getSession?.())) release(i);
-    }) as never);
+    },
+    refreshGuides: () => slots.forEach((s, i) => showGuide(s, i, 0)),
+  };
+  inputOf.set(rig, handInput);
+  stops.push(() => {
+    if (inputOf.get(rig) === handInput) inputOf.delete(rig);
+    for (const s of slots) {
+      if (s.source) routerOf.get(rig)?.lost(s.source as XRInputSource);
+      s.held?.guideWeight?.(1);
+    }
+  });
+  stops.push(tellHolds(rig, handInput.grabbing));
+  slots.forEach((s, i) => {
+    // The same physical press may be reported here and in the frame's gamepad.
+    for (const by of ["squeeze", "pinch"] as const) {
+      const type = by === "pinch" ? "select" : "squeeze";
+      listen(s.ray, type + "start", ((e: { data?: XRInputSource }) => {
+        const actions = routerOf.get(rig);
+        if (actions) {
+          if (s.source && (!e.data || e.data === s.source) && !!s.source.hand === (by === "pinch")) actions.begin(s.source as XRInputSource);
+        } else if (by === "squeeze" || kindOf(s) === "hand") grab(i, by);
+      }) as never);
+      listen(s.ray, type + "end", ((e: { data?: XRInputSource }) => {
+        const actions = routerOf.get(rig);
+        if (actions && s.source) {
+          if ((e.data && e.data !== s.source) || !!s.source.hand !== (by === "pinch")) return;
+          actions.end(s.source as XRInputSource);
+        }
+        if (held.get(i)?.by === by && !handsOff(renderer.xr.getSession?.())) release(i);
+      }) as never);
+    }
   });
 
   // ------------------------------------------------- the ring on what a hand could take (grab-mark.ts)
@@ -860,7 +944,9 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       const was = beside[slot] ?? null;
       let now = null as typeof was;
       let best = Infinity;
-      if (things.size && !none && s.source && !held.has(slot) && !opts.quiet?.(slot)) {
+      const side = handOf(s);
+      const role = side !== "none" ? routerOf.get(rig)?.role(side) : null;
+      if ((!role || role === "free") && things.size && !none && s.source && !held.has(slot) && !opts.quiet?.(slot)) {
         handPlace(s, handAt);
         nearestFew(handAt);
         for (const { thing } of few) {
@@ -956,13 +1042,8 @@ export function createXrInput(opts: XrInputOptions): XrInput {
 
         slots.forEach((s, i) => {
           const kind = kindOf(s);
-          // The kit's held hand where it has one for this controller, moved as it is held; the kit's own drawing otherwise.
-          if (s.held) {
-            s.held.group.visible = kind === "controller";
-            if (s.held.group.visible) s.held.pose(s.source?.gamepad, opts.solidHands?.());
-          }
+          showGuide(s, i, dt);
           if (s.model) {
-            s.model.group.visible = kind === "controller" && performance.now() >= s.plainAt;
             const pad = pads.find((p) => p.index === i)?.pad ?? NO_PAD;
             (s.model.trigger.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.trigger);
             (s.model.squeeze.material as THREE.MeshBasicMaterial).color.copy(accent).multiplyScalar(0.2 + 0.8 * pad.squeeze);
@@ -977,6 +1058,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
       // added up would make a throw too fast.
     });
     const off = handsOff(renderer.xr.getSession?.());
+    if (!equipmentOf.has(rig)) routerOf.get(rig)?.update(dt);
     guardFrame("what a hand held as it went", () => tendGone(dt, off));
     handClock = typeof performance === "undefined" ? handClock + dt : performance.now() / 1000;
     guardFrame("hands for a throw", () => {
@@ -1102,7 +1184,7 @@ export function createXrInput(opts: XrInputOptions): XrInput {
     update,
     jump,
     grabbable(object, o = {}) {
-      const thing: Grabbable = { object, box: new THREE.Box3(), round: 0, past: Infinity, attach: o.attach ?? true, mark: o.mark ?? true, ...(o.farReach !== undefined ? { farReach: o.farReach } : {}), ...(o.grips ? { grips: o.grips } : {}), ...(o.may ? { may: o.may } : {}), ...(o.onCarry ? { onCarry: o.onCarry } : {}), reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}), ...(o.strikes ? { strikes: true } : {}), ...(o.onStrike ? { onStrike: o.onStrike } : {}), ...(o.blocks ? { blocks: true } : {}), ...(o.onBlock ? { onBlock: o.onBlock } : {}) };
+      const thing: Grabbable = { object, box: new THREE.Box3(), round: 0, past: Infinity, attach: o.attach ?? true, mark: o.mark ?? true, ...(o.farReach !== undefined ? { farReach: o.farReach } : {}), ...(o.grips ? { grips: o.grips } : {}), ...(o.may ? { may: o.may } : {}), ...(o.onCarry ? { onCarry: o.onCarry } : {}), reach: o.reach ?? 0.1, far: o.far ?? true, pull: o.pull ?? true, release: o.release ?? "stay", ...(o.onGrab ? { onGrab: o.onGrab } : {}), ...(o.presentsGrip ? { presentsGrip: o.presentsGrip } : {}), ...(o.onRelease ? { onRelease: o.onRelease } : {}), ...(o.strikes ? { strikes: true } : {}), ...(o.onStrike ? { onStrike: o.onStrike } : {}), ...(o.blocks ? { blocks: true } : {}), ...(o.onBlock ? { onBlock: o.onBlock } : {}) };
       measure(thing);
       things.set(object, thing);
       return () => {

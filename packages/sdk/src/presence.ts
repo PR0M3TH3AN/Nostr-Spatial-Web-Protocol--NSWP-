@@ -6,8 +6,9 @@
  * Everything here that isn't drawing is the same for a world made with another engine: `drawn()` gives such a
  * world each person as plain shapes and pictures to draw for itself (engine-people.ts), from this one copy.
  */
-import { tellHolds } from "./hand-holds.js";
-import { heardPad } from "./hands-off.js";
+import { equipmentOf, inputOf, routerOf, tellHolds } from "./hand-holds.js";
+import type { HandContacts, PresentedItem } from "./hand-actions.js";
+import { handsOff, heardPad } from "./hands-off.js";
 import { createOwnGrips, type OwnGripsOptions } from "./own-grips.js";
 import { letPinchGo, takePinch } from "./pinch-taken.js";
 import { createHeldLamps, type HeldLamps, type Lit } from "./held-lamp.js";
@@ -362,6 +363,8 @@ export interface LookInfo {
  * hand's trigger, as it does now.
  */
 export interface OwnHeldDoes {
+  /** Opt-in local contact anchors. Without a presenter, the legacy grab and swap rules still apply. */
+  contacts?: HandContacts;
   /** The first press's word, for the tag over the holding hand: "Fire". None, and the tag doesn't say the trigger. */
   use?: string;
   /** The second press's word: "Reload". With it, B (Y on the left) on the holding hand is the second press. */
@@ -1199,11 +1202,19 @@ export function createPresence(d: PresenceOptions): Presence {
    * "Swap hands" press, `swapHands`). At a desk and on a phone it says which side of the view it is drawn on.
    */
   let heldSide: "left" | "right" = "right";
+  let ownership = 0;
+  let binding: PresentedItem | null = null;
+  const invalidateHands = () => {
+    ownership++;
+    binding = null;
+    routerOf.get(d.rig)?.cancel();
+  };
   /** In a headset the item is in a hand: the one it was put in (`heldSide`), where there is one, else the right. */
   const hand = (): number => {
     if (!d.renderer.xr.isPresenting || !d.controllers.length) return -1;
     const inSide = ownGrips.slot(heldSide);
-    if (inSide >= 0) return inSide;
+    // A missing primary never promotes the other hand on an immersed rig.
+    if (inSide >= 0 || routerOf.has(d.rig)) return inSide;
     return Math.max(0, ownGrips.slot("right"));
   };
   let inHand = -2;
@@ -1269,7 +1280,9 @@ export function createPresence(d: PresenceOptions): Presence {
     const ray = d.controllers[i];
     if (!side || !grip || !ray) return false;
     const heldHand = heldModelOn(grip);
-    let palm = heldHand?.palm ?? null;
+    const actions = routerOf.get(d.rig);
+    let palm = actions ? actions.palm(side) : heldHand?.palm ?? null;
+    if (actions && !palm) return false;
     if (!palm) {
       palm = palmsOnGrips.get(side) ?? palmOnGrip(side);
       palmsOnGrips.set(side, palm);
@@ -1308,13 +1321,29 @@ export function createPresence(d: PresenceOptions): Presence {
   for (const c of d.controllers) {
     c.addEventListener("selectstart" as never, ((e: { data?: XRInputSource }) => {
       const source = e.data;
-      if (source?.hand && (source.handedness === "left" || source.handedness === "right")) pinchBegan[source.handedness] = source;
+      if (!source?.hand || (source.handedness !== "left" && source.handedness !== "right")) return;
+      const actions = routerOf.get(d.rig);
+      if (actions) actions.begin(source);
+      else pinchBegan[source.handedness] = source;
     }) as never);
     c.addEventListener("selectend" as never, ((e: { data?: XRInputSource }) => {
       if (!e.data) return;
+      if (e.data.hand) routerOf.get(d.rig)?.end(e.data);
       letPinchGo(e.data);
       if (e.data.handedness === "left" || e.data.handedness === "right") if (pinchBegan[e.data.handedness] === e.data) pinchBegan[e.data.handedness] = null;
     }) as never);
+    // A Presence used without createXrInput still hears controller events.
+    for (const type of ["squeezestart", "squeezeend", "disconnected"]) {
+      c.addEventListener(type as never, ((e: { data?: XRInputSource }) => {
+        const actions = routerOf.get(d.rig);
+        if (!actions || !e.data) return;
+        if (type === "disconnected") actions.lost(e.data);
+        else if (!e.data.hand) {
+          if (type === "squeezestart") actions.begin(e.data);
+          else actions.end(e.data);
+        }
+      }) as never);
+    }
   }
   /** Whether a point is within `SWAP_REACH` of what is held. */
   const onHeld = (at: THREE.Vector3): boolean => {
@@ -1355,7 +1384,8 @@ export function createPresence(d: PresenceOptions): Presence {
   });
   /** The item into the other hand: in a headset the thing moves at the next frame's placing, at a desk the view's side. */
   const swapTo = (side: "left" | "right"): void => {
-    if (side === heldSide) return;
+    if (side === heldSide || (routerOf.has(d.rig) && inputOf.get(d.rig)?.grabbing(side))) return;
+    invalidateHands();
     heldSide = side;
     // The room is told, and draws it there (protocol/06-rooms.md, `hand`).
     session?.setHeldSide(side);
@@ -1383,6 +1413,7 @@ export function createPresence(d: PresenceOptions): Presence {
     if (mine !== item) return;
     if (mineModel) drawnOver(mineModel, false);
     mineModel?.removeFromParent();
+    invalidateHands();
     mineModel = model;
     mineSha = described.model.sha256;
     // Put in the hand anew: at a desk and on a phone `placeMine` only does that when the hand changes.
@@ -1398,6 +1429,31 @@ export function createPresence(d: PresenceOptions): Presence {
   let own: { thing: THREE.Object3D; how: Pick<HowHeld, "grips" | "carry">; does: OwnHeldDoes } | null = null;
   /** What is in hand to take with the other hand: the world's own thing, or the Bag item drawn. */
   const heldThing = (): THREE.Object3D | null => own?.thing ?? (mine ? mineModel : null);
+  equipmentOf.set(d.rig, {
+    source(side) {
+      if (!d.renderer.xr.isPresenting) return null;
+      const sources = d.renderer.xr.getSession()?.inputSources;
+      if (sources) for (const source of sources) if (source.handedness === side) return source;
+      return null;
+    },
+    grip: gripOf,
+    pinch: (side) => ownGrips.pinchAt(side),
+    blocked: () => inTransit || handsOff(d.renderer.xr.getSession()),
+    transfer: swapTo,
+    restore: () => placeMine(),
+    near: (at) => !!ownHeld && onHeld(at),
+    held() {
+      const model = heldThing();
+      if (!model) return null;
+      if (binding?.revision === ownership && binding.model === model) return binding;
+      const described = mine ? d.items?.known(mine) : null;
+      const how = own?.how ?? (described ? howHeld(described) : null);
+      if (!how) return null;
+      binding = { model, side: heldSide, grips: how.grips, size: described?.size ?? [], revision: ownership,
+        ...(own?.does.contacts ? { contacts: own.does.contacts } : {}) };
+      return binding;
+    },
+  });
   /**
    * Out of the hand the kit put it in: the world places it again where it keeps it. Asked before `letGoOwn`, which
    * forgets which palm holds it (the drawn hand's own, `ownHeld.palm`): asked after, a thing in that palm was never
@@ -1416,6 +1472,7 @@ export function createPresence(d: PresenceOptions): Presence {
   const releaseOwn = (): void => {
     if (!own) return;
     const thing = own.thing;
+    invalidateHands();
     own = null;
     outOfHand(thing);
     letGoOwn();
@@ -1444,6 +1501,10 @@ export function createPresence(d: PresenceOptions): Presence {
   };
   const placeMine = (dt = 0) => {
     const now = hand();
+    // Keep the item on its original, hidden grip while a source is missing.
+    // Do not run desktop placement in a headset or give it to a support hand.
+    const actions = routerOf.get(d.rig);
+    if (actions && (own || mineModel) && d.renderer.xr.isPresenting && (now < 0 || !actions.grip(heldSide))) return;
     // Worked out whether or not this draws the thing: another engine draws it, and is told (`heldBob`).
     sway(dt, now >= 0);
     if (own) return void placeOwn(now);
@@ -2611,6 +2672,7 @@ export function createPresence(d: PresenceOptions): Presence {
       const turn = async (): Promise<{ ok: boolean; said: string }> => {
       const item = itemCoordinate(itemIn);
       const put = () => {
+        invalidateHands();
         mine = "";
         letGoOwn();
         if (mineModel) drawnOver(mineModel, false);
@@ -2787,6 +2849,7 @@ export function createPresence(d: PresenceOptions): Presence {
       if (mine) void this.setHolding("");
       releaseOwn();
       const mineNow = { thing, how, does };
+      invalidateHands();
       own = mineNow;
       inHand = -2;
       session?.setHeldSide(heldSide);
@@ -2940,6 +3003,7 @@ export function createPresence(d: PresenceOptions): Presence {
     },
     setTransit(held) {
       inTransit = held;
+      if (held) routerOf.get(d.rig)?.cancel();
     },
     setHidden(hidden) {
       hiddenAll = hidden;
@@ -3060,12 +3124,23 @@ export function createPresence(d: PresenceOptions): Presence {
       clock += dt;
       tendArrival();
       tendMusic(dt);
-      if (d.renderer.xr.isPresenting) tendSwap();
+      const actions = routerOf.get(d.rig);
+      if (d.renderer.xr.isPresenting) {
+        ownGrips.tend();
+        if (!actions) tendSwap();
+        else {
+          // Keep the legacy latch current should the presenter be switched off mid-squeeze.
+          for (const side of ["left", "right"] as const) {
+            pinchBegan[side] = null;
+            squeezedWas[side] = !!actions.source(side)?.gamepad?.buttons[1]?.pressed;
+          }
+        }
+      }
       placeMine(dt);
+      actions?.update(dt);
       heldClear.tend(dt, [heldThing()]);
       // A tracked hand's grip, read from the frame being drawn; and how closed each hand is, said to the room.
       if (d.renderer.xr.isPresenting) {
-        ownGrips.tend();
         tendHeldTag(dt);
         const open = { trigger: 0, squeeze: 0 };
         session?.setHands({ left: ownGrips.closed("left") ?? open, right: ownGrips.closed("right") ?? open });

@@ -32,6 +32,7 @@ import { freshAction, wasRefreshed, resumeFullscreen, runningBuild } from "nswp-
 import { arrival, configure } from "nswp-sdk";
 import type { UiAction } from "nswp-sdk/ui";
 import { Coop } from "./coop.js";
+import { forgeHands, handControls } from "./player-hands.js";
 import { startWorld } from "../../shared/world.js";
 import { deviceInputRows } from "./input-tools.js";
 import { Forge, WELCOME_AT } from "./forge.js";
@@ -101,6 +102,7 @@ configure({ signerRetry: "in-place" });
 const slipping = stop ? controlHeld() : undefined;
 const label = mapLabel(() => short(runningBuild()));
 void startWorld({
+  playerHands: forgeHands,
   // Forge walls have no picture to spare for a light of the kit's: it makes this one itself (flashlight.ts).
   lampLight: false,
   lightsLamps: true,
@@ -339,6 +341,7 @@ void startWorld({
         }
         forge.mapNamed=label?.open;
         kit.controls.add(...deviceInputRows(forge,visiting,()=>kit.controls.add()));
+        handControls(kit, visiting ? "travel" : "world-settings");
         const trees = forge.blockout.planting;
         const preference = "forge.lowPolyTrees";
         try { trees.lowPoly = localStorage.getItem(preference) === "1"; } catch { /* session only */ }

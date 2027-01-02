@@ -67,7 +67,10 @@ export interface Door {
   rotation?: number;
 }
 
+import type { PlayerHands, PlayerHandOptions } from "nswp-sdk/own-hands";
+
 export interface WorldKit {
+  readonly playerHands?: PlayerHands;
   /** Translate the world origin on a verified terrain seam. Preserve XR pose and yaw. */
   shiftDistrict?(dx:number,dz:number):void;
   /** The same local XR monitor as the View tab. Worlds may supply optional LOD counters. */
@@ -364,6 +367,8 @@ export interface WorldHandle {
 }
 
 export interface WorldConfig {
+  /** Opt-in, so other worlds pay no glove renderer or art cost. */
+  playerHands?: (options: Pick<PlayerHandOptions, "camera" | "rig" | "inXR" | "motion" | "blocked">) => PlayerHands;
   /** This world's name in sites.json. */
   site: string;
   title: string;
@@ -1253,7 +1258,13 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
   let frameAt = 0;
   const heldLamps = createHeldLamps({ lights: cfg.lampLight !== false || !!cfg.lightsLamps });
   if (cfg.lampLight !== false) createHeldLight({ scene, lamps: heldLamps, fine: deviceForms().main === "desk" });
+  const playerHands = cfg.playerHands?.({
+    camera, rig, inXR: () => renderer.xr.isPresenting, motion: () => controls.theme.motion,
+    blocked: () => crossing.state !== "none",
+  });
+  if (playerHands) addEventListener("pagehide", (event) => { if (!event.persisted) playerHands.dispose(); });
   const kit: WorldKit = {
+    playerHands,
     monitor,
     lamps: heldLamps,
     gameArm: () => xrConsole.gameAnchor,
@@ -4027,6 +4038,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
       presence.maskDoors(apertures);
       presence.setTransit(crossing.frameMode() === "cover");
     });
+    if (playerHands) guard("first-person hands", () => playerHands.present(undefined, dt));
     guard("drawing", () => {
       // What a world gave `cullByBox`: left out of this frame where none of its box is in view of the camera about
       // to draw (in a headset, both eyes' at once, brought to this frame's pose first), and back straight after.

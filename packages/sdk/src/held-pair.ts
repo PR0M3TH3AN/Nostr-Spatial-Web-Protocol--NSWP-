@@ -15,6 +15,7 @@ import { holdUntilWarm, WARM } from "./warm.js";
 
 /** A side's controller as `mergedController` made it, and how to make the look it is drawn with. */
 export interface HeldSideDrawn {
+  fading?: boolean;
   side: "left" | "right";
   /** Its one mesh, with its edge lines as its child. */
   one: THREE.Mesh;
@@ -106,7 +107,7 @@ function pairFrame(_renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
   const own = pairScenes.get(scene);
   if (!own) return;
   const { left, right } = own;
-  const both = !!left && !!right && pairShownIn(left.one, scene) && pairShownIn(right.one, scene) && (left.one.material as THREE.Material).visible && (right.one.material as THREE.Material).visible;
+  const both = !!left && !!right && !left.fading && !right.fading && pairShownIn(left.one, scene) && pairShownIn(right.one, scene) && (left.one.material as THREE.Material).visible && (right.one.material as THREE.Material).visible;
   if (own.pair && (!both || own.pair.left !== left || own.pair.right !== right)) {
     own.pair.mesh.visible = false;
     if (both) {
