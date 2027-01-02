@@ -4,6 +4,7 @@ import { installSurfaces, type MovingSurface } from "./rigid-surfaces.js";
 import { Fractures } from "./fractures.js";
 import * as T from "three";
 import type { Route } from "./rigging.js";
+import type { MakePlateBody } from "./plate-debris.js";
 import type { Workshop } from "./fx.js";
 import type { Blockout } from "./blockout.js";
 
@@ -202,6 +203,62 @@ export class Dynamics {
         b = this.boxes.find((x) => x.id + 1 === s.pinB);
       if (a || b) this.ropes.push({ route, a, b });
     }
+    this.glassAuthority(true);
+  }
+  // Extrude the eight support points of the actual outline. Never feed
+  // the crack facets or a high-resolution triangle soup into the solver.
+  private glassShape(mesh: T.Mesh, size: T.Vector3, centre: T.Vector3) {
+    const g = mesh.geometry, pos = g.getAttribute("position"), index = g.index;
+    const depth = Math.max(.004, Math.abs(size.z) / 2);
+    const points = new Float32Array(8 * 6);
+    const first = g.groups[0];
+    const faces = index && g.groups.length === 3 && first.materialIndex === 0 && first.start === 0;
+    const count = faces ? first.count : pos.count;
+    for (let k = 0; k < 8; k++) {
+      const dx = Math.cos(k * Math.PI / 4), dy = Math.sin(k * Math.PI / 4);
+      let peak = -Infinity;
+      for (let j = 0; j < count; j++) {
+        const i = faces ? index.getX(j) : j;
+        const x = pos.getX(i) * mesh.scale.x - centre.x, y = pos.getY(i) * mesh.scale.y - centre.y;
+        if (x * dx + y * dy <= peak) continue;
+        peak = x * dx + y * dy;
+        points[6*k] = points[6*k+3] = x;
+        points[6*k+1] = points[6*k+4] = y;
+      }
+      points[6*k+2] = depth;
+      points[6*k+5] = -depth;
+    }
+    return R.ColliderDesc.convexHull(points) ?? R.ColliderDesc.cuboid(
+      Math.max(.004, Math.abs(size.x)/2), Math.max(.004, Math.abs(size.y)/2), depth);
+  }
+  // Shards have no network identity and must not knock other shards
+  // apart merely because the convex outlines of two cells overlap.
+  private readonly makeGlass: MakePlateBody = (mesh, velocity, spin) => {
+    const box = mesh.geometry.boundingBox!;
+    const size = box.getSize(new T.Vector3()).multiply(mesh.scale);
+    const centre = box.getCenter(new T.Vector3()).multiply(mesh.scale);
+    const p = mesh.position;
+    const body = this.world.createRigidBody(R.RigidBodyDesc.dynamic()
+      .setTranslation(p.x, p.y, p.z).setRotation(mesh.quaternion)
+      .setLinvel(velocity.x, velocity.y, velocity.z).setAngvel(spin)
+      .setLinearDamping(.08).setAngularDamping(.36).setCcdEnabled(true));
+    this.world.createCollider(this.glassShape(mesh, size, centre)
+      .setTranslation(centre.x, centre.y, centre.z).setCollisionGroups(0x0002fffd)
+      .setMass(T.MathUtils.clamp(Math.abs(size.x * size.y * size.z) * 2400, .08, 8))
+      .setFriction(.66).setRestitution(.14), body);
+    return {
+      sync: () => {
+        p.copy(body.translation());
+        mesh.quaternion.copy(body.rotation());
+        velocity.copy(body.linvel());
+        spin.copy(body.angvel());
+        return body.isSleeping();
+      },
+      free: () => this.world.removeRigidBody(body),
+    };
+  };
+  glassAuthority(local: boolean) {
+    this.fx.glassDebris?.attach(local ? this.makeGlass : undefined);
   }
   private land?: { n: number; heights: Float32Array; collider: R.Collider };
   /** The ground at one of the points it is known by, two metres apart (m). */
@@ -262,6 +319,7 @@ export class Dynamics {
   }
   dispose() {
     for (const { route } of this.ropes) route.reel = 0;
+    this.glassAuthority(false);
     this.fragments.dispose();
     this.world.free();
     for (const x of this.boxes) {
@@ -410,12 +468,13 @@ export class Dynamics {
       // Signals, heat/water, grip springs and external hits still run above,
       // waking bodies before this check. Never skip a mover, cable or board.
       this.idle = !this.supportChanged && !this.studio.length && !this.moving.length && !this.ropes.length &&
-        !this.fragments.count && this.boxes.every(x => x.broken || x.body.isSleeping());
+        !this.fragments.count && !this.fx.glassDebris?.rigidCount && this.boxes.every(x => x.broken || x.body.isSleeping());
       if (this.idle) continue;
       this.supportChanged = false;
       this.pull(active);
       this.world.step();
       this.fragments.step();
+      this.fx.glassDebris?.stepped(step);
       for (const x of this.boxes) {
         if (x.broken || x.body.isSleeping()) continue;
         x.m.position.copy(x.body.translation());

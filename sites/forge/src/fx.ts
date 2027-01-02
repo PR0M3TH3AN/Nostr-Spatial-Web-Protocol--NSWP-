@@ -1,3 +1,7 @@
+import { OpeningLight } from "./opening-light.js";
+import { PlateDebris } from "./plate-debris.js";
+import { plateOptions, breakableGlass } from "./plate-options.js";
+import { PlateWindow } from "./plate-window.js";
 import { ParticleLight, particleLightingEnabled } from "./particle-light.js";
 import { readVan, type Van } from "./van-placement.js";
 import { reflectionVan, vanSite } from "./van-probe.js";
@@ -45,6 +49,14 @@ export class Workshop {
   private spin = new Map<number, number>();
   readonly probe = new LocalReflection();
   readonly root = new T.Group();
+  readonly glassDebris = new PlateDebris(this.root);
+  private openings = new OpeningLight(this.root);
+  private readonly panes = new Map<number,PlateWindow>();
+  private glassFloor=(x:number,z:number,y:number)=>{
+    const soil=this.b.soil?.(Math.round(x*1000),Math.round(z*1000));
+    const base=Number.isFinite(soil) ? soil!/1000 : -this.model.position.y;
+    return this.b.floor(x,z,y+.04,base) ?? base;
+  };
   readonly batch = new Particles();
   private particleLight = new ParticleLight();
   draft = site("Emitter");
@@ -279,7 +291,33 @@ export class Workshop {
   get palette() {
     return this.kit;
   }
+  repairGlass() {
+    this.glassDebris.clear();
+    for (const pane of this.panes.values()) pane.restore();
+    this.panes.clear();
+  }
+  private pane(id:number) {
+    const mesh=this.fixtures.get(id);
+    if(!breakableGlass() || this.nodes[id]?.kind!=="Glass" || !(mesh instanceof T.Mesh) ||
+       !mesh.visible || Math.min(mesh.scale.x,mesh.scale.y,mesh.scale.z)<=0) return;
+    let pane=this.panes.get(id);
+    if(!pane){
+      pane=new PlateWindow(mesh,this.glassDebris,this.probe,this.b.water.sky,plateOptions,
+        ()=>finish(this.probe,this.b.water.sky,this.kit.glass ?? glazing,this.kit.light ?? lighting,false,this.time));
+      this.panes.set(id,pane);
+    }
+    return pane;
+  }
+  testGlass(){
+    const id=this.nodes[this.selected]?.kind==="Glass" ? this.selected : this.nodes.findIndex(s=>s.kind==="Glass");
+    const pane=this.pane(id), target=pane?.test(), mesh=this.fixtures.get(id);
+    if(!mesh || !target) return false;
+    // Local editor preview only. No activation or signal is sent.
+    return !!this.strike(mesh,target,new T.Vector3(0,0,-1).applyQuaternion(mesh.quaternion));
+  }
   restart() {
+    this.openings.clear();
+    this.repairGlass();
     this.paused = false;
     this.seq = 0;
     this.quenched.clear();
@@ -307,7 +345,9 @@ export class Workshop {
     for (const [id, m] of this.fixtures) {
       if (m !== object || !m.visible) continue;
       const site = this.nodes[id];
-      if (site.kind !== "Crate" && !site.onHit) return;
+      if (site.kind === "Glass" && breakableGlass()) {
+        if (!this.pane(id)?.strike(point,direction)) return;
+      } else if (site.kind !== "Crate" && !site.onHit) return;
       if (site.kind === "Gate" && site.unlock && this.travel.get(site.channel) === "LOCKED") return;
       const surface = site.kind === "Crate" ? "Timber" : site.kind === "Glass" ? "Glass" : "Metal";
       // Don't leave stationary decals floating where a movable prop used to be.
@@ -883,6 +923,13 @@ export class Workshop {
       this.solo = false;
       this.stickers.transient(this.b);
     }
+    if(this.panes.size) {
+      if (!breakableGlass()) this.repairGlass();
+      else if (!holdMotion && !this.paused) {
+        for (const pane of this.panes.values()) pane.tick(dt);
+        if (this.glassDebris.count) this.glassDebris.tick(dt,this.glassFloor);
+      }
+    }
     this.stickers.tick(this.b, dt);
     // A parked van can provide a capture site even with an empty effects
     // list. A finished cube still needs its inverse when the table moves.
@@ -961,6 +1008,7 @@ export class Workshop {
       } else m.update(playing ? dt : 0, enabled, playing ? undefined : (preview ?? 0), send);
     }
     if (!holdMotion && playing && this.motions.length) for (let ch = 1; ch <= 16; ch++) this.report(ch, this.phases[ch]);
+    this.openings.frame(this.b,this.nodes,this.fixtures,eye);
     this.batch.lighting = particleLightingEnabled() ? this.particleLight.set(
       this.b.roomFill, this.b.roomSun, this.b.roomLamps, this.model.scale.x, this.b.coatings.shade.rooms, this.lamp, this.glow,
     ) : undefined;

@@ -1,3 +1,4 @@
+import { plateOptions, breakableGlass } from "./plate-options.js";
 import { setWaterGlass, waterGlassOn } from "./water-glass-options.js";
 import {effectAxes} from "./transform-selection.js";
 import { traceLabel } from "./play-rules.js";
@@ -1151,6 +1152,20 @@ export function effectTools(
   );
   group = "Glass";
   row("pane", "Place glass", () => select("Glass"));
+  row("plate", () => "Breakable plate glass · " + (breakableGlass() ? "On" : "Off") + " · Local test",
+    () => { fx.repairGlass(); plateOptions.enabled=!plateOptions.enabled; c.add(); }, undefined, breakableGlass);
+  const hasPane=()=>breakableGlass() && fx.list.some(s=>s.kind==="Glass");
+  row("plate-test", () => cur().kind==="Glass" && fx.selected>=0 ? "Test impact · Selected pane" : "Test impact · First pane",
+    () => { if(!fx.testGlass()) f.refuse("No glass left at the test points. Repair and try again."); }, hasPane);
+  row("plate-reset","Repair all panes and clear debris",()=>fx.repairGlass(),hasPane);
+  for(const [k,label,min,max,unit] of [
+    ["thickness","Thickness",4,8," mm"],["strength","Strength",0,100,"%"],
+    ["density","Fracture density",0,100,"%"],["adhesion","Frame adhesion",0,100,"%"],
+    ["seed","Random seed",0,999,""],
+  ] as const) slider("plate-"+k,label,()=>plateOptions[k],(v)=>{plateOptions[k]=v;fx.repairGlass();},min,max,unit,breakableGlass);
+  for (const [k,label] of [["secondary","Secondary breaks"],["persistent","Keep debris until repair"]] as const)
+    row("plate-"+k,()=>label+" · "+(plateOptions[k]?"On":"Off"),
+      ()=>{plateOptions[k]=!plateOptions[k];fx.repairGlass();c.add();},breakableGlass,()=>plateOptions[k]);
   row(
     "style",
     () => "Style · " + glass().style,

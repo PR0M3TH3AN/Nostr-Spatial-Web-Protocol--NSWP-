@@ -651,6 +651,17 @@ export class PlaceLight {
     if (t === 1) this.turned = 0;
     return this.turned ? t * t * (3 - 2 * t) : 1;
   }
+  get hasOutsideLight() { return !!this.shown?.book.rooms.some(r=>r.around); }
+  finishedAt(p:T.Vector3) {
+    const rooms=this.shown?.book.rooms;
+    if(!rooms)return false;
+    for(let i=0;i<rooms.length;i++){
+      const r=rooms[i]!;
+      if(!r.around && this.highs[i]!.w && p.x>=r.min[0] && p.y>=r.min[1] && p.z>=r.min[2] &&
+        p.x<=r.max[0] && p.y<=r.max[1] && p.z<=r.max[2])return true;
+    }
+    return false;
+  }
   get mood() { return this.shown?.book.mood ?? ""; }
   has(mood: string) { return this.moods.has(mood); }
   /** What of it is on the graphics chip, in bytes. */

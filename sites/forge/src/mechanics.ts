@@ -4,6 +4,7 @@ import type { WorldKit } from "../../shared/world.js";
 import type { Workshop } from "./fx.js";
 import type { Blockout } from "./blockout.js";
 import type { Dynamics } from "./dynamics.js";
+import { breakableGlass } from "./plate-options.js";
 
 import type { Circuits } from "./circuits.js";
 import { validPlay, type PlayState, type WorldPlay } from "./world-play.js";
@@ -448,6 +449,7 @@ export class PhysicsRoom {
     this.play?.step(dt, eye);
     this.holders(local);
     this.sim?.walk(dt, eye, this.push);
+    this.sim?.glassAuthority?.(local);
     if (local) this.sim?.advance(dt, active);
     else if (this.buffer.length) {
       const { pose, boards } = this.buffer[0],
@@ -521,6 +523,24 @@ export class PhysicsRoom {
 export class Mechanics {
   private epoch = 0;
   private room?: PhysicsRoom;
+  private glassOnly = false;
+  private glassWanted = false;
+  private glassEpoch = 0;
+  private glassSim?: Dynamics;
+  // No crates: start play and signals as usual, independently of this
+  // optional local simulation. A late load must not revive an old level.
+  private glass(enabled: boolean) {
+    if (enabled === this.glassWanted) return;
+    this.glassWanted = enabled;
+    const epoch = ++this.glassEpoch;
+    this.glassSim?.dispose();
+    this.glassSim = undefined;
+    if (!enabled) return;
+    void import("./dynamics.js").then(async ({ ready, Dynamics }) => {
+      await ready;
+      if (epoch === this.glassEpoch) this.glassSim = new Dynamics(this.fx, this.b);
+    }).catch(() => { /* Shards still fall using PlateDebris.tick without Rapier. */ });
+  }
   private key: string | null = null;
   get objectives() { return this.room; }
   get status() {
@@ -548,6 +568,8 @@ export class Mechanics {
   /** Edit may be followed by Play again before the next tick, even while physics loads. */
   endPlay() {
     this.epoch++;
+    this.glassOnly = false;
+    this.glass(false);
     this.key = null;
     this.room?.dispose();
     this.room = undefined;
@@ -563,7 +585,7 @@ export class Mechanics {
     if (this.b.obstructed(eye, goal)) return this.drop();
     this.room?.aim(eye, goal);
   }
-  ground(boxes: readonly (readonly number[])[]) { this.room?.ground(boxes); }
+  ground(boxes: readonly (readonly number[])[]) { this.room?.ground(boxes); this.glassSim?.ground(boxes); }
   get boardCount() {
     return this.room?.boardCount ?? 0;
   }
@@ -594,6 +616,7 @@ export class Mechanics {
       this.key = root;
       const epoch = this.epoch;
       const count = this.fx.list.filter((x) => x.kind === "Crate").length;
+      this.glassOnly = !!root && !count && this.fx.list.some(s => s.kind === "Glass");
       const play = root ? this.placed?.() : undefined;
       if (root && !count && (play || signals?.rules?.roomOutputs || this.fx.models?.tracks.length || this.fx.list.some((s) => s.channel || s.track)))
         this.room = new PhysicsRoom(this.kit, root, 0, undefined, this.fx, signals, play);
@@ -617,6 +640,8 @@ export class Mechanics {
             this.kit.controls.say(overBudget ? error.message : "Physics unavailable. Re-enter Explore to retry.");
           });
     }
+    if (this.glassOnly) this.glass(breakableGlass());
     this.room?.tick(dt, eye, active, published);
+    if (this.glassSim && this.fx.glassDebris?.rigidCount) this.glassSim.advance(dt, active);
   }
 }
