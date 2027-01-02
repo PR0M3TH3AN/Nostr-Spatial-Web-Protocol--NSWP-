@@ -6,6 +6,9 @@
 // picture has a tile beside it, which is the sun's second view for three's own shadow pass. The pass is cut to that tile, so the
 // sun keeps the picture it has. Where the sun throws no shadow the tile is all there is.
 import * as T from "three";
+import { x10Try } from "./address.js";
+import { TorchDepth, type LampRooms } from "./torch-depth.js";
+import { quality } from "./quality-trials.js";
 import { castingBodies, createLitReady, onSceneFrameEnd, type HeldLamp, type HeldLamps } from "nswp-sdk/three";
 import { onComputer } from "./computer.js";
 import { OTHERS, OWN, torch, torchUniforms } from "./flashlight-shader.js";
@@ -59,7 +62,13 @@ export class Flashlight {
   private readonly others = [this.light(OTHERS), this.light(OTHERS)];
   private readonly eye = new T.PerspectiveCamera(2 * T.MathUtils.RAD2DEG * Math.atan(Math.tan(torch.half) * torch.margin), 1, torch.near, torch.far);
   private readonly cone = new T.Frustum();
-  private readonly tile = onComputer() ? torch.tile.computer : torch.tile.headset;
+  private readonly fullTile = onComputer() ? torch.tile.computer : torch.tile.headset;
+  private tile = this.fullTile;
+  private readonly depth: TorchDepth;
+  get depthStats(){return this.depth.stats;}
+  private trial = 0;
+  private shot?:object;
+  private camera?:T.Camera;
   private readonly shadow: Shadow;
   /** The sun's own depth picture while the wide one is in its place, and the wide one while it isn't. */
   private plain: T.WebGLRenderTarget | null = null;
@@ -74,9 +83,11 @@ export class Flashlight {
   private readonly bodies;
   private readonly programs;
 
-  constructor(private readonly scene: T.Scene, private readonly sun: T.DirectionalLight, /** The Forge's world, whose space its plants stand in. */ private readonly world: T.Object3D) {
+  constructor(private readonly scene: T.Scene, private readonly sun: T.DirectionalLight, /** The Forge's world, whose space its plants stand in. */ private readonly world: T.Object3D, blockout?:LampRooms) {
+    this.depth=new TorchDepth(scene,world,blockout);
     const s = this.shadow = sun.shadow as unknown as Shadow, was = { count: s.getViewportCount, camera: s.getCamera, cone: s.getFrustum, port: s.getViewport, wide: s.getFrameExtents, aim: s.updateMatrices };
     this.eye.userData.farSide = true;
+
     // As soon as a picture is drawn all is the world's again: what the world changes until the next one stays changed.
     onSceneFrameEnd(scene, renderer => this.undo(renderer));
     this.bodies = castingBodies(scene, { ...casterRules, shadow: sun.shadow });
@@ -96,18 +107,47 @@ export class Flashlight {
     const extents = new T.Vector2(1, 1), port = new T.Vector4();
     const isTile = (i: number) => this.tileToo && i === this.sunViews;
     const sunWidth = () => was.wide.call(s).x;
-    s.getFrameExtents = () => this.tileOnly
-      ? extents.set(this.tile / s.mapSize.x, this.tile / s.mapSize.y)
-      : extents.set(sunWidth() + (this.widened ? this.tile / s.mapSize.x : 0), 1);
+    const lampLayers = () => {
+      const mask=this.sun.shadow.camera.layers.mask;
+      return (mask&~1 ? mask : this.camera?.layers.mask??1)&~(1<<shadeLayer);
+    };
+    s.getFrameExtents = () => {
+      if(this.trial===2 && !this.shot && this.tileOnly && this.fullTile===512){
+        const began=performance.now();
+        this.bodies.lend(this.lamps);
+        try {
+          const tile=this.depth.distant(this.eye,this.cone,this.tile===384 ? 6 : 8,lampLayers()) ? 384 : 512;
+          if(tile!==this.tile){this.tile=tile;sunRegion[3]=tile;s.needsUpdate=true;}
+        } finally {this.bodies.back();this.depth.cacheTime(performance.now()-began);}
+      }
+      return this.tileOnly
+        ? extents.set(this.tile / s.mapSize.x, this.tile / s.mapSize.y)
+        : extents.set(sunWidth() + (this.widened ? this.tile / s.mapSize.x : 0), 1);
+    };
     s.getViewportCount = () => {
       this.sunOnly(true);
       const sun = !this.tileToo || ((s.needsUpdate || this.moved) && !!this.kept?.cast);
       this.sunViews = sun ? was.count.call(s) : 0;
+      if(this.trial && this.tileToo && s.map && this.camera && this.renderer &&
+        !this.renderer.localClippingEnabled && !this.renderer.clippingPlanes?.length &&
+        this.renderer.shadowMap.type===T.PCFShadowMap){
+        // Three has resized the target and restored the complete world.
+        // Zero views skips the clear as well as the draw. A sun update
+        // always forces a redraw of the tile which shares that clear.
+        const layers=lampLayers();
+        const began=performance.now();
+        this.bodies.lend(this.lamps);
+        try {
+          if(this.depth.inspect(this.eye,this.cone,layers,s.map as T.WebGLRenderTarget,
+            this.shot??this.own,!!this.kept?.cast,!!this.sunViews || s.needsUpdate || this.moved,
+            this.trial===2))return 0;
+        } finally {this.bodies.back();this.depth.cacheTime(performance.now()-began);}
+      }else this.depth.reset();
       return this.sunViews + Number(this.tileToo);
     };
     s.getCamera = i => isTile(i) ? this.eye : was.camera.call(s, i);
     s.getViewport = i => isTile(i) ? port.set(this.tileOnly ? 0 : sunWidth(), 0, this.tile / s.mapSize.x, this.tile / s.mapSize.y) : was.port.call(s, i);
-    s.getFrustum = (i = 0) => { if (isTile(i)) { this.sunOnly(false); this.bodies.lend(this.lamps); return this.cone; } this.sunOnly(true); this.bodies.back(); return was.cone.call(s, i); };
+    s.getFrustum = (i = 0) => { if (isTile(i)) { this.sunOnly(false); this.bodies.lend(this.lamps); this.depth.activate(); return this.cone; } this.sunOnly(true); this.bodies.back(); return was.cone.call(s, i); };
     s.updateMatrices = (light, camera) => {
       const { map } = s;
       if (map && this.widened) {
@@ -145,6 +185,7 @@ export class Flashlight {
   }
 
   private renderer?: T.WebGLRenderer;
+  private shadowPass?: T.WebGLRenderer["shadowMap"];
   private lamps: readonly HeldLamp[] = [];
   /** Where this visitor's own stood in their last picture. */
   private readonly stood = { at: new T.Vector3(), way: new T.Vector3(), known: false };
@@ -157,6 +198,7 @@ export class Flashlight {
 
   /** Once a picture is drawn, and first of all in the next: the sun, and what throws a shadow, are as the last one found them. */
   undo(renderer?: T.WebGLRenderer) {
+    this.depth.restore();
     this.bodies.back(); this.sunOnly(true);
     const { kept } = this;
     if (!kept) return;
@@ -184,6 +226,9 @@ export class Flashlight {
     const lamps=pulse ? [pulse,...sources] : sources;
     const carried = local, theirs = lamps.filter(l => !l.own && !l.firstPerson);
     const power=pulse ? 58*(1-T.MathUtils.smoothstep(age,16,95)) : this.power;
+    // Context restoration rebuilds the shadow pass even when the scene
+    // and render target objects themselves survive.
+    if(this.shadowPass!==renderer.shadowMap){this.depth.reset();this.shadowPass=renderer.shadowMap;}
     this.renderer = renderer; this.lamps = lamps;
     const { stood } = this, seen = main || photo;
     const mine = pulse ?? (carried && { on: carried.on, ...(main && carried.on && stands?.(carried, camera.matrixWorld, !renderer.xr.isPresenting) || (photo && stood.known ? stood : { at: carried.at, way: carried.way })) });
@@ -240,7 +285,15 @@ export class Flashlight {
     }
     // A burst with no sun shadows needs just the spot depth. The shader
     // already locates the last tile from the actual texture dimensions.
-    this.widen(!!kind, !!pulse && own && !this.sun.castShadow);
+    this.shot=pulse;
+    if(own && main)this.depth.frame(pulse);
+    if(x10Try)this.eye.userData.forgeDepth=own && main ? this.depth.submitted : undefined;
+    this.camera=camera;
+    this.trial=own && main ? (pulse ? quality.flash : quality.torch) : 0;
+    if(!this.trial)this.depth.reset();
+    const tileOnly=own && !this.sun.castShadow && (!!pulse || !!this.trial);
+    if(this.trial!==2 || pulse || !tileOnly)this.tile=this.fullTile;
+    this.widen(!!kind,tileOnly);
     this.tileToo = own;
     this.moved = this.shadow.autoUpdate;
     this.shadow.autoUpdate = own || this.moved;
@@ -282,7 +335,7 @@ export class Flashlight {
   dispose() {
     this.undo();
     if (this.widened) this.widen(false);
-    this.free(); this.programs.dispose();
+    this.free(); this.depth.dispose(); this.programs.dispose();
     for (const l of [this.own, ...this.others]) l.removeFromParent();
   }
 }

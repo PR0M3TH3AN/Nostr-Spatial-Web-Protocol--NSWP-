@@ -5,6 +5,7 @@
 // It takes the room's light just as the wall beside it does, so that no seam shows, and shades itself from each lamp by how
 // high its own edges stand in that direction. Within three metres the depth is let go smoothly, and past that it is flat paint in the wall's own light.
 import * as T from "three";
+import { quality } from "./quality-trials.js";
 import { DamageWindow } from "./damage-window.js";
 declare const __guardCull: boolean;
 import { BEFORE_GROUND } from "./before-ground.js";
@@ -136,7 +137,7 @@ const surface = `
     vec3 v=vViewPosition/dmgFar;
     float up=max(dot(v,closeFace),.08);
     vec2 s=-vec2(dot(v,closeA),dot(v,closeB))/up;
-    vec4 wall=closeBricks(dmgAt,s*dmgJoints*vDmgAmount*smoothstep(.08,.3,up),dmgSlope);
+    vec4 wall=closeBricks(dmgAt,s*dmgJoints*vDmgAmount*smoothstep(.08,.3,up),dmgSlope${quality.materials ? ",dmgFar,dmgPx,dmgPy" : ""});
     ${CloseUp.depthScale ? "dmgSlope*=1.+(closeParts.w-1.)*dmgJoints*vDmgAmount;" : ""}
     dmgAt=wall.xy;
     float joint=wall.z;

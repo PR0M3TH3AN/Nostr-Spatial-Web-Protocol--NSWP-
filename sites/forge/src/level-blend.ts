@@ -1,3 +1,4 @@
+import { quality } from "./quality-trials.js";
 import * as T from "three";
 
 /**
@@ -7,7 +8,7 @@ import * as T from "three";
  */
 
 /** The part of the way before a border in which the finer level gives way. */
-export const band = .2;
+export const band = [ .2, .175, .15 ][quality.plantFade];
 
 /**
  * Where the finer level begins to give way and where it is gone: by its distance (x, y), and by its rank among all that share one allowance of

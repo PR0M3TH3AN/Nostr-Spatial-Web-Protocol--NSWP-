@@ -1,4 +1,5 @@
 import * as T from "three";
+import { quality } from "./quality-trials.js";
 import { cardMaterial } from "./plant-card-draw.js";
 import {plantStart,standCards,starterCards} from "./tree-start.js";
 import {readyGrown,type OldPlant} from "./old-plants.js";
@@ -163,7 +164,7 @@ export class TreeBatches {
         }
         this.dispatch();
       };
-      worker.postMessage(ask);
+      worker.postMessage(quality.plants ? {...ask,middleTrial:quality.plants} : ask);
     } catch {stop();}
   }
   add(key:string,{shape,atlas,flex,card,mips,middle,bare}:Result){

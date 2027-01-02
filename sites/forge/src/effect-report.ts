@@ -1,3 +1,4 @@
+import {quality,policyCodes,activeQuality} from "./quality-trials.js";
 // One aggregate for each completed group. Test-authored codes only. Never
 // send scene objects, contacts, poses, asset names or individual frame logs.
 import { runningBuild } from "nswp-sdk/three";
@@ -14,16 +15,19 @@ const value = (n:number|null|undefined, scale=1) =>
   n!=null && Number.isFinite(n) && n>=0 && n*scale<=(scale===100?6000000:100000000) ? Math.round(n*scale) : null;
 
 export function effectTable(glass:boolean, turns:readonly CostTurn<string>[], shot?:number) {
-  return {suite:glass?"x10-window":"x10-desk",columns,
+  const trial=activeQuality!=="reference";
+  return {suite:(glass?"x10-window":"x10-desk")+(trial?"-trial":""),
+    columns:trial?[...columns,["quality-1","count"],["quality-2","count"]] as const:columns,
     rows:turns.map(t=>[t.name==="shootGlass"?"shoot-glass":t.name,
       value(t.frames/t.seconds,100),value(t.frames),value(t.seconds*1000,100),value(t.longestMs,100),value(t.cpuMs,100),value(t.gpuMs,100),
-      value(t.draws),value(t.triangles),value(t.programs),t.name===(glass?"shootGlass":"firing")?value(shot,100):null])};
+      value(t.draws),value(t.triangles),value(t.programs),t.name===(glass?"shootGlass":"firing")?value(shot,100):null,...(trial?policyCodes(quality):[])])};
 }
-export type EffectReport = ReturnType<typeof effectTable> & {
+type Table=ReturnType<typeof effectTable>|ReturnType<typeof import("./shot-table.js").shotTable>|NonNullable<ReturnType<typeof import("./quality-table.js").qualityTable>>;
+export type EffectReport = Table & {
   v:19;project:"forge";test:"metrics";synthetic:boolean;nonce:string;build:string;session:"xr"|"xr-emulated";
   ran:ReturnType<typeof ranAs>;load:null;hz:number|null;refreshSource:"session"|"declared"|null;
 };
-export function reportEffects(kit:WorldKit, inXR:boolean, table:ReturnType<typeof effectTable>) {
+export function reportEffects(kit:WorldKit, inXR:boolean, table:Table) {
   const session=sessionOf(inXR),build=runningBuild();
   if(session==="desktop-flat"||!knownBuild(build)||!goesByItself())return;
   const body:EffectReport={v:19,project:"forge",test:"metrics",synthetic:"__xr" in globalThis,

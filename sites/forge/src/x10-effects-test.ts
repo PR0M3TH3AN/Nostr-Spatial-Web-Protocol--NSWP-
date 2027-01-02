@@ -1,3 +1,4 @@
+import {shotReading,shotState,shotTable} from "./shot-table.js";
 // The scene and targets stay local. Only completed XR groups use the test outbox.
 import { effectTable, reportEffects } from "./effect-report.js";
 import { goesByItself, has, type Result } from "./outbox.js";
@@ -135,6 +136,8 @@ export class EffectsTest {
         await trip.move(spot,clock);
         if(stopped)return;
         if(i)pane=windowCopy(f);
+        const shots:ReturnType<typeof shotReading>[]=[];
+        let before:ReturnType<typeof shotState>|undefined;
         const observed:CostPage={...page,listen:fn=>page.listen(fn&&((now,d,t,w)=>{
           try{
             // The callback runs after the main scene draw. Measure from
@@ -142,6 +145,7 @@ export class EffectsTest {
             if(sent!==undefined){
               if(!clock?.paused && page.seen()){
                 const delay=performance.now()-sent;
+                if(before)shots.push(shotReading(before,shotState(kit,f),delay,d,t));
                 if(mode==="shootGlass")glassShot??=delay;
                 if(mode==="firing")firstShot??=delay;
               }
@@ -156,10 +160,10 @@ export class EffectsTest {
             }
             if(!run.countingFrames)return;
             if(mode==="firing" && now>=next){
-              sent=performance.now();trial.fire();next=now+700;
+              before=shotState(kit,f);sent=performance.now();trial.fire();next=now+700;
             }
             if(mode==="shootGlass" && !hit){
-              sent=performance.now();trial.fire(()=>pane!.hit());hit=true;
+              before=shotState(kit,f);sent=performance.now();trial.fire(()=>pane!.hit());hit=true;
             }
             if(mode==="broken" && !hit){pane!.hit();hit=true;}
             if((mode==="flame"||mode==="flash") && now>=next){
@@ -196,8 +200,13 @@ export class EffectsTest {
         if(result.turns.length===order.length){
           const report=reportEffects(kit,page.inXR(),effectTable(!!i,result.turns,i?glassShot:firstShot));
           if(report)this.reports.push(report);
+          if(shots.length){
+            const timing=reportEffects(kit,page.inXR(),shotTable(!!i,shots));
+            if(timing)this.reports.push(timing);
+          }
         }
         this.lines=effectLines(turns);
+        if(shots[0]?.shadow!=null)this.lines.unshift("First shadow submission · "+shots[0].shadow.toFixed(2)+" ms CPU");
         if(firstShot!==undefined)this.lines.unshift("First shot to frame · "+firstShot.toFixed(1)+" ms");
         if(glassShot!==undefined)this.lines.unshift("Glass shot to frame · "+glassShot.toFixed(1)+" ms");
         run=undefined;

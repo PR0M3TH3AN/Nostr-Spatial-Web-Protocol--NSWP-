@@ -1,3 +1,4 @@
+import {quality} from "./quality-trials.js";
 import * as T from "three";
 import type { Pt, Cell, Crack } from "./plate-fracture.js";
 import { reflectionGLSL, type LocalReflection } from "./local-reflection.js";
@@ -158,13 +159,18 @@ export function plateGeometry(cells:Cell[], cracks:Crack[], width:number, height
 export function plateMaterials(face:T.Material,probe:LocalReflection,sky:T.Color):T.Material[] {
   if(face.side!==T.FrontSide){face.side=T.FrontSide;face.needsUpdate=true;}
   function facet(crack:boolean){
+    // In the pane's own coordinates all cut wall normals have |z| <= .38
+    // and every lip or glint has |z| >= .6. Never interpolate across groups.
+    const combined=quality.glass&&!crack;
     return new T.ShaderMaterial({
       name:crack?"forge-glass-glint":"forge-glass-edge",
       transparent:true,depthWrite:false,
       uniforms:{...probe.uniforms,sky:{value:sky},glint:{value:crack?1:0}},
       vertexShader:`
         varying vec3 eye,facetNormal;
+        ${combined?"flat out float glint;":""}
         void main(){
+          ${combined?"glint=step(.5,abs(normal.z));":""}
           vec4 p=modelViewMatrix*vec4(position,1.);
           eye=-p.xyz;
           facetNormal=normalMatrix*normal;
@@ -173,7 +179,7 @@ export function plateMaterials(face:T.Material,probe:LocalReflection,sky:T.Color
       fragmentShader:reflectionGLSL+`
         varying vec3 eye,facetNormal;
         uniform vec3 sky;
-        uniform float glint;
+        ${combined?"flat in float glint;":"uniform float glint;"}
         void main(){
           vec3 n=normalize(facetNormal),v=normalize(eye);
           vec3 ray=(vec4(reflect(-v,n),0.)*viewMatrix).xyz;
@@ -198,6 +204,34 @@ export function plateMaterials(face:T.Material,probe:LocalReflection,sky:T.Color
   return [face,facet(false),facet(true)];
 }
 
+// Different fragments can have other transparent surfaces between them
+// in just one eye. Batch adjacent draws *within* each settled fragment:
+// face, then a single ordered span for the cut walls, bevel and cracks.
+const settled=new WeakMap<T.BufferGeometry,{upper:number;half:number}>();
+export function settleFacets(mesh:T.Mesh){
+  const g=mesh.geometry, [face,edge,shine]=g.groups;
+  if(!quality.glass||mesh.name!=="forge-plate-fragment"||!Array.isArray(mesh.material)||
+    mesh.material[1]?.name!=="forge-glass-edge"||mesh.material[2]?.name!=="forge-glass-glint"||
+    face?.materialIndex!==0||edge?.materialIndex!==1||shine?.materialIndex!==2||
+    g.groups.length!==3||edge.start+edge.count!==shine.start||!g.index)return;
+  const upper=new T.Vector3(0,0,1).applyQuaternion(mesh.quaternion).y<0?-1:1,half=shine.count/2;
+  // Put the upper side directly after the edge. Cameras below the shard
+  // retain the full two-sided range, with fixed-function backface culling.
+  if(upper<0){
+    const a=g.index.array;
+    for(let i=shine.start;i<shine.start+half;i++){
+      const swap=a[i];a[i]=a[i+half];a[i+half]=swap;
+    }
+    g.index.addUpdateRange(shine.start,shine.count);
+    g.index.needsUpdate=true;
+  }
+  settled.set(g,{upper,half});
+  edge.count+=shine.count;
+  g.groups.pop();
+  mesh.updateMatrix();
+  mesh.matrixAutoUpdate=false;
+}
+
 // The plate and detached pieces have parallel, outward-facing skins with
 // equal counts. A perspective eye can see at most one skin. Three calls
 // these hooks per group and eye, including for the probe camera. Keep the
@@ -212,9 +246,14 @@ export function facingPlate(mesh:T.Mesh) {
       material.side!==T.FrontSide || g.drawRange.start!==0 || g.drawRange.count!==Infinity)return;
     // Three types this argument as a Group, but passes a geometry group.
     const span=group as unknown as T.BufferGeometry["groups"][number];
-    if(span.materialIndex!==0 && span.materialIndex!==2)return;
+    const batch=span.materialIndex===1?settled.get(g):undefined;
+    if(!batch&&span.materialIndex!==0 && span.materialIndex!==2)return;
     const eye=local.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse.copy(this.matrixWorld).invert());
     if(!Number.isFinite(eye.z) || eye.z===0)return;
+    if(batch){
+      if(eye.z*batch.upper>0){g.setDrawRange(span.start,span.count-batch.half);trimmed=true;}
+      return;
+    }
     const count=span.count/2;
     g.setDrawRange(span.start+(eye.z<0?count:0),count);
     trimmed=true;

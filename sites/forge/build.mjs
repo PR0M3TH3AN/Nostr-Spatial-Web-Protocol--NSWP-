@@ -1,4 +1,5 @@
 // Standalone Forge alpha. This world has its own publisher and is released independently.
+import { qualityRenderer } from "./quality-renderer.mjs";
 import { x10Flag, banner, tourReaders } from "./x10-door.mjs";
 import { prepareX10 } from "./x10-beside.mjs";
 import { beside, folderAt } from "./beside.mjs";
@@ -172,7 +173,7 @@ import(local ? "./vehicle-page.js" : "./app.js");`);
 await build({
   ...common,
   define: { ...common.define,__forgePreview:JSON.stringify(trialFittings)},
-  entryPoints: { "figure-worker":join(dir,"src","figure-worker.ts"), ...(layers ? {"layers-worker":join(dir,"src","layers-worker.ts")} : {}), "tree-worker":join(dir,"src","tree-worker.ts"), "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "plant-card-worker": join(dir, "src", "plant-card-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
+  entryPoints: { "place-worker":join(dir,"src","place-worker.ts"), "figure-worker":join(dir,"src","figure-worker.ts"), ...(layers ? {"layers-worker":join(dir,"src","layers-worker.ts")} : {}), "tree-worker":join(dir,"src","tree-worker.ts"), "light-worker": join(dir,"src","light-worker.ts"), "world-preview-worker": join(dir, "src", "world-preview-worker.ts"), "material-worker": join(dir, "src", "material-worker.ts"), "plant-card-worker": join(dir, "src", "plant-card-worker.ts"), "release-worker": join(dir, "src", "release-worker.ts"), "sky-worker": join(dir, "src", "sky-worker.ts"), "forge-worker": join(dir, "src", "voxel", "worker.ts") },
   outdir: out,
 });
 appendFileSync(join(out,"tree-worker.js.LEGAL.txt"),"\n"+readFileSync(join(dir,"vendor/tree-gen/LICENSE"),"utf8"));
@@ -187,6 +188,7 @@ if(process.argv.includes("--tree-gen")){
     cpSync(join(dir,"vendor/tree-gen/editor/tree-prompt",file),join(out,"tree-prompt-"+file));
 }
 const {tsImport}=await import("tsx/esm/api");
+const {renderDefaults}=await tsImport("./src/render-defaults.ts",import.meta.url);
 const pictures=await tsImport("./tree-start.mjs",import.meta.url);
 const treeStart=pictures.starter(out), plantStart=pictures.stands(out);
 const plantShelf=process.argv.includes("--tree-gen")?pictures.shelf(out):"";
@@ -201,6 +203,7 @@ if(tour){
 }
 const treeVersion = createHash("sha256").update(readFileSync(join(out,"tree-worker.js"))).digest("hex").slice(0,16);
 const lightVersion = createHash("sha256").update(readFileSync(join(out, "light-worker.js"))).digest("hex").slice(0,16);
+const placeVersion = createHash("sha256").update(readFileSync(join(out, "place-worker.js"))).digest("hex").slice(0,16);
 const previewVersion = createHash("sha256").update(readFileSync(join(out,"world-preview-worker.js"))).digest("hex").slice(0,16);
 // The dev world's doors, one list for its page (/dev/) and for the menu page in My Worlds. They lead to the tour's stops.
 const doors = !x10 && tour && !shooting && !preview && !actingAt ? await devList({ dir, root, out, common, sites: config, world }) : null;
@@ -217,6 +220,7 @@ await build({
     }
   }]} : {
   plugins: [
+    ...(x10 || renderDefaults.quality.world || renderDefaults.quality.samples ? [qualityRenderer] : []),
     // Resolve the Travel entry only in the separate X10 bundle. Even a folded
     // branch in the shared module can change minified names in the normal app.
     ...(x10 ? [{name:"x10-engine", setup(b){
@@ -231,7 +235,7 @@ await build({
     __openSkyTrial: JSON.stringify(process.argv.includes("--open-sky")),
     __speedTests: JSON.stringify(process.argv.includes("--speed-tests")),
     __finishedStreams: JSON.stringify(finishedStreams),
-    __finishedPlaces: JSON.stringify(tour ? readdirSync(join(dir,"places")).flatMap(f => f.endsWith("-built.light") && !f.startsWith("guard-") ? [f.slice(0,-12)] : []) : []), __studioSelect: JSON.stringify(process.argv.includes("--studio-select") && !preview), __buildMode: JSON.stringify(process.argv.includes("--build-mode")), __softerSent: JSON.stringify(process.argv.includes("--softer-sent")), __x10SpeedTour: JSON.stringify(process.argv.includes("--x10-speed-tour")), __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
+    __finishedPlaces: JSON.stringify(tour ? readdirSync(join(dir,"places")).flatMap(f => f.endsWith("-built.light") && !f.startsWith("guard-") ? [f.slice(0,-12)] : []) : []), __studioSelect: JSON.stringify(process.argv.includes("--studio-select") && !preview), __buildMode: JSON.stringify(process.argv.includes("--build-mode")), __softerSent: JSON.stringify(process.argv.includes("--softer-sent")), __x10SpeedTour: JSON.stringify(process.argv.includes("--x10-speed-tour")), __costChanges: JSON.stringify(process.argv.includes("--cost-changes")), __guardCull: JSON.stringify(tour && !process.argv.includes("--no-guard-cull")), __devWorld: JSON.stringify(doors), __wallSheets: JSON.stringify(wallSheets), __terrainMaterials: JSON.stringify(process.argv.includes("--terrain-materials")), __particles: JSON.stringify(!process.argv.includes("--no-particles")), __paintedModels: JSON.stringify(paintedModels), __chrExample: JSON.stringify(process.argv.includes("--characters")), __storeIndex:JSON.stringify(trialStore?shelfIndex:{}), __store:JSON.stringify(trialStore), __plantShelf:JSON.stringify(plantShelf), __studioRepeat:JSON.stringify(trialFittings && process.argv.includes("--studio-repeat")), __forgePreview:JSON.stringify(preview), __roomFittings:JSON.stringify(trialFittings), __treeStart:JSON.stringify(treeStart), __treePrompt:JSON.stringify(promptFile), __treeVersion:JSON.stringify(treeVersion), __treeGenWrite:JSON.stringify(process.argv.includes("--tree-gen")), __previewVersion:JSON.stringify(previewVersion), __placeVersion:JSON.stringify(placeVersion), __lightVersion:JSON.stringify(lightVersion), __portalChoices:JSON.stringify(preview?[]:portalChoices), __forgeErrorSharing: JSON.stringify(!preview && process.env.FORGE_EDITOR_ERRORS === "1"), __terrainVersion: JSON.stringify(terrainVersion), __forgeDates: JSON.stringify(Object.fromEntries(catalog.map(d=>[d.post,read("posts/"+d.post+".json").created_at]))) },
   splitting: true,
   outdir: out,
   chunkNames: "chunks/[name]-[hash]",

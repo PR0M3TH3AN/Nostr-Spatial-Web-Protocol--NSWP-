@@ -1,4 +1,5 @@
 import * as T from "three";
+import { cutStats } from "./voxel/terrain-cuts.js";
 import { fullSizeCuts } from "./quest-budget.js";
 
 export type Detail = 0 | 1 | 2;
@@ -23,11 +24,41 @@ export class ViewSample {
   }
 }
 
+// Page totals for eligible trial patches. Selections are counted once per
+// resample, before visibility, packet trimming and stereo submission.
+export const terrainTrialsStats={...cutStats(),patches:0,selectedFull:0,selectedMid:0,selectedFar:0};
+
+function trialDetail(g:T.BufferGeometry,eye:T.Vector3,xrPlay:boolean){
+  const {fullCount:full,exactPaint,horizon,errors,landTrial,speedTerrain}=g.userData;
+  const total=g.index!.count;
+  if(xrPlay && speedTerrain && !exactPaint && errors && g.boundingBox){
+    // Bound angular error to 2 or 3 mrad, reserving 30 cm for head motion
+    // and eye offset. The exit side of the dead band also respects the cap.
+    const distance=g.boundingBox.distanceToPoint(eye);
+    const factor=landTrial===1 ? 500 : 1000/3;
+    const previous=g.drawRange.start;
+    if(horizon && distance>Math.max(40,errors[1]*factor+.3)*(previous===horizon?1:1.15)){
+      g.setDrawRange(horizon,total-horizon);
+      terrainTrialsStats.selectedFar+=(total-horizon)/3;
+      return;
+    }
+    const end=horizon??total;
+    if(end>full && distance>Math.max(15,errors[0]*factor+.3)*(previous?1:1.15)){
+      g.setDrawRange(full,end-full);
+      terrainTrialsStats.selectedMid+=(end-full)/3;
+      return;
+    }
+  }
+  g.setDrawRange(0,full);
+  terrainTrialsStats.selectedFull+=full/3;
+}
+
 // All terrain levels share the same vertex and index buffers.
 // Measure from the closest part of a patch so the corner under the
 // player stays sharp. Both eyes use the same range and hysteresis.
 export function terrainDetail(g: T.BufferGeometry, eye: T.Vector3, load=0, xrPlay=false) {
   const full = g.userData.fullCount;
+  if (g.userData.landTrial)return trialDetail(g,eye,xrPlay);
   if (g.userData.exactPaint || !full || full === g.index!.count) return;
   // The worker marks speedTerrain only after checking local edits, wear,
   // paint and triangle orientation. Never display an unverified looser

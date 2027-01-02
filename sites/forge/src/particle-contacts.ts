@@ -1,3 +1,4 @@
+import {quality} from "./quality-trials.js";
 import * as T from "three";
 import type { FullLayer } from "./effect-style.js";
 
@@ -35,6 +36,11 @@ export function contactRect(box: T.Box3, mvp: T.Matrix4, view: T.Vector4, out: T
 export class ParticleContacts {
   private box = new T.Box3();
   private centers = new T.Box3();
+  private anchor=new T.Vector3();
+  private near=new T.Box3();
+  private far=new T.Box3();
+  private first=new T.Vector4();
+  private second=new T.Vector4();
   private radius = 0;
   private angularRadius = 0;
   private mvp = new T.Matrix4();
@@ -45,6 +51,8 @@ export class ParticleContacts {
   private target?: WebGLFramebuffer;
   private map = { value: null as T.DepthTexture | null };
   private depth = { value: new T.Vector2() };
+  private origin = { value:new T.Vector2() };
+  private single = false;
   private active = false;
   private idle = 0;
   private lastSource?: WebGLFramebuffer | null;
@@ -52,6 +60,7 @@ export class ParticleContacts {
   readonly stats = { copies:0, pixels:0, bytes:0 };
   reset() {
     this.centers.makeEmpty();
+    this.near.makeEmpty();this.far.makeEmpty();
     this.radius = this.angularRadius = 0;
     this.stats.copies=this.stats.pixels=0;
   }
@@ -62,6 +71,10 @@ export class ParticleContacts {
     const half=Math.max(f.wide,f.tall) / 200;
     this.radius = Math.max(this.radius, width * half);
     this.angularRadius = Math.max(this.angularRadius,.24 * half);
+    if(quality.smoke===2){
+      if(this.centers.isEmpty())this.anchor.copy(p);
+      (this.anchor.distanceToSquared(p)<4?this.near:this.far).expandByPoint(p);
+    }
     this.centers.expandByPoint(p);
   }
   finish() {
@@ -70,7 +83,7 @@ export class ParticleContacts {
     else if (this.checked && ++this.idle>=90) this.dispose();
     return this.active;
   }
-  uniforms() { return { fgDepth:this.map, fgProjection:this.depth }; }
+  uniforms() { return { fgDepth:this.map, fgProjection:this.depth, fgDepthOrigin:this.origin }; }
   attach(mesh:T.Mesh) {
     mesh.onBeforeRender=(r,_scene,camera,_geometry,material)=>{
       if (!this.active) return;
@@ -104,16 +117,38 @@ export class ParticleContacts {
       this.box.max.x+=radius; this.box.max.y+=radius;
       const {x,y,z,w}=contactRect(this.box,camera.projectionMatrix,this.view,this.area);
       if (z<=x || w<=y) return;
+      // Only split widely separated plumes when a second blit more
+      // than halves a large copy. Both regions share one texture offset.
+      const total=(z-x)*(w-y),a=this.first,b=this.second;
+      let split=false;
+      if(total>128*1024&&!this.far.isEmpty()){
+        const project=(group:T.Box3,to:T.Vector4)=>{
+          this.box.copy(group).applyMatrix4(this.mvp);
+          this.box.min.x-=radius;this.box.min.y-=radius;
+          this.box.max.x+=radius;this.box.max.y+=radius;
+          contactRect(this.box,camera.projectionMatrix,this.view,to);
+          return to.z>to.x && to.w>to.y && to.x>=x && to.y>=y && to.z<=z && to.w<=w;
+        };
+        split=project(this.near,a)&&project(this.far,b)&&
+          (a.z-a.x)*(a.w-a.y)+(b.z-b.x)*(b.w-b.y)<total*.5;
+      }
       const gl=r.getContext() as WebGL2RenderingContext;
       if (rt) this.extent.set(rt.width,rt.height); else r.getDrawingBufferSize(this.extent);
-      const {x:width,y:height}=this.extent;
-      if (width*height>9*1024*1024 || z>width || w>height) return;
+      const full=this.extent;
+      if (full.x*full.y>9*1024*1024 || x<0 || y<0 || z>full.x || w>full.y) return;
       const texture=this.map.value;
-      if (!this.checked || this.gl!==gl || this.lastSource!==source ||
-          (texture && (texture.image.width!==width || texture.image.height!==height))) {
+      const changed=!this.checked || this.gl!==gl || this.lastSource!==source;
+      // A multisampled source requires identical coordinates. A scissor
+      // would also clip a shifted blit. Keep both cases on the old path.
+      const single=quality.smoke && (changed?gl.getParameter(gl.SAMPLES)===0:this.single);
+      const shift=!!single && !(camera instanceof T.ArrayCamera) && !rt?.scissorTest && !r.getScissorTest();
+      const width=shift?Math.min(full.x, Math.max(texture?.image.width??0,128*Math.ceil((z-x)/128))):full.x;
+      const height=shift?Math.min(full.y, Math.max(texture?.image.height??0,128*Math.ceil((w-y)/128))):full.y;
+      if (changed || (texture && (texture.image.width!==width || texture.image.height!==height))) {
         this.dispose();
         this.gl=gl;
         this.lastSource=source;
+        this.single=!!single;
         this.checked=true;
         gl.canvas.addEventListener("webglcontextrestored",this.restored);
         if (gl.getParameter(gl.DEPTH_BITS)!==24 || gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)!==source) return;
@@ -140,13 +175,22 @@ export class ParticleContacts {
       const read=rt ? gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) : null;
       if (read!==source) gl.bindFramebuffer(gl.READ_FRAMEBUFFER,source);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,this.target);
-      gl.blitFramebuffer(x,y,z,w,x,y,z,w,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,source);
-      if (read!==source) gl.bindFramebuffer(gl.READ_FRAMEBUFFER,read);
+      this.origin.value.set(shift?x:0,shift?y:0);
+      try{
+        const ox=this.origin.value.x,oy=this.origin.value.y;
+        const blit=(q:T.Vector4)=>{
+          gl.blitFramebuffer(q.x,q.y,q.z,q.w,q.x-ox,q.y-oy,q.z-ox,q.w-oy,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+          this.stats.copies++;
+          this.stats.pixels+=(q.z-q.x)*(q.w-q.y);
+        };
+        if(split){blit(a);blit(b);}else blit(this.area);
+      }finally{
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,source);
+        if (read!==source) gl.bindFramebuffer(gl.READ_FRAMEBUFFER,read);
+      }
       const proj=camera.projectionMatrix.elements;
       this.depth.value.set(proj[10],proj[14]);
-      this.stats.copies++;
-      this.stats.pixels+=(z-x)*(w-y);
+
     };
   }
   private restored=()=>this.dispose();
@@ -174,7 +218,7 @@ export const contactVertex = `
 `;
 export const contactFragment = `
       if(fgProjection.y!=0. && fgSoft.y>0.){
-        float d=texelFetch(fgDepth,ivec2(gl_FragCoord.xy),0).r;
+        float d=texelFetch(fgDepth,ivec2(gl_FragCoord.xy${quality.smoke?"-fgDepthOrigin":""}),0).r;
         float surface=fgProjection.y/(2.*d-1.+fgProjection.x);
         gl_FragColor.a*=smoothstep(0.,max(.0001,fgSoft.y),surface-fgSoft.x);
       }

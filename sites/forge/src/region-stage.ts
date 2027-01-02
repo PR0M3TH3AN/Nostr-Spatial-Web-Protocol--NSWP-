@@ -1,4 +1,5 @@
 import * as T from "three";
+import {streamBudget} from "./stream-budget.js";
 import type { PreparedModels } from "./studio-instances.js";
 import type { Crags } from "./crags.js";
 import type { RegionCover } from "./region-cover.js";
@@ -48,6 +49,9 @@ export class RegionStage {
   private pending=0;
   private previous=0;
   private pressure=0;
+  private get shared(){
+    return !this.opening && !this.patient && this.renderer.xr?.isPresenting && streamBudget.active;
+  }
   private get sliceMs(){
     if(this.patient)return this.pressure ? this.patient.ms/2 : this.patient.ms;
     const xr=this.renderer.xr?.isPresenting;
@@ -95,9 +99,11 @@ export class RegionStage {
     let count=0;
     this.started=performance.now();
     while(valid()){
+      const shared=this.shared,at=shared?performance.now():0;
       const step=work.next();
+      if(shared)streamBudget.charge("region",0,at);
       if(step.done)return step.value;
-      if(++count>=32 || performance.now()-this.started>=this.sliceMs){
+      if(++count>=32 || performance.now()-this.started>=this.sliceMs || (shared && !streamBudget.admit("region"))){
         count=0;
         await this.flush();
       }
@@ -115,9 +121,18 @@ export class RegionStage {
     try{
       this.started=performance.now();
       for(const answer of answers){
+        // Region transitions take precedence. One indivisible mesh can
+        // exceed the remainder, then the batch yields on the same frame.
+        const shared=this.shared,at=shared?performance.now():0,before=this.used;
         const mesh=make(answer);
         staged.push(mesh);
-        if(!mesh)continue;
+        if(!mesh){
+          if(shared){
+            streamBudget.charge("region",0,at);
+            if(!streamBudget.admit("region")){await this.flush();if(!valid())return;}
+          }
+          continue;
+        }
         this.add(mesh.geometry);
         const attributes=mesh.geometry.attributes;
         // Interleaved land weights and layers share one buffer.
@@ -127,7 +142,8 @@ export class RegionStage {
         const more=this.opening ? 4 : 1;
         const maxMeshes=more*(xr ? (this.pressure ? 6 : 12) : 32);
         const maxKiB=more*(xr ? (this.pressure ? 256 : 512) : 1024);
-        if(++this.pending>=maxMeshes||this.used>=maxKiB*1024||performance.now()-this.started>=this.sliceMs){
+        if(shared)streamBudget.charge("region",this.used-before,at);
+        if(++this.pending>=maxMeshes||(shared && !streamBudget.admit("region",1))||this.used>=maxKiB*1024||performance.now()-this.started>=this.sliceMs){
           await this.flush();
           if(!valid())return;
         }
@@ -138,7 +154,8 @@ export class RegionStage {
         if(!valid())return;
         if(map){
           const {data,width,height}=map.image;
-          if(this.renderer.xr?.isPresenting && data && data.byteLength>1024*1024){
+          const shared=this.shared;
+          if(this.renderer.xr?.isPresenting && data && data.byteLength>(shared?streamBudget.remainingBytes:1024*1024)){
             // Allocate storage without a full upload. A separate, CPU-only
             // source keeps Three on the typed-array copy path. The destination
             // retains its original pixels for edits and context restoration.
@@ -147,17 +164,22 @@ export class RegionStage {
             const source=new T.DataTexture(data,width,height);
             const offset=new T.Vector2(), band=new T.Box2();
             for(let y=0;y<height;){
-              const rows=Math.max(1,Math.floor((this.pressure?512:1024)*1024/(width*4)));
+              const at=shared?performance.now():0;
+              const bound=shared?Math.max(32768,streamBudget.remainingBytes):(this.pressure?512:1024)*1024;
+              const rows=Math.max(1,Math.floor(bound/(width*4)));
               const end=Math.min(height,y+rows);
               band.min.set(0,y);
               band.max.set(width,end);
               this.renderer.copyTextureToTexture(source,map,band,offset.set(0,y));
+              if(shared)streamBudget.charge("region",(end-y)*width*4,at);
               await this.flush();
               if(!valid())return;
               y=end;
             }
           }else{
+            const at=shared?performance.now():0;
             this.renderer.initTexture(map);
+            if(shared)streamBudget.charge("region",data?.byteLength??0,at);
             await this.flush();
           }
         }

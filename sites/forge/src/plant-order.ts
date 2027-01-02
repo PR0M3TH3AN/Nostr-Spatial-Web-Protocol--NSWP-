@@ -1,3 +1,4 @@
+import {quality} from "./quality-trials.js";
 import * as T from "three";
 import { x10Try } from "./address.js";
 import { renderDefaults } from "./render-defaults.js";
@@ -7,7 +8,7 @@ export function plantOrderFor(trial:boolean,search:string,policy=renderDefaults.
   const order=new URLSearchParams(search).getAll("plantOrder");
   return order.length===1 && order[0]==="near";
 }
-export const plantOrder=plantOrderFor(x10Try,typeof location==="undefined"?"":location.search);
+export const plantOrder=quality.plants>0 || plantOrderFor(x10Try,typeof location==="undefined"?"":location.search);
 
 // Recheck a whole published batch before view compaction. The existing
 // insertion sort has a half-metre dead band. Bound it to small groups to

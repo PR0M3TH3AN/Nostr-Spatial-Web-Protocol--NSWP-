@@ -201,10 +201,24 @@ export function placeHead(data: Uint8Array) {
   if (version !== placeVersion) throw Error("This light was made for another version.");
   return { ...head, starts: 4 + long };
 }
-export async function readPlace(data: Uint8Array): Promise<PlaceParts> {
+export async function readPlace(data: Uint8Array, concurrency:2|4|undefined=undefined): Promise<PlaceParts> {
   const { rooms, starts, ...of } = placeHead(data);
   let at = starts;
   const kept = rooms.map(r => { const part = data.subarray(at, at += r.bytes); if (part.length !== r.bytes) throw Error("The light's file is cut short."); return part; });
-  return { ...of, rooms: await Promise.all(kept.map(async k => readRoom(await through(k, new DecompressionStream("gzip"))))) };
+  const unpack=async (k:Uint8Array)=>readRoom(await through(k,new DecompressionStream("gzip")));
+  if(!concurrency)return { ...of, rooms: await Promise.all(kept.map(unpack)) };
+  // Completion order cannot change atlas placement. Stop taking work on
+  // the first error and publish only the entire validated sequence.
+  const result:PlacePart[]=[];
+  let next=0;
+  const lane=async()=>{
+    while(next<kept.length){
+      const i=next++;
+      try{result[i]=await unpack(kept[i]);}
+      catch(e){next=kept.length;throw e;}
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(kept.length,concurrency)},lane));
+  return {...of,rooms:result};
 }
 export type { PlaceLamp };

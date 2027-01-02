@@ -1,3 +1,4 @@
+import {quality} from "./quality-trials.js";
 import { renderDefaults } from "./render-defaults.js";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -5,8 +6,8 @@ import { x10Try } from "./address.js";
 import { TerrainMesh, ViewInstances, worldBounds } from "./visibility.js";
 
 const trial = x10Try && typeof location !== "undefined" ? new URLSearchParams(location.search) : undefined;
-export const separateEyes = renderDefaults.separateEyes || trial?.getAll("eyeCull").join()==="on";
-export const combineStudio = renderDefaults.combineStudio || trial?.getAll("studioBatch").join()==="on";
+export const separateEyes = quality.eyes>0 || renderDefaults.separateEyes || trial?.getAll("eyeCull").join()==="on";
+export const combineStudio = quality.batches>0 || renderDefaults.combineStudio || trial?.getAll("studioBatch").join()==="on";
 
 type Entry = { last:number; stable:number; mesh?:ViewInstances; bytes:number };
 const vertexLimit=2048, cacheLimit=4*1024*1024;

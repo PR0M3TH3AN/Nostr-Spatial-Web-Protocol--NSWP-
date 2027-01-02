@@ -2,6 +2,7 @@
 // eyes, edits, context recovery and sustained timings beyond the X10 tour.
 // No URL, saved preference or dependency on the benchmark in this module.
 export const renderDefaults: Readonly<{
+  quality: Partial<import("./quality-trials.js").QualityPolicy>;
   questPace: "full" | "native" | "72" | "fast" | "half" | "stress";
   instanceRanges: boolean;
   terrainSuffix: boolean;
@@ -21,6 +22,7 @@ export const renderDefaults: Readonly<{
   combineStudio: boolean;
   plantOrder: boolean;
 }> = Object.freeze({
+  quality: Object.freeze({}),
   questPace: "full",
   instanceRanges: false,
   terrainSuffix: false,

@@ -1,3 +1,4 @@
+import {quality} from "./quality-trials.js";
 import type { ParticleLight } from "./particle-light.js";
 import { ParticleContacts, contactVertex, contactFragment } from "./particle-contacts.js";
 import type { Motion } from "./timeline.js";
@@ -163,6 +164,7 @@ export class Particles {
   // peak use and recycle dead slots immediately, even for very short bursts.
   private slots: ReturnType<typeof particle>[] = [];
   private active = 0;
+  private plumes=new Set<number>();
   private candidates = new Uint16Array(capacity);
   private eyes = [new Eye(), new Eye()];
   private eyeCount = 0;
@@ -347,7 +349,7 @@ export class Particles {
       gl_Position=projectionMatrix*p;
     }`,
       fragmentShader: `
-    ${soft ? "flat varying vec2 fgSoft; uniform highp sampler2D fgDepth; uniform vec2 fgProjection;" : ""}
+    ${soft ? "flat varying vec2 fgSoft; uniform highp sampler2D fgDepth; uniform vec2 fgProjection;" + (quality.smoke?" uniform vec2 fgDepthOrigin;":"") : ""}
     varying vec4 col;
     varying vec3 sprite;
     uniform sampler2D wisps;
@@ -593,7 +595,15 @@ export class Particles {
     // selection boundary so individual sparks do not switch on en masse.
     this.filling = area / 4;
     const load = T.MathUtils.clamp(this.pressure,0,1);
-    const limit = 4 - 1.5 * load;
+    // Additional pressure relief applies only to clouds. Keep the existing
+    // selection untouched in a mixed batch (e.g. muzzle sparks plus smoke).
+    const dense=quality.smoke===2 && load>.5 && area>2.5 && eligible>=64 &&
+      this.candidates.subarray(0,eligible).every(i=>{
+        const f=this.slots[i].style;
+        return !f.glow&&!f.trail&&f.edge<55&&(f.look==="Cloud"||f.look==="Soft");
+      });
+    if(dense)this.plumes.clear();
+    const limit = 4 - 1.5 * load - (dense?load-.5:0);
     const fill = area > limit ? limit / area : 1;
     const fraction = Math.min(fill, 1 - .3 * load * T.MathUtils.smoothstep(eligible,128,600));
     const band = Math.min(.1, 1 - fraction);
@@ -604,9 +614,16 @@ export class Particles {
     this.contacts.reset();
     for (let j = 0; j < eligible; j++) {
       const s = this.slots[this.candidates[j]];
-      if (s.priority >= fraction * (1 + band) || s.cost > remaining && !bulkOf(s.style).before) continue;
+      let keep=false;
+      if(dense){
+        // Birth centres persist as the sprites wander. Retain one visible
+        // puff per source before applying the more restrictive screen cap.
+        const p=s.core,k=p.x*73856093+p.y*19349663+p.z*83492791+s.style.seed;
+        if(!this.plumes.has(k)){this.plumes.add(k);keep=true;}
+      }
+      if (!keep && (s.priority >= fraction * (1 + band) || s.cost > remaining && !bulkOf(s.style).before)) continue;
       remaining -= s.cost;
-      const weight = band && s.priority > fraction * (1 - band) ?
+      const weight = !keep && band && s.priority > fraction * (1 - band) ?
         (fraction * (1 + band) - s.priority) / (2 * band * fraction) : 1;
       const t = s.age / s.ttl, f = s.style, { from, mid, to } = inkOf(f);
       // How far along its colors it is, and how far into fading away.

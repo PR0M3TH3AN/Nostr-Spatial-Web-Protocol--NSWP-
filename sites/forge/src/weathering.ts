@@ -1,4 +1,5 @@
 import { renderDefaults } from "./render-defaults.js";
+import { quality } from "./quality-trials.js";
 import { questBudget, questPace, reducedTerrain } from "./quest-budget.js";
 import { terrainTrials } from "./terrain-trials.js";
 import { TerrainDistance } from "./terrain-distance.js";
@@ -106,7 +107,8 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   // At native size retain the exact slope rules. The filtered lookup can
   // change last-bit colours even on dry, distant, unpainted ground.
   const optimized=questBudget&&!grid;
-  const distance=optimized && questPace!=="native"?new TerrainDistance():undefined;
+  const maskTrial=grid?0:quality.terrainShade;
+  const distance=maskTrial || (optimized && questPace!=="native") ? new TerrainDistance():undefined;
   if(distance)mat.addEventListener("dispose",()=>distance.dispose());
   const land=new LandLayers(distance);
   // Avoid unbounded program growth while artists rearrange layers. Once
@@ -114,13 +116,15 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   // unrolled program. A previously seen shape can still be reused.
   const shapes=terrainTrials.leanRules&&!grid?new Set<string>():undefined;
   let selected="";
-  let direct=renderDefaults.landFast || optimized || !!shapes;
+  let direct=renderDefaults.landFast || optimized || !!shapes || !!maskTrial;
   const layout=()=>direct?land.worldLayers:0;
   // Natural ground owns its finish table. A wall finish alone cannot
   // enable it on geological terrain. Legacy ground also uses coatOn for
   // its normals, so leave that uniform dynamic there and on the grid.
   let plain=false;
-  const cached=()=>reducedTerrain && plain && !!layout() && !!distance?.active;
+  // The independent trial always blends from live rules at distance. Do
+  // not opt it into the older all-range cache on lower resolution layers.
+  const cached=()=>!maskTrial && reducedTerrain && plain && !!layout() && !!distance?.active;
   // Live-only masks can round differently at native resolution. Keep the
   // existing native source. Trials can still compare both in a single pose.
   let masksEnabled:boolean|undefined;
@@ -297,14 +301,14 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
   const prepare = mat.onBeforeCompile.bind(mat);
   coating.shade.programs.own(mat,"probes");
   mat.customProgramCacheKey = () => (grid ? "weather-grid-v5" : "weather-natural-v5")+
-    (layout()?"-layers-"+layout():"")+(rules()?"-rules-"+rules():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(plain?"-plain":"")+(cached()?"-cached":"")+(vector()?"-vector":"")+(!grid&&baking?"-baking":"")+maps()+facts;
+    (layout()?"-layers-"+layout():"")+(rules()?"-rules-"+rules():"")+(optimized?"-bounded":"")+(distance?"-distance":"")+(maskTrial?"-maskTrial"+maskTrial:"")+(plain?"-plain":"")+(cached()?"-cached":"")+(vector()?"-vector":"")+(!grid&&baking?"-baking":"")+maps()+facts;
   mat.onBeforeCompile = (shader, renderer) => {
     const count=layout(),shape=rules(),paintOnly=shape.endsWith("-paint");
     // A nonzero count in the Quest program key guarantees a live layer
     // stack. setLand and landFast invalidate that key on any transition
     // to the legacy palette. Keep the uniform switch on the original path
     // because removing it can affect the last bit of color rounding.
-    const layers=optimized||count ? landSource(count,!!distance,cached(),optimized,optimized&&vector(),shape) : landGLSL;
+    const layers=optimized||count ? landSource(count,!!distance,cached(),optimized,optimized&&vector(),shape,maskTrial) : landGLSL;
     const ground=optimized && count ? "{"+layers+"}" : `
       if(forgeLandOn){
         ${layers}
@@ -344,7 +348,7 @@ export function weathered<TMaterial extends T.Material>(mat: TMaterial, grid = f
     // Only natural ground owns the bake samplers. Lend the page index
     // slot to the slope lookup while no bake is read or written.
     if(distance){
-      const mask=()=>bake.on.value||bake.out.value?undefined:distance.active;
+      const mask=()=>bake.on.value||bake.out.value||(maskTrial&&(!plain||!layout()))?undefined:distance.active;
       shader.uniforms.forgeDistant={get value(){return !!mask();}};
       shader.uniforms.forgeBakeIndex={get value(){return mask()??bake.index.value;}};
     }

@@ -2,6 +2,7 @@
 // `decay` below 0: so it is in every lit material's program while it shines and in none while it doesn't. Its depths stand in a tile
 // beside the sun's own depth picture and are read by the sun's sampler: a wall already uses as many pictures as it may.
 import * as T from "three";
+import { quality } from "./quality-trials.js";
 // First its change to the lights and their shadows, then ours.
 import { sunLighting, sunRegion } from "./shadow-edge.js";
 import { onComputer } from "./computer.js";
@@ -81,7 +82,7 @@ vec3 fgTorchAir(vec3 o,vec3 way,vec3 color,float reach,bool shaded,float thick,v
   if(to<=from)return vec3(0.);
   // In clear air a beam is a breath that no shaft of shade shows in: a wood full of leaves, one behind the other, isn't to pay for that.
   bool thin=${fine ? "thick<.003" : "false"};
-  int looks=${fine ? "thin?3:5" : "3"};
+  int looks=${fine ? "thin?3:5" : quality.torch===2 ? "thick<.003?2:3" : "3"};
   float mid=-dot(o,ray),off=max(.06,length(o+ray*mid)),t0=atan((from-mid)/off),t1=atan((to-mid)/off),part=(t1-t0)/float(looks);
   // Whoever holds it looks along the beam from right behind the lens, and its first meter would lie like a haze over every shadow. From
   // farther off it begins at the lens.

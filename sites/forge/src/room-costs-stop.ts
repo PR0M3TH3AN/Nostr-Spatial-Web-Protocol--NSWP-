@@ -1,3 +1,8 @@
+import {activeQuality} from "./quality-trials.js";
+import {qualityTable} from "./quality-table.js";
+import {reportEffects} from "./effect-report.js";
+import {meterFor} from "./frame-meter.js";
+import {qualityControls,qualityLine} from "./quality-controls.js";
 declare const __x10Try: boolean;
 // "What this room costs" in Travel: one press, and each part of the room goes away in turn and comes back. The list stands in a
 // tab of its own afterwards, and in a headset the figures go to BitPulse in pieces while it runs. Any tour stop can offer it
@@ -50,6 +55,7 @@ const minutes = (ms: number) => { const n = Math.max(1, Math.round(ms / 60_000))
 
 /** The page as a run needs it. */
 export function costPage(kit: WorldKit, forge: Forge): CostPage {
+  const meter=x10Menu?meterFor(kit):undefined;
   let interruptions = 0, session: XRSession | null | undefined;
   const away = () => { interruptions++; };
   /** A session that ended or began is an interruption too. Its events are heard only while a run listens. */
@@ -66,7 +72,9 @@ export function costPage(kit: WorldKit, forge: Forge): CostPage {
     interruptions: () => { if (session !== undefined) heard(true); return interruptions; },
     seen: () => { if (!forge.group.visible || forge.transitioning) return false; const s = kit.editorXR?.()?.getSession(); return s ? s.visibilityState === "visible" : !document.hidden; },
     programs: () => kit.drawnWith?.renderer.info.programs?.length ?? null,
+    capture:meter?.capture,
     listen(frame) {
+      meter?.listen(!!frame);
       forge.sceneFrame = frame;
       if (frame) { session = undefined; heard(true); session ??= null; document.addEventListener("visibilitychange", away); return; }
       heard(false); session = undefined;
@@ -188,6 +196,10 @@ export class RoomCosts {
       return done.then(end => {
         clearInterval(timer);
         if (this.run === run) {
+          if(x10Menu && tellsTour && !end.why){
+            const table=qualityTable(spot.id,run.turns);
+            if(table)reportEffects(this.kit,this.page.inXR(),table);
+          }
           void sendAlone([...this.results].reverse(), () => c.add(), this.unstored);
           this.results = prior.results; this.unstored = prior.unstored;
         }
@@ -212,7 +224,7 @@ export class RoomCosts {
       this.write();
     }
     const { head } = this;
-    if (!head) return;
+    if (!head || (x10Menu && activeQuality!=="reference")) return;
     if (spot) {
       head.lamps = this.room.lamps();
       // The first piece fixes the plan, even if a later pass ends early.
@@ -253,7 +265,7 @@ export class RoomCosts {
     if (!sharing.on) return "Sharing test results is off, so nothing is sent. " + only;
     if (heldBack()) return heldBack() + " " + only;
     if (!this.forge.inXR) return "On a screen the results only stand here. In a headset they go to BitPulse while it runs.";
-    return goesWhere + (tellsChanges ? " It also says which part of the room your headset couldn't make." : "");
+    return goesWhere + (x10Menu?" Includes engine settings, frame times, geometry and upload counts.":"") + (tellsChanges ? " It also says which part of the room your headset couldn't make." : "");
   }
   /** In a headset the figures go, and nobody here has seen that yet: it stands beside every start but the bar's. */
   private get untold() { return this.forge.inXR && goesByItself() && !told.before; }
@@ -331,9 +343,9 @@ export function guardCosts(kit: WorldKit, forge: Forge, mood: AtmosphereStop, cl
     const shared=effectGraphics(forge,graphics,busy,true);
     effects.push(...shared.switches);
     comparison=new EffectsTest(kit,forge,room,page,busy);
-    kit.controls.add(...settings.graphics(graphics),...roomGraphics(close,mood,graphics,busy),...shared.rows,...x10Tests(kit,tour,()=>{
+    kit.controls.add(...qualityControls(kit,graphics,busy,()=>forge.inXR),...settings.graphics(graphics),...roomGraphics(close,mood,graphics,busy),...shared.rows,...x10Tests(kit,tour,()=>{
       const d=drawnNow(kit.editorXR?.());
-      return profileLine(questPace,d.width,d.height);
+      return profileLine(questPace,d.width,d.height)+" · "+qualityLine();
     },()=>costs.goes(),busy),...comparison.rows());
     forge.group.userData.x10Tour=tour;
     forge.group.userData.costs=costs;

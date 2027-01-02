@@ -1,3 +1,4 @@
+import {frameReadings,frameRecord,type FrameRecord} from "./frame-meter.js";
 declare const __x10Try: boolean;
 // One run of "What this room costs": it takes a part away, waits until the picture has settled, counts five seconds and puts the
 // part back. Whoever starts it can stop it, and wait for its end. What a page is and how a room is switched it is told.
@@ -10,6 +11,7 @@ import type { Drawn } from "./speed-report.js";
 
 /** What a run needs of the page. */
 export interface CostPage {
+  capture?(record:FrameRecord,gap:number):void;
   inXR(): boolean;
   /** The picture's size and way to the screen, in one word. */ picture(): string;
   /** Goes up whenever a headset was taken off, showed its own menu, or VR ended or began. */ interruptions(): number;
@@ -56,7 +58,7 @@ export const lasts = (planned: number, kinds: number, p: Pace = pace) => planned
 
 export type CostEnd<N extends string = Away> = { turns: CostTurn<N>[]; /** The whole order, in turns. */ order: N[]; /** Why it ended early, in words, or nothing. */ why: string; /** Local only, never a field in a report. */ stillChanging?: string; /** Parts for which other shaders had to be made: all of them were, before the first turn. */ made: N[]; overlap: boolean | null };
 import { recordIntervals } from "./frame-profile.js";
-type Counting = { gaps?: number[]; from: number; last: number; frames: number; longest: number; work: number; worked: number; draws: number; triangles: number; programs: number | null; load: ReturnType<CostPage["load"]> };
+type Counting = { record?:FrameRecord; gaps?: number[]; from: number; last: number; frames: number; longest: number; work: number; worked: number; draws: number; triangles: number; programs: number | null; load: ReturnType<CostPage["load"]> };
 
 export type RunRoom<N extends string> = Pick<CostRoom, "ready" | "waitingFor" | "inPlace" | "lend"> & { away(what: N | "full"): void;
   /** A scripted event creates its own shaders during counting. Include their
@@ -262,6 +264,7 @@ export class MeasuredRun<N extends string> {
     // As good as gone for a while: BitPulse takes no such turn either.
     if (gap > longestMs) return this.spoil(now);
     if (typeof __x10Try !== "undefined" && __x10Try) (c.gaps ??= []).push(gap);
+    this.page.capture?.(c.record??=frameRecord(),gap);
     c.last = now; c.frames++; c.longest = Math.max(c.longest, gap); c.draws += draws; c.triangles += triangles;
     if (Number.isFinite(work)) { c.work += work; c.worked++; }
     if (!this.stillChanging) {
@@ -291,6 +294,7 @@ export class MeasuredRun<N extends string> {
       cpuMs: c.worked ? c.work / c.worked : null, draws: c.draws / c.frames, triangles: c.triangles / c.frames, programs: c.programs,
       ...(said?.drawn && { drawn: said.drawn }),
     });
+    if(c.record)frameReadings.set(this.turns[this.turns.length-1]!,c.record);
     if (c.gaps) recordIntervals(this.turns[this.turns.length-1]!, c.gaps);
     this.afterTurn();
     if (this.alreadyHeld) this.delay += Math.max(0, c.from - this.turnStart! - this.p.settleMs - 250);

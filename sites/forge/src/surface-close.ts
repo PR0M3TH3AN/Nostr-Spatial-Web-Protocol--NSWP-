@@ -1,5 +1,6 @@
 import { renderDefaults } from "./render-defaults.js";
 import * as T from "three";
+import { quality } from "./quality-trials.js";
 import { without } from "./light-programs.js";
 import { boardSpan, closeSlice, closeSpan, plasterSpan } from "./close-tiles.js";
 import { pixelWork } from "./pixel-work.js";
@@ -7,7 +8,7 @@ import { questBudget } from "./quest-budget.js";
 import { x10Try } from "./address.js";
 
 const pitOptions=x10Try && typeof location!=="undefined" ? new URLSearchParams(location.search).getAll("surfacePits") : [];
-const visiblePits=renderDefaults.visiblePits || pitOptions.length===1 && pitOptions[0]==="visible";
+const visiblePits=quality.materials>0 || renderDefaults.visiblePits || pitOptions.length===1 && pitOptions[0]==="visible";
 
 // A wall from within arm's reach, on top of the fine sheets (surface-detail.ts):
 //
@@ -108,7 +109,7 @@ float closeBrickEdge(vec2 p,out float id){
   // Worn corners, and edges that aren't quite straight.
   return length(max(q,0.))+min(max(q.x,q.y),0.)-.007+.0011*sin(p.x*173.+id)*sin(p.y*211.+id*3.);
 }
-vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
+vec4 closeBricks(vec2 p,vec2 s,out vec2 slope${quality.materials ? ",float eyeDistance,vec2 dx,vec2 dy" : ""}){
   float id,edge=closeBrickEdge(p,id),h=0.,side=0.;
   ${adjustableDepth ? `float deep=.009*closeParts.w;
   // The flat center has neither a joint nor a slope. Stay above the mortar and
@@ -118,7 +119,13 @@ vec4 closeBricks(vec2 p,vec2 s,out vec2 slope){
   if(edge>0. && dot(s,s)>0.){
     float was=edge;
     // Keep the steps short in a deeper joint even on the headset.
-    float step1=closeCheap${adjustableDepth ? " && closeParts.w<2." : ""}?.5:.2;
+    float step1=closeCheap${adjustableDepth ? " && closeParts.w<2." : ""}?.5:.2;${quality.materials ? `
+    // Invert the local UV Jacobian, so a grazing footprint on one axis
+    // cannot hide displacement on the other. Singular maps stay exact.
+    float det=dx.x*dy.y-dx.y*dy.x;
+    vec2 pixels=deep*vec2(s.x*dy.y-s.y*dy.x,dx.x*s.y-dx.y*s.x);
+    if(eyeDistance>1.6 && abs(det)>1.e-12 && dot(pixels,pixels)<.25*det*det)
+      step1=${quality.materials===2 ? "1." : "max(step1,1./3.)"};` : ""}
     for(float i=1.;i*step1<1.01;i++){
       float now=closeBrickEdge(p+s*deep*i*step1,id);
       // Back to where between the two steps it went in.

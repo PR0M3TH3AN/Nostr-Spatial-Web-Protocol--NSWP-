@@ -8,10 +8,13 @@ export type Shape={position:Float32Array;normal:Float32Array;uv:Float32Array;col
 /** `wood`: so many of its indices are bark, and the rest leaves. */
 export type MeshData=Shape & {flex:Float32Array;wood:number};
 type Patch={start:number;end:number;cost:number;area:number};
-export function middlePlant(shape:Shape,flex:Float32Array,woodEnd:number,low:boolean):MeshData|undefined {
+export function middleTarget(low:boolean,trial=0){
+  return low ? (trial===1?360:trial===2?260:480) : (trial===1?1300:trial===2?950:1750);
+}
+export function middlePlant(shape:Shape,flex:Float32Array,woodEnd:number,low:boolean,trial=0):MeshData|undefined {
   const {position:p,index:ix}=shape;
   // Already tiny designs can keep their original shape further out.
-  const target=low?480:1750;
+  const target=middleTarget(low,trial);
   if(ix.length<=target*3)return;
   function patches(begin:number,end:number){
     const list:Patch[]=[];
@@ -85,8 +88,8 @@ export function middlePlant(shape:Shape,flex:Float32Array,woodEnd:number,low:boo
  * A tree with twigs as pictures. Its wood keeps every limb, hanging root and branch it can, each with fewer sides, because a twig without a branch
  * hovers and a missing root is seen to go. The trunk pays for it. A twig nothing reaches is left out.
  */
-export function middleTree(shape:Shape,flex:Float32Array,woodEnd:number,crossed=false):MeshData|undefined {
-  const {position:p,index:ix}=shape,target=1750;
+export function middleTree(shape:Shape,flex:Float32Array,woodEnd:number,crossed=false,trial=0):MeshData|undefined {
+  const {position:p,index:ix}=shape,target=middleTarget(false,trial);
   if(ix.length<=target*3)return;
   const tubes=tubesOf(ix,woodEnd).filter(t=>t.rings.length>1);
   if(!tubes.length)return;

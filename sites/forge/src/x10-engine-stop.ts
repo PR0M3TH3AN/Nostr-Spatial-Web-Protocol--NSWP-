@@ -1,5 +1,5 @@
 // This module is reachable only from the isolated /x10/ build.
-import {x10Menu} from "./address.js";
+import {x10Menu,x10Try} from "./address.js";
 import { runningBuild } from "nswp-sdk/three";
 import type { UiAction } from "nswp-sdk/ui";
 import type { WorldKit } from "../../shared/world.js";
@@ -15,7 +15,7 @@ import { rateBefore } from "./speed-report.js";
 import { post } from "./stress-share.js";
 import { sessionOf } from "./test-readout.js";
 import { choices, enginePiece, levels, type Blur, type Focus, type EngineHead, type EnginePath, type EnginePiece, type EngineStep } from "./x10-engine-body.js";
-import { browser, capable, measureEngine, focusOrder, focusSummary, names, summary, probeEngine, watchSides } from "./x10-engine.js";
+import { browser, capable, engineEntry, measureEngine, focusOrder, focusSummary, names, summary, probeEngine, watchSides } from "./x10-engine.js";
 import { x10 } from "./x10-spots.js";
 import { visit } from "./x10-visit.js";
 
@@ -32,17 +32,21 @@ export function guardCosts(...args:Parameters<typeof ordinaryCosts>) {
   const [kit,forge,mood,close]=args;
   // Asking a browser for its new readings takes its one timer for three seconds, and a test that begins right then would lose
   // its first reading. So only the builds made for this test are asked, and they answer for themselves.
-  if (!x10Menu && capable(browser()) && /-speed$/.test(ranAs("xr").browserBuild ?? "")) {
+  const entry=x10Try && !x10Menu && typeof location!=="undefined" && engineEntry(location,ranAs("xr"));
+  if (entry && (entry==="local" || capable(browser()))) {
     const room=new GuardCosts(forge,kit.scene,mood,close,guardOpening(kit,forge,()=>mood,()=>close));
     attachEngine(kit,forge,costPage(kit,forge),room,()=>mood.timing||close.timing||costs.running||
-      !!costs.tour?.running||!!forge.group.userData.softer?.running);
+      !!costs.tour?.running||!!forge.group.userData.softer?.running||!!forge.group.userData.x10Bench?.running,entry==="local");
   }
   return costs;
 }
 
-function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts, another:()=>boolean) {
+function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts, another:()=>boolean, local:boolean) {
   const api=browser(), xr=kit.editorXR?.(), c=kit.controls;
-  if(!capable(api) || !xr || location.pathname!=="/x10/")return;
+  if(!capable(api) || !xr || location.pathname!=="/x10/"){
+    if(local)c.add({id:"fg-engine-unavailable",section:"travel",kind:"line",label:"This browser does not offer both XR graphics tests here.",act(){}});
+    return;
+  }
   const section="travel", records:EnginePiece[]=[], rows:EngineStep[]=[];
   let path:EnginePath|undefined, head:EngineHead|undefined, question=false, sharing=false;
   let line="", results:string[]=[], active=false, stop:(()=>void)|undefined;
@@ -52,11 +56,11 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
   const busy=()=>another() || !forge.ready || forge.transitioning || !forge.group.visible ||
     !!forge.sceneFrame || !!forge.benchmarkFrame || !!forge.standingTest || !!kit.crossingActive?.() || !kit.drawnWith?.camera.parent;
   // A method name cannot identify the new engine. Only offer the row after a live XR answer.
-  let probe=0;
+  let probe=0, checked=false;
   const detect=()=>{
     const id=++probe;
     if(active)return;
-    path=undefined;
+    path=undefined;checked=false;
     let tries=0;
     const check=async()=>{
       if(id!==probe || active || !xr.getSession())return;
@@ -64,13 +68,14 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
         const found=await probeEngine(api);
         if(id!==probe || active || !xr.getSession())return;
         if(found){path=found;c.add();return;}
-        if(++tries>=3)return;
+        if(++tries>=3){checked=true;c.add();return;}
       }
       setTimeout(()=>void check(),1500);
     };
     setTimeout(()=>void check(),500);
   };
   xr.addEventListener("sessionstart",detect);
+  xr.addEventListener("sessionend",()=>{++probe;path=undefined;checked=false;stop?.();});
   if(xr.getSession())detect();
 
   const save=(first:number, blur:Blur|null=null)=>{
@@ -129,7 +134,7 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
       trip=visit(kit,forge);
       page.hold(true); held=true; room.lend(true); lent=true; room.spot=spot; room.away("full");
       if(!candidate && knownBuild(build))head={run:freshHex(),build,backendPath,session,ran:ranAs(session),lamps:room.lamps(),...rateBefore(xr,session)};
-      sharing=!!head && sends && goesByItself();
+      sharing=!local && !!head && sends && goesByItself();
       if(sharing)told.now();
       line="Stand still in the control room. "+(sharing?"Results go to BitPulse while the test runs.":"Results stay on this page.");
       c.say(line); c.add();
@@ -177,8 +182,12 @@ function attachEngine(kit:WorldKit, forge:Forge, page:CostPage, room:GuardCosts,
 
   const hidden=()=>!page.inXR() || !path || another();
   const actions:UiAction[]=[
+    {id:"fg-engine-check",section,kind:"line",hidden:()=>!local || !!path || another(),
+      label:()=>!page.inXR()?"Enter VR to check graphics diagnostics.":checked?"No compatible graphics reading from the headset.":"Checking the headset renderer…",act(){}},
+    {id:"fg-engine-transport",section,kind:"line",hidden:()=>!local || hidden() || active,
+      label:()=>path+" · Copy setting only. Direct delivery and eye order are unverified.",act(){}},
     {id:"fg-engine",section,hidden:()=>!active && (hidden() || question),
-      label:()=>active ? "Stop · "+line : title, act(){if(active)stop?.();else void begin();}},
+      label:()=>active ? "Stop · "+line : local ? (path==="angle-vulkan"?"Compare copy settings":"Compare edge detail and copy settings")+" · local" : title, act(){if(active)stop?.();else void begin();}},
     ...([6,7] as const).map(level=>({id:"fg-engine-focus-"+level,section,
       hidden:()=>active||question||hidden()||path!=="angle-gles",
       label:"Compare "+names[level]+" with Strongest · 90 seconds",act:()=>{void begin(level);}})),

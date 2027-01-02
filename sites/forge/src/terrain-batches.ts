@@ -1,9 +1,11 @@
+import {streamBudget} from "./stream-budget.js";
 // Render-only aggregation for adaptive terrain. Original chunks still serve
 // collision, support, brush previews, editing and shadow refreshes.
 import * as T from "three";
 import { firstIndex, endIndex, bandIndices } from "./triangle-bands.js";
 import { registerWireTiers, wireBand } from "./editor-preview.js";
 import { TerrainMesh } from "./visibility.js";
+import { terrainTrialsStats } from "./detail.js";
 import { packetLimit,questBudget } from "./quest-budget.js";
 import { renderDefaults } from "./render-defaults.js";
 import { FarLand } from "./land-far.js";
@@ -24,6 +26,11 @@ export function terrainMesh(key:string, data:NonNullable<MeshAnswer["mesh"]>, gr
   g.userData.horizon=data.horizon;
   g.userData.errors=data.errors;
   if(data.reducedTerrain)g.userData.reducedTerrain=true;
+  if(data.landTrial && data.cuts){
+    g.userData.landTrial=data.landTrial;
+    terrainTrialsStats.patches++;
+    for(const k of Object.keys(data.cuts) as (keyof typeof data.cuts)[])terrainTrialsStats[k]+=data.cuts[k];
+  }
   if(data.speedTerrain)g.userData.speedTerrain=true;
   g.userData.cutVertices=data.cutVertices;
   g.setDrawRange(0,data.fullCount);
@@ -339,6 +346,7 @@ export class TerrainBatches {
     const reclaim=this.pressure;
     this.pressure=false;
     const start=performance.now();
+    const shared=!!eyes && streamBudget.active;
     for(const cluster of this.groups.values()){
       const {members}=cluster;
       let packet=cluster.packet;
@@ -349,7 +357,7 @@ export class TerrainBatches {
       }
       if(!packet){
         if(this.stats.bytes-this.far.bytes+cluster.bound>this.limit){this.pressure=true;continue;}
-        if(created+cluster.bound>perFrame || (created && performance.now()-start>1))continue;
+        if(!shared && (created+cluster.bound>perFrame || (created && performance.now()-start>1)))continue;
       }
       let mask=0, visible=0, count=0;
       for(let i=0;i<members.length;i++){
@@ -363,7 +371,12 @@ export class TerrainBatches {
         continue;
       }
       const fresh=!packet;
+      let charge=0,at=0;
       if(!packet){
+        if(shared){
+          if(!streamBudget.admit("terrain",cluster.bound,cluster))continue;
+          at=performance.now();
+        }
         // Only an actual upload displaces distant cuts. A packet behind
         // the viewer or beyond this frame's upload budget claims nothing.
         this.stats.bytes-=this.far.fit(this.limit-(this.stats.bytes-this.far.bytes)-cluster.bound);
@@ -371,6 +384,7 @@ export class TerrainBatches {
         group.add(packet.mesh);
         this.stats.bytes+=packet.bytes;
         created+=packet.bytes;
+        charge=packet.bytes;
         u.initialBytes+=packet.bytes;
       }
       const changed=mask^packet.selected;
@@ -394,8 +408,13 @@ export class TerrainBatches {
         const bytes=packet.reset?packet.bytes:!this.suffix?packet.indices.byteLength:
           packet.ready?(hi-lo)*2:packet.bytes;
         if(!fresh){
-          if(created+bytes>perFrame || (created && performance.now()-start>1))continue;
+          if(!shared && (created+bytes>perFrame || (created && performance.now()-start>1)))continue;
+          if(shared){
+            if(!streamBudget.admit("terrain",bytes,cluster))continue;
+            at=performance.now();
+          }
           created+=bytes;
+          charge=bytes;
           if(!packet.ready)u.initialBytes+=packet.bytes;
           else{
             u.rangeBytes+=(hi-lo)*2;
@@ -416,6 +435,7 @@ export class TerrainBatches {
         // Trimming the tail alone leaves any unsent range untouched.
         if(rewrite)updateIndices(packet,members,this.remap,prefix,lo,hi);
       }
+      if(shared && charge)streamBudget.charge("terrain",charge,at);
       packet.mesh.matrixWorld.copy(group.matrixWorld);
       packet.mesh.visible=true;
       this.drawn.push(packet.mesh);
@@ -428,7 +448,10 @@ export class TerrainBatches {
     }
     if(eyes){
       const before=this.far.bytes;
-      this.far.begin(group,view,eyes,this.limit-this.stats.bytes,perFrame-created,this.drawn);
+      const allowance=shared ? perFrame : perFrame-created;
+      const at=shared?performance.now():0;
+      this.far.begin(group,view,eyes,this.limit-this.stats.bytes,allowance,this.drawn,shared);
+      if(shared)streamBudget.charge("terrain",0,at);
       this.stats.bytes+=this.far.bytes-before;
     }
   }

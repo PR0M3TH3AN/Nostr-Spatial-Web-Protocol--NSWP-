@@ -1,8 +1,19 @@
+import type { Ran } from "./ran.js";
 import { soon } from "./headset-load.js";
 import { HeadsetClock, MeasuredRun, type CostPage, type RunRoom } from "./room-costs.js";
 import { copyAt, engineStep, levels, whole, type EnginePath, type EngineStep, type Focus } from "./x10-engine-body.js";
 
 type Reading = Record<string,unknown>;
+
+/** The legacy speed build still has its original isolated entry. The
+ * explicit diagnostic is local-only, including on an engine-sent build.
+ * No build tag proves that this browser actually offers the probes. */
+export function engineEntry(where:Pick<Location,"pathname"|"search"|"hash">, ran:Pick<Ran,"browser"|"browserBuild"|"engineVersion">) {
+  if (where.pathname!=="/x10/" || where.hash!=="#diagnostics" || ran.browser!=="bitbrowser")return;
+  const asks=new URLSearchParams(where.search).getAll("diagnostic");
+  if(asks.length)return asks.length===1 && asks[0]==="engine" ? "local" : undefined;
+  return /-speed$/.test(ran.browserBuild??"") ? "legacy" : undefined;
+}
 export type EngineAPI = {
   can(name:string):unknown;
   testSofterEdges(level:typeof levels[number] | Focus | null):unknown;
@@ -118,6 +129,12 @@ const stable = (group:readonly EngineStep[]) => {
     s.picture.slice(0,5).every(v=>v!==null) &&
     s.counted[4]===first.counted?.[4] && JSON.stringify(s.picture)===JSON.stringify(first.picture));
 };
+const comparable=(rows:readonly EngineStep[],minimum:number) => stable(rows) &&
+  rows.every(s=>s.counted![5]>=minimum && s.counted![10]===0) &&
+  [7,8].every(k=>{
+    const values=rows.map(s=>s.counted![k]??0);
+    return even(Math.min(...values),Math.max(...values));
+  });
 const ms=(s:EngineStep)=>s.counted![3]!/100;
 const even=(a:number,b:number)=>Math.abs(a-b)*2 < .03*(a+b);
 
@@ -151,29 +168,33 @@ export function summary(rows:readonly EngineStep[]) {
   const lines:string[]=[];
   if(controls[0]){
     const off=controls as EngineStep[];
-    if(!stable(off) || ![3,7,8].every(k=>{
-      const ns=off.map(t=>t.counted![k]);
-      return ns.every((n): n is number=>n!==null && n!==undefined) && even(Math.min(...ns),Math.max(...ns));
-    })) lines.push("The Off views differed or were incomplete. Edges can't be compared.");
+    if(!comparable(off,15) || off.some(s=>s.level!==0 || s.copyTrial) || !even(Math.min(...off.map(ms)),Math.max(...off.map(ms)))) lines.push("The Off views differed or were incomplete. Edges can't be compared.");
     else {
       const low=Math.min(...off.map(ms));
       for (const n of [3,4,5]){
         const pair=[rows[n-2]!,rows[10-n]!];
-        if(pair.some(s=>!s.accepted)) lines.push(names[n]+" was not confirmed by the headset.");
-        else if(!stable([...off,...pair]) || !even(ms(pair[0]!),ms(pair[1]!))) lines.push(names[n]+" varied too much.");
-        else lines.push(names[n]+" · "+((ms(pair[0]!)+ms(pair[1]!))/2).toFixed(1)+" ms graphics · Off "+low.toFixed(1)+" ms or more.");
+        if(pair.some(s=>!s?.accepted || s.level!==n || s.copyTrial)) lines.push(names[n]+" was not confirmed by the headset.");
+        else if(!comparable([...off,...pair],15) || !even(ms(pair[0]!),ms(pair[1]!))) lines.push(names[n]+" varied too much.");
+        else {
+          // Use the fastest of all three Off windows, including the middle.
+          // A gain must beat both the control spread and the repeat spread.
+          const a=ms(pair[0]!), b=ms(pair[1]!), gain=low-Math.max(a,b);
+          const spread=Math.max(...off.map(ms))-low+Math.abs(a-b);
+          lines.push(names[n]+" · "+a.toFixed(2)+" / "+b.toFixed(2)+" ms · "+
+            (gain>spread ? "at least "+(Math.floor(gain*100)/100).toFixed(2)+" ms faster both ways" : "no clear gain vs Off"));
+        }
       }
     }
   }
   const copy=rows.slice(9,13);
-  if(copy.length===4 && stable(copy) && copy.every(s=>s.counted![5]>=16 &&
+  if(copy.length===4 && comparable(copy,16) && copy.every((s,i)=>s.level===0 && s.copyTrial===copyAt(i+9) && s.pictures===39 &&
       s.picture[0]===1680 && s.picture[1]===1760 && s.picture[2]===4 &&
       s.picture[3]==="base" && s.picture[4]==="inPlace")){
     const [a,b,c,d]=copy.map(ms) as [number,number,number,number];
     const gain=Math.min(a-b,d-c);
     lines.push(!even(a,d)||!even(b,c) ? "The copy readings varied too much." :
-      gain>=2 && gain>Math.abs(a-d)+Math.abs(b-c) ? "Graphics time fell by at least "+(Math.floor(gain*10)/10).toFixed(1)+" ms." :
-      "No clear change in copy time.");
+      gain>=2 && gain>Math.abs(a-d)+Math.abs(b-c) ? "Alternate copy setting · graphics time fell by at least "+(Math.floor(gain*10)/10).toFixed(1)+" ms." :
+      "No clear gain with the alternate copy setting.");
   } else lines.push("The copy readings or settings could not be confirmed.");
   return lines;
 }

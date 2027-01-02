@@ -1,3 +1,4 @@
+import {streamBudget} from "./stream-budget.js";
 import * as T from "three";
 import { bandIndices } from "./triangle-bands.js";
 
@@ -96,7 +97,7 @@ export class FarLand {
     for(const [m,e] of this.cache)if(!e.packet && (!keep.has(m)||m.geometry!==e.source||
       m.geometry.drawRange.start!==e.start||m.geometry.drawRange.count!==e.count))this.drop(m,e);
   }
-  begin(group:T.Group, view:T.Frustum|T.FrustumArray, camera:T.ArrayCamera, budget:number, upload:number, packets:readonly T.Mesh[]){
+  begin(group:T.Group, view:T.Frustum|T.FrustumArray, camera:T.ArrayCamera, budget:number, upload:number, packets:readonly T.Mesh[],shared=false){
     if(camera.cameras.length!==2||!camera.cameras.every(c=>c.isPerspectiveCamera))return;
     this.inverse.copy(group.matrixWorld).invert();
     const l=this.left.setFromMatrixPosition(camera.cameras[0].matrixWorld).applyMatrix4(this.inverse);
@@ -145,7 +146,7 @@ export class FarLand {
       }
       if(e.draft && work<slice){
         const stop=large ? Math.min(count,e.cursor+slice-work) : count;
-        if(stop===count && count*2>upload)continue;
+        if(stop===count && (count*2>upload || (shared && !streamBudget.admit("terrain",count*2,e))))continue;
         // Translate the worker's per-eye band offsets for a rough source tile.
         const ends=!packet && start===0 ? new Uint16Array(Math.ceil(count/bandIndices)+1) : undefined;
         e.kept=filter(g,e.at,start+e.cursor,start+stop,e.draft,e.kept,ends);
@@ -156,6 +157,7 @@ export class FarLand {
         e.draft=undefined;
         const bytes=e.cut ? e.cut.index!.array.byteLength+(ends?.byteLength??0) : 0;
         this.bytes+=bytes-count*2;budget+=count*2-bytes;upload-=bytes;
+        if(shared && bytes)streamBudget.charge("terrain",bytes,0,0);
       }
       if(e.cut && this.enabled){m.geometry=e.cut;this.shown.push(m);}
     }

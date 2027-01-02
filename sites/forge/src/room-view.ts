@@ -1,5 +1,7 @@
 // From inside a closed room, the land, the woods, the sea and the sky are seen only through its openings. What no door, window, passage
 // or cut can show from where the visitor stands isn't sent to the graphics chip. Where that isn't certain, it is drawn as ever.
+import { roomBeams } from "./beam.js";
+import { quality } from "./quality-trials.js";
 import { TerrainCover } from "./terrain-cover.js";
 import { OutsideView } from "./outside-view.js";
 import { OutsideWater } from "./outside-water.js";
@@ -323,6 +325,13 @@ export class RoomView {
           this.outside.pixels(renderer,eyes);
           const opaque=drawing&&eyes.every(e=>e.layers.isEnabled(0))&&
             !renderer.clippingPlanes?.length&&!renderer.localClippingEnabled&&!(scene as T.Scene).overrideMaterial;
+          const beams=quality.dust && roomBeams.get(model);
+          if(beams&&eyes.every(e=>e.layers.isEnabled(0))&&!renderer.clippingPlanes?.length&&
+              !renderer.localClippingEnabled&&!(scene as T.Scene).overrideMaterial){
+            for(const beam of beams)if(beam.group.visible&&this.outside.omitVolume(beam.bounds)){
+              this.hidden.push(beam.group);beam.group.visible=false;
+            }
+          }
           let land:boolean|undefined;
           for(const o of model.children)if(o.visible){
             if(o instanceof TerrainMesh){
@@ -379,6 +388,26 @@ export class RoomView {
       }
       else if (o instanceof ViewInstances) { if (o.frustumCulled && !this.shows(o, cell, seen)) leave(o); }
       else if (!open && sea.test(o.name) && !this.reaches(o, cell)) leave(o);
+    }
+    // Test the hull inside the room, including dust drift, against the
+    // actual apertures. Both eyes and their near planes must be safely
+    // inside. Never clip the pool of light cast on the walls.
+    const beams=quality.dust && roomBeams.get(model);
+    if(beams && !renderer.clippingPlanes?.length && !renderer.localClippingEnabled && !(scene as T.Scene).overrideMaterial){
+      const eyes=camera instanceof T.ArrayCamera?camera.cameras:[camera];
+      const safe=this.box.copy(cell.box).expandByScalar(-spare),at=this.corner;
+      const into=this.m.copy(this.from).invert();
+      if(eyes.length && eyes.every(e=>e instanceof T.PerspectiveCamera && e.layers.isEnabled(0) &&
+          e.near*into.getMaxScaleOnAxis()<=spare &&
+          safe.containsPoint(at.setFromMatrixPosition(e.matrixWorld).applyMatrix4(into)) &&
+          at.distanceTo(this.eye)<spare)){
+        for(const beam of beams){
+          if(!beam.group.visible)continue;
+          const bounds=this.box.copy(beam.bounds).expandByScalar(.12).applyMatrix4(plan.inverse);
+          if(cell.box.intersectsBox(bounds)||seen.some(r=>!beyond(bounds,r.planes)))continue;
+          beam.group.visible=false;this.hidden.push(beam.group);
+        }
+      }
     }
     if(this.wallsOnce){
       const eyes=camera instanceof T.ArrayCamera?camera.cameras:[camera];

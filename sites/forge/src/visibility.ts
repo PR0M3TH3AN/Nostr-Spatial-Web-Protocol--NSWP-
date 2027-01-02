@@ -1,3 +1,4 @@
+import {quality} from "./quality-trials.js";
 import { publishSlots } from "./instance-updates.js";
 import { renderDefaults } from "./render-defaults.js";
 import { viewCentre } from "./editor-eye.js";
@@ -62,7 +63,7 @@ export class ViewInstances extends T.InstancedMesh {
   override updateMatrixWorld(force?:boolean){
     if(!inheritTransform(this))super.updateMatrixWorld(force);
   }
-  instanceRanges=renderDefaults.instanceRanges;
+  instanceRanges=quality.uploads>0 || renderDefaults.instanceRanges;
   private lastChanged=0;
   private selected = -1;
   staticStudio=false;

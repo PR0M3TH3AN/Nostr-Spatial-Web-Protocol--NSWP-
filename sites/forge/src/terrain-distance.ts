@@ -104,13 +104,13 @@ export const cachedMasks=`
         }
 `;
 
-export function distantStack(stack:string){
+export function distantStack(stack:string,maskTrial=0){
   return `
       // All texture derivatives and the region sample precede this
       // per-fragment choice. Keep the full rule inside every painted
       // region and fade back before the original .004 share cutoff.
       float distant=forgeDistant&&!coatOn&&closeUp==0.?
-        smoothstep(22.,34.,length(vViewPosition))*(1.-smoothstep(0.,.004,landW)):0.;
+        smoothstep(${maskTrial===1?"32.,48.":"22.,34."},length(vViewPosition))*(1.-smoothstep(0.,.004,landW)):0.;
       if(distant<1.){
         ${stack}
       }

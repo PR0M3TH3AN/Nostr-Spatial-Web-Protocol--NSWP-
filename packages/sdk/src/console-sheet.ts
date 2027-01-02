@@ -17,6 +17,7 @@ import type { Controls } from "./ui/model.js";
 import { SHEET_LOOK as LOOK } from "./ui/sheet-look.js";
 import { noteHit } from "./press-pointer.js";
 import type { PressBoard, PressBox } from "./press-boxes.js";
+import { menuUploads } from "./menu-uploads.js";
 import { paintOn, sheetPlaces } from "./sheet-place.js";
 import { fieldPart, KEY_SHEET, type KeySheet, type SheetKeys } from "./key-sheet.js";
 import type { AskWords } from "./menu-press.js";
@@ -120,8 +121,10 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
   const order = opts.menuOrder ?? MENU_ORDER;
   const root = new THREE.Group();
   root.name = "nswp-menu-sheet";
-  const desk = createMenuDrawing(controls, { width: LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace:true, aimedApart: true, ...(opts.localPanel && { localPanel: opts.localPanel }), shown: opts.shown });
-  const narrow = createMenuDrawing(controls, { width: LOOK.sheet.narrow, scale: SCALE, glass: 0.95, most: SHEET_MOST.wrist, aimedApart: true, shown: opts.shown });
+  const uploads = menuUploads();
+  const painted = (part: "sheet" | "bar") => uploads.painted(part);
+  const desk = createMenuDrawing(controls, { painted, width: LOOK.sheet.wide, scale: SCALE, glass: 0.95, most: SHEET_MOST.floating, workspace:true, aimedApart: true, ...(opts.localPanel && { localPanel: opts.localPanel }), shown: opts.shown });
+  const narrow = createMenuDrawing(controls, { painted, width: LOOK.sheet.narrow, scale: SCALE, glass: 0.95, most: SHEET_MOST.wrist, aimedApart: true, shown: opts.shown });
   let mount: "wrist" | "floating" = "floating";
   /** A field of the menu's being written in: what the keyboard says of it, where it is, and how to put the keyboard away. */
   let writing: { w: Writing; on: "sheet" | "chat"; end: () => void; since: number } | null = null;
@@ -497,16 +500,19 @@ export function createSheetMenu(controls: Controls, opts: SheetMenuOptions): She
       // down: it is lit where it is, as on a flat screen.
       d.hollow = forward ? d.aimed : null;
       d.barHollow = forward ? d.barAimed : null;
-      const repainted = d.paint();
+      uploads.begin(d);
+      const repainted = d.paint() || uploads.sheet || uploads.bar;
       if (repainted) {
-        paintOn(sheet, d.sheet);
-        if (d.barLayout?.keys.length) paintOn(bar, d.bar);
-        sheetWords.clear();
-        typedAs = {};
+        if (uploads.sheet) {
+          paintOn(sheet, d.sheet);
+          sheetWords.clear();
+          typedAs = {};
+        }
+        if (uploads.bar && d.barLayout?.keys.length) paintOn(bar, d.bar);
         place();
       }
       tendClock(repainted);
-      if (writing?.on === "sheet" && !repainted) typeIn(sheet, d.sheetLayout, writing.w);
+      if (writing?.on === "sheet" && !uploads.sheet) typeIn(sheet, d.sheetLayout, writing.w);
       paintChat();
       // On a world's workspace the row is lit in its own drawing; the bar under it is the kit's.
       const wantPiece = hit && (hit.startsWith("bar:") || (hit.startsWith("sheet:") && !d.sheetLayout?.workspace && hit !== `sheet:${writing?.w.id}`)) ? hit : "";

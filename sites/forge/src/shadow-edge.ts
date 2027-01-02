@@ -1,4 +1,5 @@
 import * as T from "three";
+import { quality } from "./quality-trials.js";
 import { onComputer } from "./computer.js";
 import { questBudget } from "./quest-budget.js";
 
@@ -72,7 +73,7 @@ vec2 sunSlope( vec3 toSun ) {
 	vec2 slope = vec2( dot( face, across ), dot( face, cross( toSun, across ) ) ) * ${(2 * shadowReach / (sunDepth[1] - sunDepth[0])).toFixed(6)} / turned;
 	return slope * min( 1.0, 5.0 / max( length( slope ), 1e-6 ) );
 }
-float sunFilter( sampler2DShadow map, vec2 whole, float size, float start, float bias, vec3 at, vec2 slope ) {
+float sunFilter( sampler2DShadow map, vec2 whole, float size, float start, float bias, vec3 at, vec2 slope${quality.sun ? ", bool compactSun" : ""} ) {
 	if ( at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0 || at.z > 1.0 ) return 1.0;
 	vec2 on = at.xy * size - 0.5, middle = floor( on + 0.5 ), off = on - middle;${questBudget ? `
 	#ifdef FG_ROOM_RESIDUAL
@@ -84,7 +85,21 @@ float sunFilter( sampler2DShadow map, vec2 whole, float size, float start, float
 	}
 	#endif` : ""}
 	vec2 less = 0.5 - off, more = 0.5 + off, weigh[ 5 ];
-	weigh[ 1 ] = 0.5 * less * less; weigh[ 2 ] = 0.75 - off * off; weigh[ 3 ] = 0.5 * more * more; weigh[ 0 ] = weigh[ 4 ] = vec2( 0.0 );
+	weigh[ 1 ] = 0.5 * less * less; weigh[ 2 ] = 0.75 - off * off; weigh[ 3 ] = 0.5 * more * more; weigh[ 0 ] = weigh[ 4 ] = vec2( 0.0 );${quality.sun ? `
+	// Split the centre weight between its neighbours. Each pair has
+	// positive mass, even at a texel boundary. Sample the plane at its
+	// weighted centre, preserving the original nine weights on flat faces.
+	if ( compactSun ) {
+		vec2 a = weigh[1] + .5 * weigh[2], b = weigh[3] + .5 * weigh[2];
+		vec2 lo = middle + .5 - weigh[1] / a, hi = middle + .5 + weigh[3] / b;
+		float sum = 0.;
+		for ( int y = 0; y < 2; ++y ) for ( int x = 0; x < 2; ++x ) {
+			vec2 q = vec2(x == 0 ? lo.x : hi.x, y == 0 ? lo.y : hi.y);
+			float w = (x == 0 ? a.x : b.x) * (y == 0 ? a.y : b.y);
+			sum += w * textureLod(map, vec3(sunPixel(q,size,start,whole), at.z + .3*bias + dot(slope,q/size-at.xy)), 0.);
+		}
+		return sum;
+	}` : ""}
 	float wide = sunWide * smoothstep( 0.5, 1.5, length( slope ) );
 	if ( wide > 0.0 ) {
 		vec2 a = 1.0 + off, b = 1.0 - off, two = off * off;
@@ -104,14 +119,17 @@ float sunFilter( sampler2DShadow map, vec2 whole, float size, float start, float
 float sunSolid( sampler2DShadow map, vec2 size, float intensity, float bias, vec3 at, vec2 slope ) {
   if (intensity <= 0. || at.z > 1.) return 1.;
   vec2 whole = vec2(textureSize(map,0));
-  float blend = whole.x > size.x ? sunBlend(at.xy) : 0.;
+  float blend = whole.x > size.x ? sunBlend(at.xy) : 0.;${quality.sun ? `
+  // Test the original slope for BOTH cascades. The near map scales
+  // slope down, which would otherwise admit steep surfaces at the seam.
+  bool compactSun = dot(vViewPosition,vViewPosition) > ${quality.sun===1 ? "64." : "16."} && dot(slope,slope) < .0025;` : ""}
   float lit = 1.;
   if (blend < 1. && sunFar(at.xy) > 0.)
-    lit = mix(1.,sunFilter(map,whole,size.x,0.,bias,at,slope),sunFar(at.xy));
+    lit = mix(1.,sunFilter(map,whole,size.x,0.,bias,at,slope${quality.sun ? ",compactSun" : ""}),sunFar(at.xy));
   if (blend > 0.) {
     float scale = ${2*shadowReach}. / (.02*sunRegion.z);
     vec3 local = vec3(.5 + (at.xy-sunRegion.xy)*scale,at.z);
-    lit = mix(lit,sunFilter(map,whole,sunRegion.z,size.x,bias*size.x*.02/${2*shadowReach}.,local,slope/scale),blend);
+    lit = mix(lit,sunFilter(map,whole,sunRegion.z,size.x,bias*size.x*.02/${2*shadowReach}.,local,slope/scale${quality.sun ? ",compactSun" : ""}),blend);
   }
   return mix(1.,lit,intensity);
 }
@@ -197,9 +215,10 @@ T.ShaderChunk.shadowmap_vertex = solidOffset(T.ShaderChunk.shadowmap_vertex);
  * the two, and the sun came through in a row of teeth: along the foot of a wall, and under beams, eaves and window frames. These things cast with both sides.
  * Not for a flashlight (`farSide` on its camera, flashlight.ts): it lights a wall at a slant from close by, and that wall's own near side would lay ripples on it.
  */
+export const wholeShadow: T.Mesh["onBeforeShadow"] = (_renderer, _object, _camera, from, _geometry, depth) => { if (!from.userData.farSide) depth.side = T.DoubleSide; };
 export function castsWhole(mesh: T.Mesh) {
   mesh.castShadow = true;
-  mesh.onBeforeShadow = (_renderer, _object, _camera, from, _geometry, depth) => { if (!from.userData.farSide) depth.side = T.DoubleSide; };
+  mesh.onBeforeShadow = wholeShadow;
 }
 
 /** What is there for the sun's map alone. No eye has this layer, so a picture spends nothing on it. */

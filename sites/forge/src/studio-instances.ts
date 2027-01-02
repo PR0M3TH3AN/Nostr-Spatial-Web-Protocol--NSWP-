@@ -10,6 +10,8 @@ import { Parts, PlacedFinishes, prepareGlaze } from "./studio-mesh.js";
 import { Motion } from "./timeline.js";
 import type { Site } from "./fx-data.js";
 import type { Asset, Pose } from "./studio-assets.js";
+import { quality } from "./quality-trials.js";
+import { roundError,modelRange } from "./model-detail.js";
 import { detailAt, ViewSample, type Detail } from "./detail.js";
 import { lampBoxesOf, shadeOf, worthShade, type LampBox } from "./shadow-edge.js";
 import { BEFORE_WALLS } from "./before-ground.js";
@@ -72,6 +74,9 @@ class Batch {
   boxes:LampBox[]=[];
   private miniature = false;
   private bevels = false;
+  private middleError=Infinity;
+  private farError=Infinity;
+  interactive=false;
   copies: Copy[] = [];
   constructor(private parent: T.Group, pool?:PlacedFinishes) { this.parts=new Parts(closeUp() || furniture,pool); }
   *build(asset: Asset) {
@@ -92,6 +97,10 @@ class Batch {
     box.getBoundingSphere(this.bounds);
     box.getSize(this.half).multiplyScalar(.5);
     this.boxes = lampBoxesOf(this.parts.meshes);
+    if(quality.models && !tube && !this.parts.meshes.some(m=>m.material.transparent)){
+      this.middleError=roundError(asset.model.parts,false);
+      this.farError=roundError(asset.model.parts,true);
+    }
     this.bevels = this.parts.meshes.some(m => m.userData.chamfer);
     const curved = this.bevels || this.parts.meshes.some(m => m.userData.subdivided) || asset.model.parts.some((p) => p.shape !== "Box" && p.shape !== "Plane");
     for (const detail of (curved ? [2, 1, 0] : [2]) as Detail[]) {
@@ -251,8 +260,14 @@ class Batch {
       }
       if (p.motion || p.body || distance < (threshold * p.radius) ** 2) miniature = false;
       if (!curved) continue;
-      const near = this.bevels ? Math.min(3.6 * p.radius / this.bounds.radius, p.radius * 12) : p.radius * 12;
-      const next = detailAt(distance, p.detail, near, p.radius * 32);
+      let near = this.bevels ? Math.min(3.6 * p.radius / this.bounds.radius, p.radius * 12) : p.radius * 12;
+      let middle=p.radius*32;
+      if(quality.models && !this.interactive && !p.motion && !p.body && p.pose && !p.pose.solid){
+        const scale=p.pose.scale*.01;
+        near=Math.min(near,modelRange(p.radius,this.middleError*scale,false,quality.models));
+        middle=modelRange(p.radius,this.farError*scale,true,quality.models);
+      }
+      const next = detailAt(distance, p.detail, near, middle);
       if (next !== p.detail) {
         p.detail = next;
         changed = true;
@@ -353,6 +368,9 @@ export class PreparedModels {
   }
 }
 export class PlacedModels {
+  /** The fitted boxes in roomCasters("moving") only change with a
+   * placement, body or track. Camera detail changes never move them. */
+  roomCasterRevision=0;
   declare previewDressing?:(assets:Asset[])=>Asset[];
   private contacts = new Contacts();
   receive?: (material:T.Material)=>void;
@@ -471,6 +489,7 @@ export class PlacedModels {
   }
   private dynamic = new Set<Batch>();
   bindBodies(nodes: Site[], fixtures: Map<number,T.Object3D>) {
+    this.roomCasterRevision++;
     this.dynamic.clear();
     for (const [id, mesh] of fixtures) {
       const s = nodes[id], ref = s.studioBody;
@@ -491,7 +510,7 @@ export class PlacedModels {
     this.contacts.refresh();
   }
   syncBodies() {
-    for (const batch of this.dynamic) if (batch.syncBodies()) this.stirred.add(batch);
+    for (const batch of this.dynamic) if (batch.syncBodies()) { this.roomCasterRevision++; this.stirred.add(batch); }
   }
   private readonly shadeFrom = new T.Vector3(Infinity, 0, 0);
   private stirred = new Set<Batch>();
@@ -545,7 +564,7 @@ export class PlacedModels {
     preview?: number,
     send?: (channel: number, on: boolean) => void,
   ) {
-    for (const batch of this.moving) if (batch.animate(dt, playing, signal, selected, preview, send)) this.stirred.add(batch);
+    for (const batch of this.moving) if (batch.animate(dt, playing, signal, selected, preview, send)) { this.roomCasterRevision++; this.stirred.add(batch); }
   }
   pictures?: FarStudio;
   private assets:Asset[] = [];
@@ -590,6 +609,7 @@ export class PlacedModels {
     batch.dispose();
     for (const list of [this.stirred, this.moving, this.dynamic]) (list as Set<unknown>).delete(batch);
     this.groups.delete(hash);
+    this.roomCasterRevision++;
     this.gone = true;
   }
   prepare(assets: Asset[] = []) {
@@ -620,6 +640,7 @@ export class PlacedModels {
         batch.dispose();
         this.stirred.delete(batch);
         this.groups.delete(hash);
+        this.roomCasterRevision++;
         this.gone = true;
       }
     for (const a of assets) {
@@ -637,6 +658,7 @@ export class PlacedModels {
         if(this.optedIn)batch.pictures(true);
         this.groups.set(a.hash, batch);
       }
+      if(quality.models)batch.interactive=!!effects?.some(e=>e.studioFace?.hash===a.hash || e.studioBody?.hash===a.hash);
       batch.copies.length = 0;
       for (const [slot,p] of a.poses.entries()) {
         const x = p.x / 1000,
@@ -655,6 +677,7 @@ export class PlacedModels {
         if (motion) this.tracks.push(motion);
       }
       batch.draw();
+      this.roomCasterRevision++;
       this.stirred.add(batch);
       yield;
     }

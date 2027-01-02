@@ -1,18 +1,20 @@
+import {quality} from "./quality-trials.js";
 import type { WorldKit } from "../../shared/world.js";
 import type { WindSounds } from "./wind-settings.js";
 type Bus = WorldKit["audio"];
-type Loop = { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode };
+type Loop = { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; force?:number; amplitude?:number };
 
 // Synthesized locally. Two filtered beds share one short mono noise buffer.
 // Stop sources on calm, submersion and kit changes. No nodes per plant.
 export class WindAudio {
+  constructor(private readonly trial:number=quality.audio){}
   private noise?: AudioBuffer;
   private air?: Loop;
   private leaves?: Loop;
   private palette?: WindSounds;
   private next = 0;
   private creaking?: { osc: OscillatorNode; gain: GainNode };
-  private loop({ context: ctx, effects }: Bus, offset: number) {
+  private loop({ context: ctx, effects }: Bus, offset: number):Loop {
     if (!this.noise) {
       this.noise = ctx.createBuffer(1, 32768, 16000);
       const d = this.noise.getChannelData(0);
@@ -72,18 +74,28 @@ export class WindAudio {
     if (wind) {
       const l = (this.air ??= this.loop(bus, 0));
       const narrow = sounds.air === "Whistle";
-      l.filter.Q.value = narrow ? 4.7 : 0.87;
-      l.filter.frequency.setTargetAtTime((narrow ? 340 : 105) + (narrow ? 530 : 235) * force, now, 0.24);
-      l.gain.gain.setTargetAtTime(0.34 * force, now, 0.15);
+      // A palette change creates a new loop. A target already approached
+      // with the same time constant needs no additional automation event.
+      if(!this.trial || l.force===undefined)l.filter.Q.value = narrow ? 4.7 : 0.87;
+      if(!this.trial || l.force!==force){
+        l.filter.frequency.setTargetAtTime((narrow ? 340 : 105) + (narrow ? 530 : 235) * force, now, 0.24);
+        l.gain.gain.setTargetAtTime(0.34 * force, now, 0.15);
+        l.force=force;
+      }
     }
     if (rustle) {
       const l = (this.leaves ??= this.loop(bus, 0.81));
       const fine = sounds.rustle === "Needles";
-      l.source.playbackRate.setTargetAtTime(0.81 + 0.21 * force, now, 0.18);
-      l.filter.Q.value = fine ? 1.5 : 0.72;
-      l.filter.frequency.setTargetAtTime((fine ? 3600 : 1600) + 860 * force, now, 0.09);
+      if(!this.trial || l.force===undefined)l.filter.Q.value = fine ? 1.5 : 0.72;
+      if(!this.trial || l.force!==force){
+        l.source.playbackRate.setTargetAtTime(0.81 + 0.21 * force, now, 0.18);
+        l.filter.frequency.setTargetAtTime((fine ? 3600 : 1600) + 860 * force, now, 0.09);
+        l.force=force;
+      }
       const flutter = 0.7 + 0.2 * Math.sin(14 * now) + 0.1 * Math.sin(25 * now);
-      l.gain.gain.setTargetAtTime(0.11 * force * brush * flutter, now, 0.065);
+      const amplitude=0.11 * force * brush * flutter;
+      if(this.trial<2 || amplitude!==l.amplitude)l.gain.gain.setTargetAtTime(amplitude, now, 0.065);
+      l.amplitude=amplitude;
     }
     if (this.creaking && (force === 0 || !trees || this.palette?.creak !== sounds.creak)) {
       const g = this.creaking.gain.gain;

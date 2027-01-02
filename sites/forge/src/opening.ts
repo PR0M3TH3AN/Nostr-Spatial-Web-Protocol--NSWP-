@@ -19,7 +19,7 @@ export const liveDevWorlds = "https://forge.bitblocks.network/dev/";
 // The kit consumes the arrival fragment before the 320 m reporting eligibility check.
 // Whoever presses this meant to leave, so the browser isn't to ask "Leave site?": in a headset that question may never be
 // seen. What was drawn is kept on the device before this is called.
-export function openForgePage(path: `/x10/?pace=${import("./quest-budget.js").QuestPace}` | TourPath | typeof DEV_WORLD | "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/" | typeof newRooms | typeof liveDevWorlds, immersive: boolean) {
+export function openForgePage(path: import("./quality-trials.js").QualityPath | `/x10/?pace=${import("./quest-budget.js").QuestPace}` | TourPath | typeof DEV_WORLD | "/" | "/?example=stress" | "/?example=stress640" | "/?example=palmbay640" | "/empty-room/" | typeof newRooms | typeof liveDevWorlds, immersive: boolean) {
   const page = new URL(path, location.origin), target = page.href;
   // What this visit has is for our own pages alone: another site, ours too, learns only that they came in a headset.
   const to = immersive ? buildArrivalUrl(target, { ...(page.origin === location.origin ? sameVisit() : {}), immersive: true }) : target;

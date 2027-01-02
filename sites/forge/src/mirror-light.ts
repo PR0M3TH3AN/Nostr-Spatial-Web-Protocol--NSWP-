@@ -1,3 +1,4 @@
+import {quality} from "./quality-trials.js";
 import {visibleAtlas} from "./mirror-atlas.js";
 import {rippleBuild} from "./ripple-shader.js";
 import * as T from "three";
@@ -156,6 +157,10 @@ vec4 planeRead(vec3 p,vec3 ray,float travel,float free,float wind,float current,
     lod=max(lod,min(3.,log2(max(1.,span*.65))));
   }
   span=min(span,2.*max(1.,exp2(lod-1.)));
+  ${quality.water?`// Three taps with the same second moment as the five-tap kernel.
+  // Only on rough water, above the contact region, with overlapping footprints.
+  bool broad=bankStereo && span>.55 && rough>=.4 && free>.95 && above>.72;
+  if(broad)lod=min(3.,max(lod,log2(max(1.,span*.78))));`:""}
   vec2 up=vp[1].xy-vp[1].w*(q.xy/q.w);
   vec2 dy=up/max(.001,length(up))*span/size;
   // The picture is wider than the eye's view. The few rays that a steep
@@ -182,6 +187,10 @@ vec4 planeRead(vec3 p,vec3 ray,float travel,float free,float wind,float current,
   vec4 wings=textureLod(bankPlane,uv-dy,lod)+textureLod(bankPlane,uv+dy,lod);
   // Two overlapping inner taps keep the vertical smear continuous
   // across the finest forks. No additional reads near the shoreline.
+  ${quality.water?`if(broad){
+    float wing=mix(.28,.1675,smoothstep(.55,1.,span));
+    return edge*((1.-2.*wing)*center+wing*wings);
+  }`:""}
   if(span>.55){
     vec4 inner=textureLod(bankPlane,uv-.5*dy,lod)+textureLod(bankPlane,uv+.5*dy,lod);
     return edge*mix(.44*center+.28*wings,.32*center+.23*inner+.11*wings,smoothstep(.55,1.,span));

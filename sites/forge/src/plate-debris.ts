@@ -1,3 +1,4 @@
+import {settleFacets} from "./plate-geometry.js";
 import * as T from "three";
 
 // Local visual debris. Only Dynamics imports the physics engine. Detached
@@ -128,6 +129,7 @@ export class PlateDebris {
         this.release(s);
         delete s.mesh.userData.splitPlate;
         s.still = true;
+        settleFacets(s.mesh);
       }
     }
     if (this.pending.length) this.split();
@@ -168,6 +170,7 @@ export class PlateDebris {
         p.y = ground + Math.abs(mesh.scale.z) * (max.z - min.z) / 2 + .001;
         delete s.mesh.userData.splitPlate;
         s.still = true;
+        settleFacets(s.mesh);
       }
     }
     if (this.pending.length) this.split();

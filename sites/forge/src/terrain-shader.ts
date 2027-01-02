@@ -238,7 +238,7 @@ export const paintWave=`${waveAt("paintPhase","paintWidth")}
  * One area's layers, from the top down until the pixel is covered. Two or three of eight are usually worked out, and
  * none of it reads a texture. Uses the noise and pattern names weathering.ts has at that place.
  */
-export function landSource(worldLayers:number,distant=false, cached=false, sparse=false, vector=false, shape=""){
+export function landSource(worldLayers:number,distant=false, cached=false, sparse=false, vector=false, shape="", maskTrial=0){
   const stack=layerStack(worldLayers,cached,vector,shape);
   return `
       float grain=bed.g+seam.g-1.;
@@ -281,7 +281,7 @@ export function landSource(worldLayers:number,distant=false, cached=false, spars
       }
       oGround=vec3(0.);
       float bump=0.,rippled=0.,most=0.,mostSlot=-1.;
-      ${distant&&!cached?distantStack(stack):stack}
+      ${distant&&!cached?distantStack(stack,maskTrial):stack}
       oGround*=1.-.19*exposure;
       oHeight=closeUp*(grainHeight*.005+(seam.r-.5)*.009+(bed.b-.5)*.018*bump+wave*rippled*.022)*terrainCoverage;
       oSlope=1.-smoothstep(forgeSlopes.x,forgeSlopes.y,vUp+fleck*forgeEdges);

@@ -46,7 +46,7 @@ export type Stand = {
   /** Its recipe where the usual thrift (20 limbs) would leave a conifer a pole with tufts: limbs, forks on each, where the lowest starts, how far they hang. */
   recipe?:{readonly branches?:number;readonly forks?:number;readonly start?:number;readonly droop?:number;readonly lift?:number;readonly density?:number};
 };
-export type Request = {key:string;kind:Slot;form?:Growth;compact?:boolean;preview?:true;stand?:Stand;
+export type Request = {middleTrial?:number;key:string;kind:Slot;form?:Growth;compact?:boolean;preview?:true;stand?:Stand;
   /** The file of its shape as the build grew it. Without it, or where it doesn't come, it is grown here. */
   pack?:string};
 export type Result = ReturnType<typeof buildPlant>;
@@ -260,7 +260,7 @@ function twigsOf(recipe:{cardLeaves:number;species:string},bark:T.BufferGeometry
   return {twig:length/leafOnTwig(recipe),fields:branchCardTiles(recipe,organShape(recipe))};
 }
 /** The quick part, from a plant grown here or by the build: as tall, wide, leaning and tinted as asked, with its lighter shape and its pictures. */
-export function finishPlant({shape:{position:positions,normal:normals,color:colors,index:indices,uv:tex},atlas,n,woodIndices,barkOffset,sources,twigs}:Grown&{sources?:Source[]},{kind,form,compact,stand}:Request,starter=false) {
+export function finishPlant({shape:{position:positions,normal:normals,color:colors,index:indices,uv:tex},atlas,n,woodIndices,barkOffset,sources,twigs}:Grown&{sources?:Source[]},{kind,form,compact,stand,middleTrial}:Request,starter=false) {
   const f=growth(form??{},kind),low=isLow(kind),tint=new T.Color(),normal=new T.Vector3();
   let top=0;
   for(let i=1;i<positions.length;i+=3)top=Math.max(top,positions[i]);
@@ -300,7 +300,7 @@ export function finishPlant({shape:{position:positions,normal:normals,color:colo
   const shape={normal:normals,position:positions,color:colors,index:indices,uv:tex};
   if(!Object.values(shape).every(a=>a.every(Number.isFinite)))throw Error("Invalid plant.");
   if(twigs)roundCrown(shape,woodIndices);
-  const middle=(twigs?middleTree(shape,flex,woodIndices,stand?.crossed):undefined)??middlePlant(shape,flex,woodIndices,low);
+  const middle=(twigs?middleTree(shape,flex,woodIndices,stand?.crossed,middleTrial):undefined)??middlePlant(shape,flex,woodIndices,low,middleTrial);
   // Last of all, when every quad has its size.
   if(twigs){trueLeaves(shape,woodIndices,twigs);if(middle)trueLeaves(middle,middle.wood,twigs);}
   const card=takePictures(shape,{data:atlas,width:n,height:2*n,cut:.4,treeAtlas:true},starter?(stand?(low?56:96):low?80:144):compact?(low?48:80):(low?80:160),

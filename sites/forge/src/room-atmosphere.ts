@@ -4,7 +4,7 @@
 import * as T from "three";
 import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
-import { Beam, BeamLight, LIGHT_LAYER, type Quality } from "./beam.js";
+import { roomBeams, Beam, BeamLight, LIGHT_LAYER, type Quality } from "./beam.js";
 import { boxTriangles, LightPool, type Triangles } from "./light-pool.js";
 import { flickerLevel, LampLevels, sharedClock, type Comfort, type Flicker } from "./flicker.js";
 import { maskTexture, type Mask } from "./light-masks.js";
@@ -91,6 +91,7 @@ export class RoomAtmosphere {
     this.root.add(this.bulb.group, this.can.group);
     for (const { beam, pool } of [this.tube, this.spot, this.window]) this.root.add(beam.group, pool.mesh);
     group.add(this.root);
+    roomBeams.set(group,[this.tube.beam,this.spot.beam,this.window.beam]);
   }
   private readonly unhook: () => void;
   private readonly built = new Map<{ power: number }, number>();
@@ -166,6 +167,7 @@ export class RoomAtmosphere {
   /** The camera has to see the layer that beams are on. */
   static show(camera: T.Camera) { camera.layers.enable(LIGHT_LAYER); }
   dispose() {
+    roomBeams.delete(this.group);
     this.unhook();
     if (this.rooms.place.ready) { this.rooms.place.show("built"); this.rooms.place.level(BULB_AT, 1); }
     else this.dim(false);

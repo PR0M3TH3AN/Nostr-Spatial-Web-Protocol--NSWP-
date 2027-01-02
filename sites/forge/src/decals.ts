@@ -1,3 +1,4 @@
+import {quality} from "./quality-trials.js";
 import * as T from "three";
 import { designs, type Decal } from "./decal-data.js";
 import type { Blockout } from "./blockout.js";
@@ -176,6 +177,7 @@ export class Stickers {
   private mesh?: T.Mesh<T.BufferGeometry, T.MeshLambertMaterial>;
   private kinds = FIRST;
   private signature = "";
+  private cache=quality.decals?new ProjectedMarks():undefined;
   constructor(private group: T.Group) {}
   place(b: Blockout, at: T.Vector3) {
     const list = [...(b.state.decals ?? [])];
@@ -201,10 +203,11 @@ export class Stickers {
   apply(b: Blockout, dirty: boolean) {
     const list = (b.state.decals ?? []).concat(this.residue,this.marks),
       marks=b.state.paint?.effects?.marks,
-      sig = JSON.stringify([list,marks]);
+      sig = this.cache?undefined:JSON.stringify([list,marks]);
     if (sig === this.signature && (!dirty || !list.some((d) => d.soil))) return;
-    this.signature = sig;
+    if(sig!==undefined)this.signature = sig;
     if (!list.length) {
+      this.cache?.clear();
       if (this.mesh) this.mesh.visible = false;
       return;
     }
@@ -227,9 +230,17 @@ export class Stickers {
     ));
     if (!mesh.parent) this.group.add(mesh);
     mesh.name = "forge-decals";
-    mesh.visible = true;
+    if(this.cache){
+      this.cache.update(mesh,b,list,kinds,dirty);
+      return;
+    }
     mesh.geometry.dispose();
-    const g = (mesh.geometry = new T.BufferGeometry());
+    mesh.geometry=project(b,list,kinds);
+    mesh.visible=!!mesh.geometry.index?.count;
+  }
+}
+function project(b:Blockout,list:Decal[],kinds:number){
+    const marks=b.state.paint?.effects?.marks,g=new T.BufferGeometry();
     const xyz: number[] = [],
       rgba:number[]=[],
       uv: number[] = [],
@@ -274,6 +285,76 @@ export class Stickers {
     g.setAttribute("color",new T.Float32BufferAttribute(rgba,4));
     g.setIndex(tri);
     g.computeVertexNormals();
-    mesh.visible = !!tri.length;
+    return g;
+}
+
+type Stamp={data:T.BufferGeometry; key:string};
+const components={position:3,normal:3,uv:2,color:4} as const;
+
+// Cache only the current authored and transient rings. Projecting a soil
+// patch (up to 441 height queries) does not depend on its neighbours.
+// Keep a single mesh, overwriting just the suffix whose order changed.
+class ProjectedMarks{
+  private stamps:Stamp[]=[];
+  clear(){this.stamps.length=0;}
+  update(mesh:T.Mesh,b:Blockout,list:Decal[],kinds:number,dirty:boolean){
+    const marks=b.state.paint?.effects?.marks;
+    const prior=new Map(this.stamps.map(s=>[s.key,s]));
+    const next=list.map(d=>{
+      const key=[kinds,marks?.[d.kind]??d.kind,d.x,d.y,d.z,d.size,d.angle,...d.normal,d.tint??0xffffff,
+        d.opacity??100,!!d.soil].join(",");
+      return (!(dirty&&d.soil)&&prior.get(key))||{key,data:project(b,[d],kinds)};
+    });
+    let prefix=0;
+    while(prefix<next.length&&this.stamps[prefix]===next[prefix])prefix++;
+    if(prefix===next.length&&prefix===this.stamps.length)return;
+    this.stamps=next;
+    let vertices=0,indices=0;
+    const box=new T.Box3();
+    for(const {data} of next){
+      vertices+=data.attributes.position.count;
+      indices+=data.index!.count;
+      if(!data.boundingBox)data.computeBoundingBox();
+      box.union(data.boundingBox!);
+    }
+    mesh.visible=indices>0;
+    if(!indices)return;
+    let g=mesh.geometry;
+    if(!g.index||g.index.count<indices||g.attributes.position.count<vertices){
+      g.dispose();g=mesh.geometry=new T.BufferGeometry();
+      const capacity=T.MathUtils.ceilPowerOfTwo(vertices);
+      for(const [name,size] of Object.entries(components)){
+        g.setAttribute(name,new T.BufferAttribute(new Float32Array(capacity*size),size).setUsage(T.DynamicDrawUsage));
+      }
+      // 48 authored + 48 transient, at most 441 vertices each.
+      g.setIndex(new T.BufferAttribute(new Uint16Array(T.MathUtils.ceilPowerOfTwo(indices)),1).setUsage(T.DynamicDrawUsage));
+      prefix=0;
+    }
+    let v=0,i=0,first=0,start=0;
+    for(const [n,{data}] of next.entries()){
+      const count=data.index!.count;
+      if(n<prefix){first+=data.attributes.position.count;start+=count;}
+      else{
+        for(const [name,size] of Object.entries(components)){
+          g.attributes[name].array.set(data.attributes[name].array,v*size);
+        }
+        for(let j=0;j<count;j++)g.index!.array[i+j]=v+data.index!.array[j];
+      }
+      v+=data.attributes.position.count;i+=count;
+    }
+    const upload=(attr:T.BufferAttribute,from:number,to:number)=>{
+      if(from>=to)return;
+      // Several marks may arrive before the next draw. Preserve pending updates.
+      const start=Math.min(from*attr.itemSize,attr.updateRanges[0]?.start??Infinity);
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(start,to*attr.itemSize-start);
+      attr.needsUpdate=true;
+    };
+    for(const name of Object.keys(components))upload(g.attributes[name] as T.BufferAttribute,first,v);
+    upload(g.index!,start,i);
+    g.setDrawRange(0,indices);
+    // Exclude unused capacity and evicted marks from transparency sorting.
+    g.boundingBox=box;
+    g.boundingSphere=box.getBoundingSphere(new T.Sphere());
   }
 }

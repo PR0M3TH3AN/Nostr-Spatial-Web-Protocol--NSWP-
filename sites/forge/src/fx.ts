@@ -71,6 +71,9 @@ export class Workshop {
   private motions: Motion[] = [];
   private readonly gateIds = new WeakMap<Motion, number>();
   private crates: T.Object3D[] = [];
+  /** Rebuilt in fixture insertion order on apply. Studio proxies carry
+   * their own moving boxes and are filtered by PlaceLight. */
+  get lightCrates(): readonly T.Object3D[] { return this.crates; }
   private batches: FixtureBatch[] = [];
   readonly travel = new Map<number, string>();
   private phases = Array<string>(17).fill("");

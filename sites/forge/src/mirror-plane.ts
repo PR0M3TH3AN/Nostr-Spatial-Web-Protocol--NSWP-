@@ -2,7 +2,8 @@ import * as T from "three";
 import { reflectedWindow } from "./water-windows.js";
 import type {Blockout} from "./blockout.js";
 import {mirrorScissor,type Bank,type BankCamera,type Disc} from "./mirror-capture.js";
-import {MirrorRows,visibleAtlas} from "./mirror-atlas.js";
+import {quality} from "./quality-trials.js";
+import {MirrorDensity,MirrorRows,visibleAtlas} from "./mirror-atlas.js";
 import {questBudget} from "./quest-budget.js";
 import type {surroundInputs} from "./mirror-light.js";
 
@@ -24,6 +25,9 @@ export function mirrorEye(eye:T.Camera,out:T.Camera,inverse:T.Matrix4,level:numb
 export class PlaneMirror {
   private target=new T.WebGLRenderTarget(1,1,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
   private size=new T.Vector2();
+  private density=new MirrorDensity();
+  private scale=.38;
+  private resizes=0;
   private rows=visibleAtlas?new MirrorRows():undefined;
   private eyes=[new T.PerspectiveCamera(),new T.PerspectiveCamera()];
   private restore?:()=>void;
@@ -86,7 +90,7 @@ export class PlaneMirror {
       pixels+=w*h;
       if(w===1&&h===1)break;
     }
-    return {width,height,fullHeight:this.target.viewport.w,reused:this.reused,skips:this.skips,unseen:this.unseen,bytes:(width*height+pixels)*4,share:this.fade,water:this.active?.surface?.id,eyes:this.count,calls:this.calls,frames:this.frames,ms:this.ms};
+    return {width,height,scale:this.scale,resizes:this.resizes,fullHeight:this.target.viewport.w,reused:this.reused,skips:this.skips,unseen:this.unseen,bytes:(width*height+pixels)*4,share:this.fade,water:this.active?.surface?.id,eyes:this.count,calls:this.calls,frames:this.frames,ms:this.ms};
   }
   // A change of bank camera on the same lake isn't a change of water.
   // There is only one target, so a real change happens in one picture:
@@ -206,24 +210,39 @@ export class PlaneMirror {
         r.getDrawingBufferSize(this.size);
         const xr=r.xr.isPresenting;
         const smaller=xr&&(!this.measure||this.measure==="smaller");
-        // Align the atlas seam through all three filtered levels.
-        const dimension=(pixels:number)=>smaller?Math.max(8,8*Math.round(.38*this.wide*pixels/8)):Math.max(1,Math.floor(this.wide*pixels/2));
-        const w=dimension(viewport?.z||this.size.x/this.count);
-        const h=dimension(viewport?.w||this.size.y);
+        const mode=smaller&&!this.measure?quality.water:0;
         const level=bank.y-.09;
         u.bankInverse.value.copy(model.matrixWorld).invert();
-        let reuse=xr&&!this.measure&&!this.previousReuse&&bank===this.cached&&
-          this.target.width===w*this.count&&this.target.viewport.w===h&&u.bankStereo.value===(this.count>1);
         for(let i=0;i<this.count;i++){
-          const cam=this.eyes[i],vp=this.vp[i];
+          const cam=this.eyes[i];
           mirrorEye(eyes[i],cam,u.bankInverse.value,level,this.wide);
-          vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
-          if(reuse){
-            const prior=u.bankPlaneVP.value[i].elements;
-            for(let j=0;j<16;j++)if(Math.abs(vp.elements[j]-prior[j])>.00025){reuse=false;break;}
+          this.vp[i].multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+        }
+        const reflected=this.eyes.slice(0,this.count);
+        // Align the atlas seam through all three filtered levels.
+        const dimension=(pixels:number)=>smaller?Math.max(8,8*Math.round(this.scale*this.wide*pixels/8)):Math.max(1,Math.floor(this.wide*pixels/2));
+        const width=viewport?.z||this.size.x/this.count,height=viewport?.w||this.size.y;
+        this.scale=smaller?(mode===2?.27:mode===1?.32:.38):.5;
+        let w=dimension(width),h=dimension(height);
+        const bounds=()=>water?.pieces.map((p,i)=>reflectedWindow(p,water!.rise,this.vp[i],this.eyes[i],w,h));
+        let windows=bounds();
+        if(mode){
+          const cover=mirrorScissor(reflected,w*this.count,h,bank.y-.091,windows);
+          const scale=this.density.choose(bank,mode,cover?cover.z*cover.w/(w*this.count*h):1,
+            (b.state?.paint?.finishes?.water?.rough??46)/100);
+          if(scale!==this.scale){
+            this.scale=scale;w=dimension(width);h=dimension(height);
+            windows=bounds(); // Recalculate the texel guard for the smaller map.
           }
         }
-        const windows=water?.pieces.map((p,i)=>reflectedWindow(p,water!.rise,this.vp[i],this.eyes[i],w,h));
+        // No reliable revision covers moving casters, foliage and lighting
+        // together. Keep their response live even with stationary eyes.
+        let reuse=xr&&!mode&&!this.measure&&!this.previousReuse&&bank===this.cached&&
+          this.target.width===w*this.count&&this.target.viewport.w===h&&u.bankStereo.value===(this.count>1);
+        for(let i=0;reuse&&i<this.count;i++){
+          const prior=u.bankPlaneVP.value[i].elements;
+          for(let j=0;j<16;j++)if(Math.abs(this.vp[i].elements[j]-prior[j])>.00025){reuse=false;break;}
+        }
         // A door can open while both cameras stand still.
         if(reuse && this.windows && (!windows || windows.some((box,i)=>!box.isEmpty() &&
           (!this.windows![i] || this.windows![i].isEmpty() || !this.windows![i].containsBox(box)))))reuse=false;
@@ -235,10 +254,11 @@ export class PlaneMirror {
           return;
         }
         this.observe?.(true);drawing=true;
-        const reflected=this.eyes.slice(0,this.count),cull=this.measure!=="reference";
-        const rows=this.rows&&xr&&!this.measure&&questBudget?this.rows:undefined;
+        const cull=this.measure!=="reference";
+        const rows=this.rows&&xr&&!this.measure&&(mode||questBudget)?this.rows:undefined;
         const clip=rows?mirrorScissor(reflected,w*this.count,h,bank.y-.091,windows):undefined;
         const atlas=rows?.fit(h,clip);
+        if(this.target.width!==w*this.count||this.target.height!==(atlas?.height??h))this.resizes++;
         this.target.setSize(w*this.count,atlas?.height??h);
         if(visibleAtlas){
           const start=atlas?.start??0;

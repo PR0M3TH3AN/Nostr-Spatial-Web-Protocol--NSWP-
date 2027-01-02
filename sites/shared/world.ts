@@ -186,7 +186,11 @@ export interface WorldKit {
    */
   readonly stands: Promise<void>;
   /** What the world is drawn with, there before its first frame: for making its own programs ahead of it. */
-  readonly drawnWith?: { renderer: THREE.WebGLRenderer; camera: THREE.Camera };
+  readonly drawnWith?: { renderer: THREE.WebGLRenderer; camera: THREE.Camera;
+    /** End of the app callback, including tracking, rendering and cleanup. */
+    afterFrame?(start: number, end: number): void;
+    foreground?: () => readonly THREE.Object3D[];
+  };
   /** Leave a note for tests: it shows up in `__nswpTest.state`. */
   note(key: string, value: unknown): void;
   /**
@@ -1438,7 +1442,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
     },
     pause: pauseForStars,
     stands: partsStand,
-    drawnWith: { renderer, camera },
+    drawnWith: { renderer, camera, foreground: () => [rig, xrConsole.group] },
     note(key, value) {
       state[key] = value;
     },
@@ -4090,6 +4094,7 @@ export async function startWorld(cfg: WorldConfig): Promise<void> {
         for (const o of hidden) o.visible = true;
       }
     });
+    kit.drawnWith?.afterFrame?.(frameAt, performance.now());
   });
   // Out of a door, if they came through one. A browser may hold this back until their first touch.
   if (context) sounds.play("arrive");

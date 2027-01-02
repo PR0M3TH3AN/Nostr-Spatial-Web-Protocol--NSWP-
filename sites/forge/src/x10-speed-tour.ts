@@ -1,3 +1,4 @@
+import {frameReadings} from "./frame-meter.js";
 declare const __x10Try: boolean;
 import { paceSummary } from "./quest-budget.js";
 import { frameProfile, type FrameProfile } from "./frame-profile.js";
@@ -33,8 +34,10 @@ export function sumOf(spot: CostSpot, turns: CostTurn[], note = ""): Result {
   const graphics = gpu === undefined ? "graphics time unavailable" : gpu.toFixed(1) + " ms graphics";
   // An unsettled pass can give a rate, but cannot name a reliable winner.
   const tail = frameProfile(full);
+  const app=full.flatMap(t=>frameReadings.get(t)?.work??[]).sort((a,b)=>a-b);
+  const cpu=app.length?" · app p95 "+app[Math.ceil(app.length*.95)-1].toFixed(1)+" ms":"";
   const spikes = tail ? " · p95 " + tail.p95.toFixed(0) + " ms · p99 " + tail.p99.toFixed(0) + " ms" : "";
-  return { spot, turns, fps, gpu, ...(tail ? {tail} : {}), line: [spot.name, fps.toFixed(1) + " fps", graphics, note || dearest].join(" · ") + spikes };
+  return { spot, turns, fps, gpu, ...(tail ? {tail} : {}), line: [spot.name, fps.toFixed(1) + " fps", graphics, note || dearest].join(" · ") + spikes + cpu };
 }
 
 const putOn = "Paused: put the headset on";

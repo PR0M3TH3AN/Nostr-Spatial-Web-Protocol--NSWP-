@@ -1,3 +1,5 @@
+import {streamBudget} from "./stream-budget.js";
+import {quality} from "./quality-trials.js";
 import { renderDefaults } from "./render-defaults.js";
 import { OpaqueCrowns } from "./opaque-crowns.js";
 import { canOrderFoliage, plantOrder } from "./plant-order.js";
@@ -56,10 +58,10 @@ function shaped(g:T.BufferGeometry,form?:Growth) {
 
 // Original templates remain unchanged for worlds saved before styled oaks.
 /** How far a tree keeps its full shape, in metres for a tree of the first oak's size, and how many full trees there are at most: in number, and in triangles together. */
-export const treeNear = reach[Edge.Tree], treeCount = 40, treeBudget = 50000;
+export const treeNear = reach[Edge.Tree], treeCount = 40, treeBudget = [50000,40000,32000][quality.plantBudget];
 /** How far one with a middle shape keeps that. Then the same two for a maker's own ground plants, in their own sizes, and for the low plants of ours. */
 const treeMiddle=reach[Edge.TreeFar],coverNear=reach[Edge.Cover],coverMiddle=reach[Edge.CoverFar];
-const groundBudget=18000;
+const groundBudget=[18000,14000,11000][quality.plantBudget];
 /** Of the triangles for whole plants, the part that their middle shapes always leave them. */
 const wholePart=.7;
 /** How far, in its own sizes, a tree of a dense wood keeps its full shape while its picture is on its way. */
@@ -285,7 +287,7 @@ function* standing(trunks:Iterable<Instance>){
 export class Planting {
   readonly batches = new Map<string, T.InstancedMesh>();
   private material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true });
-  private ranged=renderDefaults.instanceRanges;
+  private ranged=quality.uploads>0 || renderDefaults.instanceRanges;
   get instanceRanges(){return this.ranged;}
   set instanceRanges(on:boolean){
     if(this.ranged===on)return;
@@ -559,7 +561,14 @@ export class Planting {
     else this.group.worldToLocal(this.head.set(x, y, z));
     if (this.lifted.size) return;
     this.pass();
-    if (this.shading) this.shade(1.5);
+    if(this.shading){
+      if(!streamBudget.active)this.shade(1.5);
+      else if(streamBudget.admit("plants",0,this)){
+        const at=performance.now();
+        this.shade(streamBudget.remainingMs);
+        streamBudget.charge("plants",0,at);
+      }
+    }
     if (this.grass.on) {
       const xr = !!(camera as T.ArrayCamera | undefined)?.isArrayCamera;
       const ready = this.grass.advance();

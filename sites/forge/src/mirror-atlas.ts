@@ -1,9 +1,10 @@
+import { quality } from "./quality-trials.js";
 import { renderDefaults } from "./render-defaults.js";
 import type { Vector4 } from "three";
 import { x10Try } from "./address.js";
 
 const choices=x10Try && typeof location!=="undefined" ? new URLSearchParams(location.search).getAll("mirrorAtlas") : [];
-export const visibleAtlas=renderDefaults.visibleAtlas || choices.length===1 && choices[0]==="visible";
+export const visibleAtlas=!!quality.water || renderDefaults.visibleAtlas || choices.length===1 && choices[0]==="visible";
 
 // The stereo render uses a single viewport. Keep its width and seam intact
 // and move the viewport vertically over a shorter texture. Each boundary
@@ -35,5 +36,23 @@ export class MirrorRows {
     }else this.stable=0;
     const start=Math.max(0,Math.min(full-this.capacity,8*Math.floor((low+high-this.capacity)/16)));
     return {start,height:this.capacity};
+  }
+}
+
+// Switch both eyes together. A brief glance at a small sliver of water
+// should not reallocate the atlas. Restore detail immediately as it opens.
+export class MirrorDensity {
+  private reduced=false;
+  private steady=0;
+  private last?:object;
+  choose(bank:object,mode:number,coverage:number,rough:number){
+    if(bank!==this.last){this.reduced=false;this.steady=0;this.last=bank;}
+    if(!(coverage<.58 && rough>=.4 && mode)){
+      this.steady=0;this.reduced=false;
+    }else if(!this.reduced){
+      this.steady=coverage<.4?this.steady+1:0;
+      if(this.steady>=45)this.reduced=true;
+    }
+    return mode===2?(this.reduced?.19:.27):mode===1?(this.reduced?.29:.32):.38;
   }
 }

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { quality } from "./quality-trials.js";
 import { type Pack, type Channel } from "./fx-data.js";
 
 // Inline, immutable 32² microtiles. Three layers share a single sampler.
@@ -61,6 +62,9 @@ export class PackedMaps {
     t.generateMipmaps = t.needsUpdate = true;
     u.fgMaps.value = t;
     u.fgPack.value.set(p.slot === "gray" ? 7 : 8, 1000 / p.repeat, p.mix / 100, rough ? 1 : 0);
+    // Reuse the roughness flag: upper bits indicate occupied slices.
+    if (quality.materials) u.fgPack.value.w += (color || alpha ? 2 : 0) +
+      (normal || rough ? 4 : 0) + (metal || ao || glow ? 8 : 0) + (color ? 16 : 0);
   }
 }
 export const sampleMaps = `
@@ -68,16 +72,19 @@ export const sampleMaps = `
  vec2 fgDX=dFdx(fgUV),fgDY=dFdy(fgUV);
  vec3 fgTS=vec3(0.,0.,1.);
  if(float(coatSlot)==fgPack.x && fgPack.z>0.){
-   vec4 c=textureGrad(fgMaps,vec3(fgUV,0.),fgDX,fgDY);
+   ${quality.materials ? `int layers=int(fgPack.w);
+   vec4 c=(layers&2)!=0?textureGrad(fgMaps,vec3(fgUV,0.),fgDX,fgDY):vec4(1.);
+   vec4 nMap=(layers&4)!=0?textureGrad(fgMaps,vec3(fgUV,1.),fgDX,fgDY):vec4(128./255.,128./255.,1.,0.);
+   vec4 mask=(layers&8)!=0?textureGrad(fgMaps,vec3(fgUV,2.),fgDX,fgDY):vec4(0.,1.,0.,float((layers>>4)&1));` : `vec4 c=textureGrad(fgMaps,vec3(fgUV,0.),fgDX,fgDY);
    vec4 nMap=textureGrad(fgMaps,vec3(fgUV,1.),fgDX,fgDY);
-   vec4 mask=textureGrad(fgMaps,vec3(fgUV,2.),fgDX,fgDY);
+   vec4 mask=textureGrad(fgMaps,vec3(fgUV,2.),fgDX,fgDY);`}
    float paint=fgPack.z;
    #ifdef FG_OPACITY
    if(mix(1.,c.a,paint)<.5)discard;
    #endif
    diffuseColor.rgb=mix(diffuseColor.rgb,pow(c.rgb,vec3(2.2)),mask.a*paint)*mix(1.,mask.g,paint);
    totalEmissiveRadiance+=diffuseColor.rgb*mask.b*paint;
-   finishLight.x=mix(finishLight.x,nMap.a,fgPack.w*paint);
+   finishLight.x=mix(finishLight.x,nMap.a,${quality.materials ? "float(layers&1)" : "fgPack.w"}*paint);
    finishLight.yz=max(finishLight.yz,vec2(mask.r*paint));
    finishLight.w=1.;
    fgTS=mix(fgTS,nMap.xyz*2.-1.,paint);

@@ -9,6 +9,7 @@
 // Things in the room hide a beam behind them. A thing inside one doesn't cut it: the light in the air goes on to the wall.
 import * as T from "three";
 import { maskTexture, type Mask } from "./light-masks.js";
+import { quality as trials } from "./quality-trials.js";
 import { questBudget } from "./quest-budget.js";
 
 /** Beams are on a layer of their own, which the visitor's camera has to be given. A shadow map or a reflection that draws the whole scene in one material doesn't see them. */
@@ -171,7 +172,14 @@ function hull(light: BeamLight) {
   return g;
 }
 
+// RoomView sees the model while the shafts live below its atmosphere group.
+// Keep the registration local to this model and out of serialized userData.
+export const roomBeams=new WeakMap<T.Object3D,readonly Beam[]>();
+
 export class Beam {
+  readonly bounds:T.Box3;
+  private dustQuality:Quality="full";
+  private readonly retained={value:new T.Vector2(300,0)};
   readonly group = new T.Group();
   readonly air: T.Mesh<T.BufferGeometry, T.ShaderMaterial>;
   readonly dust: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>;
@@ -275,12 +283,13 @@ void main(){
 }`,
     });
     this.air = aside(new T.Mesh(hull(light), air), "forge-beam-air", 5);
+    this.bounds=new T.Box3().setFromBufferAttribute(this.air.geometry.getAttribute("position") as T.BufferAttribute).intersect(light.room);
     this.dust = this.specks();
     this.group.add(this.air, this.dust);
   }
 
   private specks() {
-    const { light } = this, box = new T.Box3().setFromBufferAttribute(this.air.geometry.getAttribute("position") as T.BufferAttribute).intersect(light.room);
+    const { light } = this, box = this.bounds;
     const g = new T.InstancedBufferGeometry(), seeds = new Float32Array(DUST.full * 4);
     // The same dust for everybody. Consecutive specks never lie side by side.
     for (let i = 0; i < DUST.full; i++) for (let k = 0; k < 4; k++) seeds[4 * i + k] = (((i + 1) * [.8191725134, .6710436067, .5497004779, .4502995221][k]!) % 1 + 1) % 1;
@@ -291,11 +300,12 @@ void main(){
     g.boundingSphere = box.getBoundingSphere(new T.Sphere());
     const material = new T.ShaderMaterial({
       ...added,
-      uniforms: { ...light.uniforms, dustLow: { value: box.min }, dustSize: { value: box.getSize(new T.Vector3()) }, dustGain: { value: light.look.dust }, clock: this.time, lines: this.lines },
+      uniforms: { ...light.uniforms, dustLow: { value: box.min }, dustSize: { value: box.getSize(new T.Vector3()) }, dustGain: { value: light.look.dust }, clock: this.time, lines: this.lines, retained:this.retained },
       vertexShader: beamPars + `
 attribute vec4 seed;
 uniform vec3 dustLow,dustSize;
 uniform float dustGain,clock,lines;
+${trials.dust?"uniform vec2 retained;":""}
 varying vec2 corner;varying float shine;
 void main(){
   corner=position.xy;
@@ -323,6 +333,11 @@ void main(){
   gl_Position=projectionMatrix*at;
   gl_Position.xy+=corner*size*vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
   // Out of the light there is no speck, and nothing to draw.
+  ${trials.dust?`// Retire the tail in seed order, sharing the fade and brightness across eyes.
+  if(retained.x<300.){
+    float fade=1.-smoothstep(retained.x-retained.y,retained.x+retained.y,float(gl_InstanceID)+.5);
+    shine*=fade*(300./retained.x);
+  }`:""}
   if(shine<.012)gl_Position=vec4(2.,2.,2.,1.);
 }`,
       fragmentShader: `uniform vec3 beamColor;varying vec2 corner;varying float shine;
@@ -345,6 +360,7 @@ void main(){
 
   set(quality: Quality, dust = quality) {
     this.air.visible = quality !== "off";
+    this.dustQuality=dust;
     this.dust.visible = dust !== "off";
     if (dust !== "off") this.dust.geometry.instanceCount = DUST[dust];
     if (quality === "off" || quality === this.quality) return;
@@ -359,6 +375,14 @@ void main(){
     if (haze <= 0) this.air.visible = false;
     this.light.uniforms.beamGain!.value = gain;
     this.time.value = seconds % 36000;
+    if(trials.dust){
+      // Measure to the nearest part of the beam, not the lamp behind it.
+      const far=this.dustQuality==="light"?T.MathUtils.smoothstep(this.bounds.distanceToPoint(eye),3,7):0;
+      const min=trials.dust===2?150:200,count=DUST.light-far*(DUST.light-min);
+      const band=Math.max(.5,Math.min(9,DUST.light-count,count-min));
+      this.retained.value.set(count,band);
+      if(this.dustQuality==="light")this.dust.geometry.instanceCount=Math.ceil(count+band-.5);
+    }
     // From inside, the far side is what there is to draw. Everything in the room then stands behind the beam's near side.
     const inside = this.light.near(eye, .16), m = this.air.material;
     m.side = inside ? T.BackSide : T.FrontSide;

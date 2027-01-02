@@ -3,6 +3,7 @@
 // here, no shadow that is drawn or fetched later, and nothing that depends on the eye. The page works out only what changes:
 // a lamp that flickers, and the shadow of something that moves.
 import * as T from "three";
+import { quality } from "./quality-trials.js";
 import type { Blockout } from "./blockout.js";
 import type { Workshop } from "./fx.js";
 import { bodyPitch, cubePitch, facadeReach, placeLow, placeCapacity, placeRooms, placeSpan } from "./place-bake.js";
@@ -158,7 +159,12 @@ bool fgPiecePlaced(vec3 origin){
   fgPlaceRoom=home;fgPlaceB=vec4(float(int(of.w)>>7),0.,0.,0.);
   // A negative depth tags a piece with a shorter list. Restore its true
   // depth even in the comparison shader. Spanning pieces keep their range.
-  if(fgPlaceA.w<0.){
+  ${quality.lights ? `// A second range of tags carries the address of per-room bounds.
+  if(fgPlaceA.w<=-8388608.){
+    int bits=int(-fgPlaceA.w)-8388608;
+    fgPlaceA.w=float(bits&255);
+    fgPlaceB.y=float(fgPlaceAt.z+${2*slots}+(bits>>8));
+  }else ` : ""}if(fgPlaceA.w<0.){
     int bits=int(-fgPlaceA.w);
     fgPlaceA.w=float(bits&255);
     fgPlaceB=vec4(-float((bits&~255)|(int(of.w)>>7)),of.xyz);
@@ -309,7 +315,11 @@ float fgPlaceMoving(vec3 bulb,vec3 p,ivec2 list){
   for(int i=list.x;i<list.x+list.y;i++){
     vec4 box=fgPlaceRow(6,i),extent=fgPlaceRow(7,i);
     vec3 h=extent.xyz,o=bulb-box.xyz,d=p-bulb;
-    mat2 turn=mat2(box.w,extent.w,-extent.w,box.w);
+    ${quality.lights===2 ? `// The entire segment misses the rotated box, including its soft edge.
+    vec2 axes=abs(vec2(box.w,extent.w));
+    vec3 limits=vec3(dot(axes,h.xz),h.y,dot(axes,h.zx));
+    if(any(greaterThan(abs(o+.5*d)-.5*abs(d),limits+.051)))continue;
+    ` : ""}mat2 turn=mat2(box.w,extent.w,-extent.w,box.w);
     o.xz=turn*o.xz;d.xz=turn*d.xz;
     vec3 a=abs(d),endGap=abs(o+.5*d)-.5*a-h;
     float end=max(endGap.x,max(endGap.y,endGap.z));
@@ -358,7 +368,13 @@ else if(fgPlaceHit){
   }
   if(here!=fgPlaceRoom){info=ivec3(fgPlaceMoves(here));list=info.xy;}
   ${save ? `int fgGleams=255;
-  if(fgPlaceK==6 && fgPlaceB.x<0.){
+  ${quality.lights ? `if(fgPlaceK==6 && fgPlaceB.x>=0. && fgPlaceB.y>0.){
+    int offset=here==fgPlaceRoom?0:1+here-(int(fgPlaceB.x)&127);
+    int page=int(fgPlaceB.y)+2*offset;
+    vec4 low=texelFetch(fgPlaceBook,ivec2(page%256,page/256),0);
+    vec3 high=texelFetch(fgPlaceBook,ivec2((page+1)%256,(page+1)/256),0).xyz;
+    if(all(greaterThanEqual(fgRoomP,low.xyz))&&all(lessThanEqual(fgRoomP,high)))fgGleams=int(low.w);
+  }else ` : ""}if(fgPlaceK==6 && fgPlaceB.x<0.){
     int bits=int(-fgPlaceB.x);
     vec3 extent=vec3((ivec3(bits)>>ivec3(8,13,18))&ivec3(31))*.125;
     // The same origin can turn under us or belong to a different mesh.
@@ -497,14 +513,49 @@ function setGleams({ book, index, at: table, hash }: Mood, b?: Blockout, fixed?:
     // Spare lane next to the moving casters. Loose things already fetch it.
     data[4 * roomCell(5, room) + 2] = k;
   });
+  const extra: number[] = [];
   for (const piece of book.pieces) {
     const entry = 4 * (table[2] + 2 * slotOf(piece.origin, ...hash));
-    const home = data[entry + 3]!;
-    if (!home || home > placeCapacity) continue; // no hash or spans rooms
+    const code = data[entry + 3]!, home = code & 127;
+    if (!home) continue;
+    const spanning = code > placeCapacity;
+    const extent = pieceExtent(data, entry, piece);
+    if (spanning || extent.some(n => n > 31)) {
+      if (quality.lights && (piece.deep ?? 0) <= 255) {
+        // Keep the original room search. Store the home bound first, then
+        // one for every possible result of the search (including gaps).
+        const first = code >> 7 & 127, end = code >> 14;
+        const start = extra.length / 4;
+        if (start >= 32768) continue;
+        let saves = false;
+        for (let i = first - 1; i < end; i++) {
+          const room = i < first ? home - 1 : i, r = book.rooms[room]!;
+          const lo = piece.min.map((v,k) => Math.fround(Math.max(v,r.min[k]!)));
+          const hi = piece.min.map((v,k) => Math.fround(Math.min(2*middle(piece,k)-v,r.max[k]!)));
+          const count = data[4*roomCell(5,room)+2]!;
+          const at = 4 * (wide * (1 + 2 * (room >> 4)) + 2 * gleams * (room & 15));
+          const mask = gleamMask(data,at,count,lo.map((v,k)=>(v+hi[k]!)/2),hi.map((v,k)=>(v-lo[k]!)/2));
+          saves ||= mask !== (1<<count)-1;
+          extra.push(...lo,mask,...hi,0);
+        }
+        if (saves) data[entry+7] = -(8388608 + start*256 + (piece.deep ?? 0));
+        else extra.length = start*4;
+      }
+      continue;
+    }
     const count = data[4 * roomCell(5, home - 1) + 2]!;
     if (!count) continue;
     const first = 4 * (wide * (1 + 2 * ((home - 1) >> 4)) + 2 * gleams * ((home - 1) & 15));
-    trimGleams(data, entry, piece, first, count);
+    trimGleams(data, entry, piece, first, count, extent);
+  }
+  if (extra.length) {
+    const start = table[2]+2*slots;
+    const pages = new Float32Array(4*wide*Math.ceil((start+extra.length/4)/wide));
+    pages.set(data);
+    pages.set(extra,4*start);
+    // Late-arriving lamps may replace an already uploaded, smaller book.
+    index.dispose();
+    index.image = { data: pages, width: wide, height: pages.length/(4*wide) };
   }
   index.needsUpdate = true;
 }
@@ -515,16 +566,18 @@ const middle = (p: PlaceBook["pieces"][number], k: number) => p.min[k]! + (k ===
 /** Prove zero over the entire box, independent of the eye, normals and
  * finish. Use the very same rounded bulbs and opening planes as the GPU.
  * A positive contribution below one display step can still round a pixel up. */
-function trimGleams(data: Float32Array, entry: number, p: PlaceBook["pieces"][number], first: number, count: number) {
-  const extent = p.min.map((lo, i) => {
+function pieceExtent(data: Float32Array, entry: number, p: PlaceBook["pieces"][number]) {
+  return p.min.map((lo, i) => {
     const center = data[entry + i]!;
     return Math.ceil(8 * Math.max(center - lo, 2 * middle(p, i) - lo - center));
   });
-  if (!extent.every(n => n > 0 && n <= 31) || (p.deep ?? 0) > 255) return;
+}
+export function gleamMask(data: Float32Array, first: number, count: number, center: number[], half: number[]) {
+  if (half.some(v => v < 0)) return 255;
   let mask = 0;
   for (let i = 0; i < count; i++) {
-    const at = first + 8 * i, distance = extent.map((_, j) => data[entry + j]! - data[at + j]!);
-    const nearest = distance.map((d,j) => Math.max(0, Math.abs(d) - extent[j]! / 8));
+    const at = first + 8 * i, distance = center.map((v, j) => v - data[at + j]!);
+    const nearest = distance.map((d,j) => Math.max(0, Math.abs(d) - half[j]!));
     // A millimeter of slack keeps the cutoff and grazing edges in the full loop.
     if (Math.hypot(...nearest) > data[at + 3]! + .001) continue;
     const path = -data[at + 7]!;
@@ -533,12 +586,17 @@ function trimGleams(data: Float32Array, entry: number, p: PlaceBook["pieces"][nu
       const q = 4 * ((path >> 4) + j);
       const least = distance.reduce((v, d, axis) => {
         const n = data[q + axis]!;
-        return v + n * d - Math.abs(n) * extent[axis]! / 8;
+        return v + n * d - Math.abs(n) * half[axis]!;
       }, 0);
       if (least > data[q + 3]! + .001) { blocked = true; break; }
     }
     if (!blocked) mask |= 1 << i;
   }
+  return mask;
+}
+function trimGleams(data: Float32Array, entry: number, p: PlaceBook["pieces"][number], first: number, count: number, extent: number[]) {
+  if (!extent.every(n => n > 0 && n <= 31) || (p.deep ?? 0) > 255) return;
+  const mask = gleamMask(data,first,count,Array.from(data.subarray(entry,entry+3)),extent.map(n=>n/8));
   if (mask === (1 << count) - 1) return;
   // Reuse the absent neighbor range for the mask. Three five-bit half
   // extents in eighths of a meter plus eight bits of depth fit in a float.
@@ -698,6 +756,7 @@ export class PlaceLight {
     if (!mood || mood === this.shown) return !!mood;
     const { book } = mood;
     this.shown = mood;
+    this.rowsValid=false;
     u.fgPlaceRows.value = mood.rows; u.fgPlaceBook.value = mood.index; u.fgPlaceWalls.value = mood.walls; u.fgPlacePieces.value = mood.pieces; u.fgPlaceSky.value = mood.sky;
     u.fgPlaceAt.value.set(...mood.at); u.fgPlaceHash.value.set(...mood.hash, 1);
     this.revision = -1; this.roofs = undefined;
@@ -797,24 +856,56 @@ export class PlaceLight {
   }
 
   /** The rooms' numbers as the walls' programs read them. Goes to the graphics chip only when one has changed. */
-  send() {
+  send(mode:"all"|"moving"|"steady"="all") {
     const book = this.shown?.index;
     if (!book) return;
     const u = this.uniforms, data = book.image.data as unknown as Float32Array, moves = u.fgPlaceMoves.value;
+    const banks = quality.lights && this.lows.length>placeRooms && this.canvas && this.uploaded.has(book);
+    const starts=this.starts, ends=this.ends;
+    if(banks){starts.fill(data.length);ends.fill(-1);}
     let first = data.length, last = -1;
     const put = (at: number, v: number) => {
       const n = Math.fround(v);
-      if (data[at] !== n) { data[at] = n; first = Math.min(first, at); last = Math.max(last, at); }
+      if (data[at] === n) return;
+      data[at] = n; first = Math.min(first, at); last = Math.max(last, at);
+      if(banks){
+        const bank=at>>11; // two 256-wide rows, RGBA
+        starts[bank]=Math.min(starts[bank]!,at);
+        ends[bank]=Math.max(ends[bank]!,at);
+      }
     };
-    [this.lows, this.highs, u.fgPlaceCells.value, u.fgPlaceFirst.value, u.fgPlaceLamp.value, undefined, u.fgPlaceBody.value, u.fgPlaceHalf.value, this.beside].forEach((list, row) => list?.forEach((v, i) => {
-      const at = 4 * roomCell(row, i);
-      put(at, v.x); put(at + 1, v.y); put(at + 2, v.z); put(at + 3, v.w);
-    }));
-    for (let i = 0; i < this.lows.length; i++) { const at = 4 * roomCell(5, i); put(at, moves[2 * i]!); put(at + 1, moves[2 * i + 1]!); }
+    const row=(kind:number, list:readonly T.Vector4[])=>{
+      for(let i=0;i<list.length;i++){
+        const at=4*roomCell(kind,i), v=list[i]!;
+        put(at,v.x);put(at+1,v.y);put(at+2,v.z);put(at+3,v.w);
+      }
+    };
+    if(mode==="all"){
+      row(0,this.lows);row(1,this.highs);row(2,u.fgPlaceCells.value);row(3,u.fgPlaceFirst.value);
+      row(8,this.beside);
+    }
+    // Flickering lamps are independent of caster motion. Their public
+    // vectors can also be edited directly by lampOf().
+    row(4,u.fgPlaceLamp.value);
+    if(mode!=="steady"){
+      row(6,u.fgPlaceBody.value);row(7,u.fgPlaceHalf.value);
+    }
+    if(mode!=="steady")for (let i = 0; i < this.lows.length; i++) { const at = 4 * roomCell(5, i); put(at, moves[2 * i]!); put(at + 1, moves[2 * i + 1]!); }
     if (last < 0) return;
     // Only one row per bank moves. Merge pending writes until Three consumes
     // them, rounding out to whole RGBA texels for texSubImage2D.
-    if (this.canvas && this.uploaded.has(book) && this.lows.length <= placeRooms) {
+    if(banks){
+      for(const range of book.updateRanges){
+        const bank=range.start>>11;
+        starts[bank]=Math.min(starts[bank]!,range.start);
+        ends[bank]=Math.max(ends[bank]!,range.start+range.count-1);
+      }
+      book.clearUpdateRanges();
+      for(let i=0;i<ends.length;i++)if(ends[i]!>=0){
+        const start=starts[i]!&~3;
+        book.addUpdateRange(start,(ends[i]!|3)+1-start);
+      }
+    }else if (this.canvas && this.uploaded.has(book) && this.lows.length <= placeRooms) {
       const pending = book.updateRanges[0];
       if (pending) {
         first = Math.min(first, pending.start);
@@ -824,10 +915,19 @@ export class PlaceLight {
       const start = first & ~3;
       book.addUpdateRange(start, (last | 3) + 1 - start);
     }
+    this.scanStats.updates++;
     book.needsUpdate = true;
   }
 
+  readonly scanStats={frames:0,ms:0,fixtureChecks:0,modelScans:0,roomScans:0,steady:0,updates:0};
+  private readonly starts=new Int32Array(placeCapacity/placeRooms);
+  private readonly ends=new Int32Array(placeCapacity/placeRooms);
   private readonly rowsNow: number[] = [];
+  private readonly modelRows: number[] = [];
+  private lastModels?:Workshop["models"];
+  private modelRevision?:number;
+  private readonly lastRows: number[] = [];
+  private rowsValid=false;
   private revision = -1;
   private roofs?: string;
   /** Outside the picture's rooms is the open air, as long as nobody has put up another roof since. */
@@ -838,8 +938,10 @@ export class PlaceLight {
     this.uniforms.fgPlaceHash.value.w = now === (this.roofs ??= now) ? 1 : 0;
   }
   /** Once a frame: what moves, room by room. Nothing here looks at where the visitor is. */
-  frame(b: Blockout, fx: Pick<Workshop, "fixtures" | "list" | "models">) {
+  frame(b: Blockout, fx: Pick<Workshop, "fixtures" | "list" | "models"> & Partial<Pick<Workshop,"lightCrates">>) {
     if (!this.shown) return;
+    const began=performance.now(), stats=this.scanStats;
+    stats.frames++;
     if (!this.shown.lampsSet && b.roomFixtures?.length) {
       // A late arrival can have uploaded a blank second line before the first frame.
       this.uploaded.delete(this.shown.index);
@@ -850,11 +952,39 @@ export class PlaceLight {
     this.outdoors(b);
     const u = this.uniforms, rows = this.rowsNow, { rooms } = this.shown.book;
     rows.length = 0;
-    for (const [id, m] of fx.fixtures) {
-      const site = fx.list[id];
+    const crate=(m:T.Object3D,id:number)=>{
+      stats.fixtureChecks++;
+      const site=fx.list[id];
       if (m.visible && site?.kind === "Crate" && !site.studioBody) rows.push(m.position.x, m.position.y, m.position.z, m.scale.x / 2, m.scale.y / 2, m.scale.z / 2, Math.cos(m.rotation.y), Math.sin(m.rotation.y));
+    };
+    if(quality.lights && fx.lightCrates){
+      for(const m of fx.lightCrates)crate(m,m.userData.crate);
+    }else for(const [id,m] of fx.fixtures)crate(m,id);
+    const models=fx.models;
+    if(quality.lights && models && models.roomCasterRevision!==undefined){
+      if(this.lastModels!==models || this.modelRevision!==models.roomCasterRevision){
+        this.modelRows.length=0;
+        models.roomCasters(this.modelRows,"moving");
+        this.lastModels=models;this.modelRevision=models.roomCasterRevision;
+        stats.modelScans++;
+      }
+      for(const v of this.modelRows)rows.push(v);
+    }else if(models){
+      models.roomCasters(rows,"moving");
+      stats.modelScans++;
     }
-    fx.models?.roomCasters(rows, "moving");
+    if(quality.lights){
+      const old=this.lastRows;
+      if(this.rowsValid && old.length===rows.length && rows.every((v,i)=>v===old[i])){
+        this.send("steady");
+        stats.steady++;stats.ms+=performance.now()-began;
+        return;
+      }
+      old.length=rows.length;
+      for(let i=0;i<rows.length;i++)old[i]=rows[i]!;
+      this.rowsValid=true;
+    }
+    stats.roomScans++;
     let n = 0;
     for (let i = 0; i < rooms.length; i++) {
       const r = rooms[i]!, from = n;
@@ -865,12 +995,14 @@ export class PlaceLight {
       }
       u.fgPlaceMoves.value[2 * i] = from; u.fgPlaceMoves.value[2 * i + 1] = n - from;
     }
-    this.send();
+    this.send(quality.lights ? "moving" : "all");
+    stats.ms+=performance.now()-began;
   }
   private drop(m?: Mood) { if (m) for (const map of [m.walls, m.pieces, m.sky, m.rows, m.index]) map.dispose(); }
   dispose() {
     this.watch(undefined);
     for (const m of this.moods.values()) this.drop(m);
+    this.lastModels=undefined;this.rowsValid=false;
     this.moods.clear(); this.shown = undefined; this.uniforms.fgPlaceOn.value = false;
     this.coming = false; this.live = 1; this.turned = 0;
   }

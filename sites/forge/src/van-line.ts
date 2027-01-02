@@ -1,6 +1,8 @@
 import * as T from "three";
 import type { LocalReflection } from "./local-reflection.js";
 import { Baked,readPack,type FieldPartyLevel } from "./vehicle-tour.js";
+import { quality } from "./quality-trials.js";
+import { nearVanBody } from "./model-detail.js";
 import { vanAssets } from "./van-assets.js";
 import { contact,fitContact } from "./van-contact.js";
 import { grainGLSL } from "./van-paint.js";
@@ -165,7 +167,7 @@ export class VanLine {
     if(!c.root.visible){c.level="hidden";return;}
     const card=!this.overview&&d>(last==="card"?34:38);
     const detailed=c.body&&d<((last==="near"||last==="middle")?vanDetailLimit:15);
-    const near=detailed&&d<(last==="near"?7:6);
+    const near=detailed&&nearVanBody(d,last==="near",quality.models);
     c.level=card?"card":near?"near":detailed?"middle":"far";
     c.far!.visible=c.level==="far";
     c.card!.visible=card;

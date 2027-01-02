@@ -4,13 +4,21 @@ import assert from "node:assert/strict";
 import {writeFileSync} from "node:fs";
 import {resolve} from "node:path";
 
-export async function measure(page,out,profile,hardware,build){
+export async function measure(page,out,profile,hardware,build,quality=null){
   const rows=[];
   const label=await page.evaluate(()=>{
     const row=window.__nswpTest.controls.view().sections.flatMap(s=>s.items).find(r=>r.id==="fg-x10-profile");
     return typeof row?.label==="function"?row.label():row?.label;
   });
   assert.ok(label?.includes(hardware.views[0].slice(2).join(" × ")),label);
+  if(quality){
+    assert.ok(label.includes("Engine · "+quality),label);
+    if(quality!=="reference"){
+      const scale=quality==="balanced"?.875:.75;
+      const target=hardware.views[0].slice(2).map(n=>Math.round(n*scale)).join(" × ");
+      assert.ok(label.includes(" · "+target+" · "), "The reduced pass did not run: "+label);
+    }
+  }
   console.log(label);
   await page.evaluate(()=>window.__forge.theForge().group.userData.x10Tour.host.begin());
   try{
@@ -31,9 +39,10 @@ export async function measure(page,out,profile,hardware,build){
       assert.ok(data.cpu>0&&data.draws>0&&data.fps>0);
       assert.ok(data.batch<=8*1024*1024);
       rows.push({spot,...data});
-      writeFileSync(resolve(out,"results.json"),JSON.stringify({profile,build,hardware,label,rows},null,2));
+      writeFileSync(resolve(out,"results.json"),JSON.stringify({profile,quality,build,hardware,label,rows},null,2));
     }
-    if(profile==="native" || profile==="full")assert.ok(rows.every(r=>!r.mask),"Full-size views must use exact slope rules");
+    if(quality==="balanced"||quality==="lean")assert.ok(rows.some(r=>r.mask),"Trial must exercise the distant masks");
+    else if(profile==="native" || profile==="full")assert.ok(rows.every(r=>!r.mask),"Full-size views must use exact slope rules");
     else assert.ok(rows.some(r=>r.mask),"Distant shader must be active");
   }finally{await page.evaluate(()=>window.__forge.theForge().group.userData.x10Tour.host.restore());}
 }

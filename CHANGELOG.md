@@ -4,6 +4,8 @@ Newest first. Version numbers are the spec's. Section numbers (§) are `spec.md`
 
 ## Next
 
+- **Forge rendering trials.** X10 offers reference, balanced and lean comparisons for the shared renderer. The benchmark measures app callback time, geometry per eye, attribute uploads and shot shadows. The headset menu updates only the canvas that changed. Saved worlds and default graphics stay unchanged. See [the comparison guide](sites/forge/quality-trials.md).
+
 - **Forge: a world in which characters talk opens, and they do** (world format 58). They stand, turn to each other and to the visitor, and each line is shown
   and spoken at the same time for everybody there. Writing such lines follows in a later release. Our worlds' kit has `others()`: where everybody else has their head.
 - **Forge: the oldest oaks, ferns and grass are drawn from the new plant library, in every world** (`old-plants.ts`), saved ones too. Their bytes, places and sizes stay.

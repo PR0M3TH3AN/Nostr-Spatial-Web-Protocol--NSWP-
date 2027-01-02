@@ -1,3 +1,5 @@
+import {streamBudget} from "./stream-budget.js";
+import {quality} from "./quality-trials.js";
 import { wristNumber } from "./precision-wrist.js";
 import { GripGuard, precision, worldTransform, keepWorldTarget } from "./ux-precision.js";
 import { Shadows } from "./coop-shadow.js";
@@ -550,6 +552,7 @@ export class Forge {
   /** Terrain detail is still on its way. */
   get settling(){return this.refining||this.widen;}
   updateDetail(head: {x:number;y:number;z:number},dt=0) {
+    if(quality.stream)streamBudget.frame(this.inXR && this.playing && this.ready && !this.view.active, this.renderer?.xr.getSession()?.frameRate || 72);
     this.group.worldToLocal(this.localEye.set(head.x,head.y,head.z));
     const table=this.view.active && this.camera;
     this.viewOnMap=!!table && this.editorEye.update(table,this.group,this.recipe().terrain.baseMm/1000,this.view.side/2,this.blockout.soil);
@@ -572,7 +575,7 @@ export class Forge {
     const terrainXR=this.inXR && this.playing;
     const targetLoad=terrainLoadFor(budget.level,terrainXR);
     // A stationary switch back to editing must restore the ordinary cuts.
-    if(targetLoad!==this.terrainLoad || (fullSizeCuts && terrainXR!==this.terrainXR)){
+    if(targetLoad!==this.terrainLoad || ((fullSizeCuts || quality.land>0) && terrainXR!==this.terrainXR)){
       this.terrainXR=terrainXR;
       this.terrainLoad=targetLoad;
       this.terrainSample.invalidate();
@@ -2037,7 +2040,7 @@ export class Forge {
       const part=material instanceof THREE.MeshStandardMaterial && fine?.studio(material);
       if(part)shade.programs.own(material,part);
     };
-    this.torch = new Flashlight(kit.scene, this.blockout.roomSun, this.group);
+    this.torch = new Flashlight(kit.scene, this.blockout.roomSun, this.group, this.blockout);
     this.torchEnds = wallAhead(this.blockout, this.group); this.torchStands = atLens(this.blockout, this.group, (ray, far) => this.fx?.models?.pick(ray, far)?.at.distanceTo(ray.origin)); torchSpot.find = spotAhead(this.blockout, this.group);
     new LooseThings(kit.scene,shade);
     cantDraw(this,text=>kit.controls.say(text),()=>kit.controls.add());

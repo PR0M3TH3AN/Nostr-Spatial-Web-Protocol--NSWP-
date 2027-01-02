@@ -11,6 +11,11 @@ const [dist, out] = process.argv.slice(2);
 // The local IWER device follows canvas size. Give it the requested size
 // and independently verify what was passed to the XRWebGLLayer constructor.
 const profile=process.argv[4]==="--pace"?process.argv[5]:null;
+const quality=process.argv[6]==="--quality"?process.argv[7]??"":null;
+if(quality!==null){
+  assert.equal(profile,"native","Measure the engine with full-size XR layers");
+  assert.ok(["reference","balanced","lean"].includes(quality),"Unknown engine preset");
+}
 const scale=profile===null?1:new Map([["full",1],["native",1],["72",.75],["fast",.6],["half",.5],["stress",.4]]).get(profile);
 assert.ok(scale,"--pace requires full, native, 72, fast, half or stress");
 const { build } = JSON.parse(readFileSync(resolve(dist, "x10/nswp-build.json")));
@@ -28,7 +33,7 @@ try {
   page.setDefaultTimeout(110000);
   page.on("pageerror", e=>errors.push(e.message));
   page.on("console", m=>{if(m.type()==="error" || /GL_INVALID|CONTEXT_LOST|shader error/i.test(m.text()))errors.push(m.text().slice(0,300));});
-  await page.goto(origin+"/x10/"+(process.argv[4]==="--bench"?"?costs=short":profile?"?pace="+profile:"")+(["--bench","--looks","--pixels"].includes(process.argv[4])?"#diagnostics":""));
+  await page.goto(origin+"/x10/"+(process.argv[4]==="--bench"?"?costs=short":profile?"?pace="+profile+(quality?"&quality="+quality:""):"")+(["--bench","--looks","--pixels"].includes(process.argv[4])?"#diagnostics":""));
   await page.waitForFunction(()=>window.__nswpTest?.state["forge-ready"] && window.__forge.theForge().group.userData.costs);
   if(profile)await page.evaluate(()=>{
     window.XRWebGLLayer=class extends XRWebGLLayer{
@@ -51,7 +56,7 @@ try {
     assert.equal(await page.evaluate(()=>window.layerScale),scale);
     assert.deepEqual(hardware.views,[[0,0,1680*scale,1760*scale],[1680*scale,0,1680*scale,1760*scale]]);
     if(process.argv[6]==="--pair") await (await import("./forge-x10-pair.mjs")).pair(page,out,profile,hardware,build,process.argv[7]);
-    else await (await import("./forge-x10-pace.mjs")).measure(page,out,profile,hardware,build);
+    else await (await import("./forge-x10-pace.mjs")).measure(page,out,profile,hardware,build,quality);
     assert.deepEqual(errors,[]);
   } else if(process.argv[4]==="--looks"){
     await (await import("./forge-x10-looks.mjs")).compareLooks(page,out);

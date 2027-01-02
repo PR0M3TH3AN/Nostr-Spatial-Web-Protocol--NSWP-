@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HeadsetClock, type CostPage } from "../src/room-costs.js";
-import { copyTime, focusSummary, summary, measureEngine, probeEngine, type EngineAPI } from "../src/x10-engine.js";
+import { copyTime, engineEntry, focusSummary, summary, measureEngine, probeEngine, type EngineAPI } from "../src/x10-engine.js";
 import { enginePiece, engineStep, type EnginePath, type EngineStep } from "../src/x10-engine-body.js";
 
 const reply = (level = 0, copyTrial = false, backendPath: EnginePath = "angle-gles") => ({
@@ -156,5 +156,36 @@ describe("X10 local sharp-center comparison", () => {
     expect(refused.why).toMatch(/refused/i);
     expect(refused.calls).toEqual([5]);
     expect((await visit(7,false,true)).why).toBe("Stopped.");
+  });
+});
+
+describe("X10 explicit local engine diagnostic",()=>{
+  it("allows a Chromium 159 BitBrowser without a legacy build tag only on the dedicated entry",()=>{
+    const ran={...head.ran,engineVersion:159,browserBuild:null};
+    const address={pathname:"/x10/",search:"?diagnostic=engine&pace=native&quality=reference",hash:"#diagnostics"};
+    expect(engineEntry(address,ran)).toBe("local");
+    for(const change of [{pathname:"/"},{hash:""},{search:""},{search:"?diagnostic=engine&diagnostic=engine"}])
+      expect(engineEntry({...address,...change},ran)).toBeUndefined();
+    expect(engineEntry({...address,search:""},{...ran,browserBuild:"2026-12-30-speed"})).toBe("legacy");
+    expect(engineEntry(address,{...ran,browser:"other"})).toBeUndefined();
+  });
+  it("requires repeat wins, actual driver confirmation, unchanged work and both copy directions",()=>{
+    const steps=[0,3,4,5,0,5,4,3,0,0,0,0,0].map((level,i)=>{
+      const alt=i===10||i===11;
+      return engineStep(i,reply(level,alt),{...turn,gpuMs:alt?25:level===3?22:30,readings:19},true);
+    });
+    const lines=()=>summary(steps).join(" ");
+    expect(lines()).toContain("8.00 ms faster both ways");
+    expect(lines()).toContain("Alternate copy setting");
+    for(const patch of [{foveationWhy:32768},{foveationDriver:0},{interrupted:1},{width:1500}]){
+      steps[7]=engineStep(7,{...reply(3),...patch},{...turn,gpuMs:22},true);
+      expect(lines()).not.toContain("faster both ways");
+    }
+    steps[7]=engineStep(7,reply(3),{...turn,gpuMs:22,draws:400},true);
+    expect(lines()).not.toContain("faster both ways");
+    steps[11]=engineStep(11,reply(0,true),{...turn,gpuMs:30,readings:19},true);
+    expect(lines()).not.toContain("Alternate copy setting");
+    steps[11]=steps[9]!;
+    expect(lines()).toContain("could not be confirmed");
   });
 });

@@ -201,6 +201,18 @@ export class OutsideView{
     }else if(age)this.put(p);
     return p.hidden;
   }
+  private readonly volumes=new WeakMap<T.Box3,Proof>();
+  // Immutable, room-clipped hull in model space. The same route proof
+  // and its stereo margin apply from the yard as for a single instance.
+  omitVolume(bounds:T.Box3){
+    if(bounds.isEmpty())return false;
+    let proof=this.volumes.get(bounds);
+    if(!proof){
+      const padded=bounds.clone().expandByScalar(.02);
+      this.volumes.set(bounds,proof={...unknown(),bounds:padded,copies:[{bounds:padded,next:0}]});
+    }
+    return this.stands(proof);
+  }
   omit(m:ViewInstances){
     if(!m.count||m.count>64||m.geometry.morphAttributes.position?.length||m.geometry.hasAttribute("forgeFlex")||m.children.length||!m.frustumCulled)return false;
     let a=this.known.get(m);
