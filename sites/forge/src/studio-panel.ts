@@ -60,7 +60,7 @@ const groups = [
   ["Paint & finish", /^import-(paint|color-|radius|brass|iron|porcelain)/],
   ["View", /^(zoom|orbit|recenter|import-orbit)$/],
   ["Placement", /^(physics|place|turn|scale|recall|remove-last|version)$/],
-  ["Hand grip", /^(held|handle|grip)$/],
+  ["Hand grip", /^(held|handle|grip|action-.+)$/],
   ["Account", /^(private|open|sync)$/],
   ["Import GLB", /^(import|import-files|example-tidekeeper)$/],
   ["Files", /^(import-(name|private|download|review|publish|cancel|keep|close)|title|terms|save|load|export|glb-note|cost|name|public|review|cancel)$/],

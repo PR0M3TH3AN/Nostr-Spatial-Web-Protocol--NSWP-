@@ -35,3 +35,11 @@ One presenter owns the rig. Call `dispose()` when retiring it. With the shared w
 ## Measure on the headset
 
 Keep the same device, scene, pose and graphics settings. Warm each view first, then compare hands off and on in both orders. Check far hands, one guide, both guides, two grips, a moving part, release, tracking loss, menu and return. Record frame intervals, frames missed, draw calls and triangles. At 72 Hz the whole world has 13.89 ms per frame. A laptop trial can check draw counts and behavior. Headset timing and comfort require the device.
+
+## Author and check a moving contact
+
+In Forge Studio choose a part such as the starter lantern's reflector. Expand **Hold in the hand**, enable handheld placement and choose **Preview open cover**. Scrub the phase, adjust the lip contact, swap leading hands or mute cover motion and contact separately. Measure the fit, then end the preview. The preview uses a copy. It does not write animation or calibration data into the model.
+
+In the Characters panel choose **Glove fit & calibration** in a build with `--characters`. Adjust a wrist or latch in millimetres, scrub the scanner and choose **Check 48 fits**. The report compares three looks, two sides, desk or floating mode and four fixtures. Click a row to revisit it. Offsets are temporary. A floating primary simulates the hand pose. Use the XR trial to check actual off-hand capture.
+
+The reusable action is `openCover(node, progress, localPoint)`. Sample it after moving the hinge, set `held.contact` to the result and pass the held item to the presenter. Measure on demand with `handFit(hands.object, held)`. The pinch error measures the midpoint of the two fingertip markers. Individual fingertip distances and optional housing boxes help check for clipping. A zero midpoint error alone says nothing about mesh penetration.

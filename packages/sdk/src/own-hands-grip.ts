@@ -2,6 +2,7 @@
  * pinch on a moving part. No ownership decisions or animation clock here. */
 import * as THREE from "three";
 import { HELD_CLOSED } from "@nswp/core";
+import { validContact, OPEN_COVER } from "./hand-contact.js";
 import { eased } from "./own-hands-move.js";
 import { jointsOf, mirrored } from "./own-hands-pose.js";
 
@@ -78,7 +79,7 @@ export function gripFit(rest: ReadonlyMap<string, THREE.Matrix4>) {
   const handle = new THREE.Matrix4().makeRotationZ(-Math.PI / 2).multiply(toWrist);
   const latch = handle.clone().setPosition(pinchAt.clone().applyMatrix4(handle).negate().add(new THREE.Vector3().setFromMatrixPosition(handle)));
   const target = new THREE.Matrix4(), base = new THREE.Matrix4(), anchor = new THREE.Matrix4();
-  const x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3();
+  const p = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3();
   const q = new THREE.Quaternion(), to = new THREE.Quaternion();
   const fingers = RELAXED.slice();
   function align(g: OwnGrip, left: boolean, leadingLeft: boolean, out: THREE.Matrix4) {
@@ -102,22 +103,13 @@ export function gripFit(rest: ReadonlyMap<string, THREE.Matrix4>) {
   /** Return the active phase or zero for an invalid, hidden or stale binding. */
   function read(model: THREE.Object3D, contact?: MovingContact): number {
     const t = unit(contact?.progress);
-    if (!contact || !contact.node || t <= 0 || t >= 1 || !finite(contact.at)) return 0;
-    if (validTurn(contact.turn)) anchor.makeRotationFromQuaternion(q.fromArray(contact.turn!).normalize());
-    else anchor.identity();
-    anchor.setPosition(x.fromArray(contact.at));
-    for (let node: THREE.Object3D | null = contact.node; node !== model; node = node.parent) {
-      if (!node?.visible) return 0;
-      if (node.matrixAutoUpdate) node.updateMatrix();
-      anchor.premultiply(node.matrix);
-    }
-    if (!anchor.elements.every(Number.isFinite) || anchor.determinant() <= 1e-12) return 0;
+    if (!contact || t <= 0 || t >= 1 || !validContact(model, contact, anchor)) return 0;
     // The part may have a unit conversion or a non-uniform mesh scale.
     // Carry its point and axes only; a glove never changes size with it.
     x.setFromMatrixColumn(anchor, 0).normalize();
     y.setFromMatrixColumn(anchor, 1).projectOnPlane(x).normalize();
     z.crossVectors(x, y);
-    const p = new THREE.Vector3().setFromMatrixPosition(anchor);
+    p.setFromMatrixPosition(anchor);
     anchor.makeBasis(x, y, z).setPosition(p);
     return t;
   }
@@ -137,8 +129,8 @@ export function gripFit(rest: ReadonlyMap<string, THREE.Matrix4>) {
         wrist.copy(target).setPosition(left ? -.24 : .24, -.45, .1);
         mix(RELAXED, RELAXED, 0, out);
       }
-      const reach = eased(unit(Math.min(t / .4, (1 - t) / .2)));
-      const pinch = eased(unit(Math.min((t - .2) / .2, (1 - t) / .12)));
+      const reach = eased(unit(Math.min(t / OPEN_COVER.follow, (1 - t) / (1 - OPEN_COVER.release))));
+      const pinch = eased(unit(Math.min((t - OPEN_COVER.engage) / (OPEN_COVER.follow - OPEN_COVER.engage), (1 - t) / .12)));
       x.setFromMatrixPosition(wrist).lerp(y.setFromMatrixPosition(target), reach);
       x.x += (left ? -1 : 1) * .08 * 4 * reach * (1 - reach);
       q.setFromRotationMatrix(wrist).slerp(to.setFromRotationMatrix(target), reach);
@@ -161,7 +153,7 @@ export function gripFit(rest: ReadonlyMap<string, THREE.Matrix4>) {
         x.copy(pinchAt);
         if (left) x.x *= -1;
         const distance = x.applyMatrix4(wrist).distanceTo(y.setFromMatrixPosition(anchor));
-        const k = eased(unit((.075 - distance) / .03)) * eased(unit(Math.min((t - .2) / .2, (1 - t) / .12)));
+        const k = eased(unit((.075 - distance) / .03)) * eased(unit(Math.min((t - OPEN_COVER.engage) / (OPEN_COVER.follow - OPEN_COVER.engage), (1 - t) / .12)));
         mix(out, POSES.pinch, k, out, 0, 4);
         mix(out, POSES.pinch, k, out, 16);
       } else if (validGrip(support)) {

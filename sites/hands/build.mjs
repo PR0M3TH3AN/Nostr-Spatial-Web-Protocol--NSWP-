@@ -11,6 +11,7 @@ await build({
   absWorkingDir: here, entryPoints: ["src/main.ts"], bundle: true,
   platform: "browser", format: "esm", target: "es2022", outfile: join(out, "room.js"),
 });
+for (const f of ["mark.svg","mark-tile-180.png"]) cpSync(join(here,"../../packages/sdk/assets/mark",f),join(out,f));
 for (const f of ["index.html", "room.css"]) cpSync(join(here, f), join(out, f));
 for (const [from, to] of [["own-hands", "gloves"], ["hands", "controllers"]]) {
   cpSync(join(here, "../../packages/sdk/assets", from), join(out, to), { recursive: true });

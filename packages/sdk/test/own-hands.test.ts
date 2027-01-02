@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createOwnHands, OWN_HANDS_LAYER, type HeldByMe } from "../src/own-hands.js";
 import { HOLDS } from "../src/own-hands-fits.js";
+import { openCover, handWrist, handFit } from "../src/hand-contact.js";
 /** A file without its pictures: Node has nothing to open them with. */
 const load = async (name: string): Promise<THREE.Object3D> => {
   const b = readFileSync(new URL(`../assets/own-hands/${name}.glb`, import.meta.url));
@@ -253,4 +254,52 @@ describe("local reusable grips", () => {
     expect(hands.object.children).toHaveLength(0);
     expect(hands.object.parent).toBeNull();
   });
+});
+
+it("measures the posed rig in item millimetres, including wrist edits, and never reports released contact errors", async () => {
+  const h = held(), hands = createOwnHands(h.camera, { at: "", load });
+  const latch = new THREE.Group();
+  latch.name = "Lid";
+  latch.position.set(.03,.19,.08);
+  h.model.add(latch);
+  h.camera.scale.setScalar(3);
+  h.grips = [{ at: [.02,.076,.048], palm: [-1,0,0], fingers: [0,0,-1] }];
+  for (const look of ["work","bare","bulky"] as const) {
+    await hands.wear(look);
+    for (const side of ["left","right"] as const) {
+      h.side = side;
+      h.contact = openCover(latch, .55);
+      hands.place(h);
+      await vi.waitFor(() => expect(hands.shown).toBe(true));
+      const initial = handFit(hands.object, h, [new THREE.Box3().setFromCenterAndSize(latch.position, new THREE.Vector3(.04,.04,.04))]);
+      expect(initial).toMatchObject({ side, phase: "follow", active: "Lid", fallback: false, proxyIntersection: true });
+      expect(initial.palmMm).toBeCloseTo(0);
+      expect(initial.padMm).toBeCloseTo(0);
+      expect(initial.thumbMm).toBeGreaterThan(5);
+      expect(initial.indexMm).toBeGreaterThan(5);
+      const main = handWrist(hands.object, side)!;
+      const other = handWrist(hands.object, side === "left" ? "right" : "left")!;
+      main.matrix.elements[12]! += .012;
+      other.matrix.elements[13]! -= .007;
+      const measured = handFit(hands.object, h);
+      expect(measured.palmMm).toBeCloseTo(12);
+      expect(measured.padMm).toBeCloseTo(7);
+      // A misplaced distal bone must change the report even if the wrist stays put.
+      other.getObjectByName("index-finger-phalanx-distal")!.matrix.elements[14]! += .024;
+      expect(handFit(hands.object, h).padMm).toBeGreaterThan(10);
+      for (const [t, phase] of [[0, "idle"], [.1, "prepare"], [.2, "engage"], [.8, "return"], [1,"idle"]] as const) {
+        h.contact = openCover(latch, t);
+        hands.place(h);
+        expect(handFit(hands.object,h)).toMatchObject({ phase, padMm: null, thumbMm: null, indexMm: null });
+      }
+      h.contact = openCover(new THREE.Group(), .55);
+      hands.place(h);
+      expect(handFit(hands.object,h)).toMatchObject({ fallback: true, padMm: null });
+      h.contact = undefined;
+      hands.place(h);
+      expect(handFit(hands.object,h)).toMatchObject({ phase: "idle", active: null, fallback: false });
+    }
+  }
+  hands.dispose();
+  expect(handFit(hands.object,h)).toMatchObject({ fallback: true, palmMm: null });
 });

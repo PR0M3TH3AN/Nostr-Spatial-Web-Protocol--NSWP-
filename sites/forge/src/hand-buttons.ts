@@ -178,9 +178,16 @@ export class HandButtons {
       const now = o[hand], model = now.grip ? heldModelOn(now.grip as never) : null, down = now.buttons;
       const on = (i: number) => !!down?.[i]?.touched || !!down?.[i]?.pressed;
       const thumb: ControllerPart | undefined = on(4) ? "lower" : on(5) ? "upper" : on(3) ? "stick" : undefined;
+      // Show the existing dispatch table only on a readable controller.
+      // A hidden or occupied guide must never leave an orphan set of labels.
+      const guide = this.kit.playerHands;
+      if (guide?.enabled && !guide.labels(hand)) {
+        this.names[hand].hide();
+        continue;
+      }
       this.names[hand].update(dt, {
         held: model && !model.closed && wears !== hand ? model.group : null, camera, thumb,
-        lines: now.onMenu ? NONE : this.shown[hand], setting: this.setting, newcomer: this.time < NEW_FOR,
+        lines: now.onMenu ? NONE : this.shown[hand], setting: guide?.enabled ? "always" : this.setting, newcomer: this.time < NEW_FOR,
         holding: !!down?.[0]?.pressed || !!down?.[1]?.pressed,
       });
     }

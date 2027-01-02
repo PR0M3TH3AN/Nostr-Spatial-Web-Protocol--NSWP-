@@ -1,6 +1,6 @@
 import * as T from "three";
 import { createPresence, createXrInput, type OwnHold } from "nswp-sdk/three";
-import { createPlayerHands, HELD_HOLD_SHOULDER, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldByMe } from "nswp-sdk/own-hands";
+import { createPlayerHands, handFit, openCover, HELD_HOLD_SHOULDER, HELD_HOLD_TOUCH, heldSize, placeInView, type HeldByMe } from "nswp-sdk/own-hands";
 import { lamp, scanner, rifle, type Tool, type ToolId } from "./tools";
 import { art, decal } from "./paint";
 import { workshop } from "./workshop";
@@ -284,7 +284,7 @@ function snapshot(){
   const grip=hands.actions.grip(other());
   const distance=vr()&&anchor&&grip?anchor.getWorldPosition(new T.Vector3()).distanceTo(grip.getWorldPosition(new T.Vector3())):null;
   return {
-    ready,frame,look,worn:hands.look,enabled:hands.enabled,sleeves:hands.sleeves,tool:item.id,instance:item.model.uuid,side:hold.side,
+    fit:handFit(hands.object,held),ready,frame,look,worn:hands.look,enabled:hands.enabled,sleeves:hands.sleeves,tool:item.id,instance:item.model.uuid,side:hold.side,
     aim,action,open,progress:motion?.progress??null,light:item.light?.intensity??0,help:hands.help,
     role:{left:role("left"),right:role("right")},visible:{left:hands.visible("left"),right:hands.visible("right")},
     labels:{left:hands.labels("left"),right:hands.labels("right")},
@@ -306,6 +306,7 @@ function diagnose(){
     s.tool+" · "+s.instance.slice(0,8)+" · "+s.writer,
     "L "+s.role.left+"   R "+s.role.right+"   "+s.anchor,
     "Grip gap "+(s.gapMm===null?"n/a":s.gapMm+" mm")+"   Guide "+s.help,
+    "Palm "+(s.fit.palmMm?.toFixed(1)??"—")+" mm   Pinch "+(s.fit.padMm?.toFixed(1)??"—")+" mm",
     "Local · "+(s.enabled?names[look]:"baseline")+"   Action "+s.action,
     "p50 / 95 / 99 · "+s.samples+" frames",
     s.p50+" / "+s.p95+" / "+s.p99+" ms",
@@ -337,8 +338,7 @@ renderer.setAnimationLoop(now=>{
   held.support=vr()?hands.actions.role(other())==="support":support;
   // Resolve the live capture after Presence has handled this frame's squeeze.
   if(motion&&(!vr()||hands.actions.role(other())==="contact")){
-    held.contact??={node:item.moving!,at:[0,0,0],progress:motion.progress};
-    held.contact.progress=motion.progress;
+    held.contact=openCover(item.moving!,motion.progress);
   }else held.contact=undefined;
   hands.finger(aim||pull>0?1:0);pull=Math.max(0,pull-dt);
   hands.present(item.model.visible?held:null,dt,frame);

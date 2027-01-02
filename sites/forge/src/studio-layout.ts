@@ -64,7 +64,7 @@ const folds: [key: string, title: string, rows: RegExp][] = [
   ["transform", "Transform", /^(adjust-|pick-grid$|mesh-(at-|grid$|turn$|scale$))/],
   ["finish", "Finish", /^(pick-finish|surface-)/],
   ["repeat", "Repeat", /^group-repeat-/],
-  ["grip", "Hold in the hand", /^(held|handle|grip)$/],
+  ["grip", "Hold in the hand", /^(held|handle|grip|action-.+)$/],
   ["world", "In the world", /^(physics|scale|turn|pick-version|recall|remove-last)$/],
   ["share", "Notes on saving", /^(private|review|cost|glb-note|terms)$/],
 ];

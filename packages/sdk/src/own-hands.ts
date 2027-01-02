@@ -10,6 +10,7 @@ import { takesItemLight } from "./item-light.js";
 import { ELBOWS, WORN } from "./own-hands-fits.js";
 import { along, armThatFollows, eased, FEEL, fingerOf, opened, partsOf, tapped, wayOf, type Parts, type Place } from "./own-hands-move.js";
 import { armOf, between, CHAIN, HAND_LOOKS, sleeveOf, holdFor, jointsOf, lifted, loosened, mirrored, through, wristOf, type HandLook, type HandPose, type ItemHold, type LookHold } from "./own-hands-pose.js";
+import { registerLandmarks } from "./hand-contact.js";
 import { gripFit, unit, validGrip, type FreeGrip, type MovingContact, type OwnGrip } from "./own-hands-grip.js";
 export type { FreeGrip, MovingContact, OwnGrip, HandLook };
 type Side = "right" | "left";
@@ -289,6 +290,7 @@ export function createOwnHands(camera: THREE.PerspectiveCamera, o: OwnHandsOptio
       })) throw new Error("Incomplete hand calibration");
       const old = hands;
       hands = { look: next, rest, fit: gripFit(rest), ...pair(glove) };
+      for (const side of SIDES) registerLandmarks(hands[side].root, side, rest);
       glove = undefined;
       if (old) release(old);
       else holdUntilWarm(object, { withinMs: WARM.handsWithinMs });
