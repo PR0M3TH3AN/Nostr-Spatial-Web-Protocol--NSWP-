@@ -140,7 +140,7 @@ export class EffectsTest {
         }))};
         const subject={
           lend(){},ready:()=>room.ready() && (mode!=="flash" || f.torch.prepared),
-          inPlace:()=>mode!=="broken" || hit,
+          inPlace:()=>!run?.countingFrames || mode!=="broken" || hit,
           measuringEvent:(name:Mode)=>name==="broken"||name==="flash"||name==="flame",
           away:(name:Mode|"full")=>{
             reset();mode=name;next=0;puffs=0;hit=false;seed=0;

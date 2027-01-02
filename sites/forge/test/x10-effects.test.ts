@@ -16,3 +16,20 @@ it("compares lighting to the same flame and honors reduced motion",()=>{
   expect(effectLines(turns)).toContain("Breaking glass · +8.0 ms · worst 56 vs 40 ms");
   expect(effectLines(turns.filter(t=>t.name==="flash"))).toEqual([]);
 });
+
+import {MeasuredRun,type CostPage} from "../src/room-costs.js";
+it("counts the first event stall and the new program instead of timing a later retry",async()=>{
+  let frame:Parameters<CostPage["listen"]>[0],programs=2;
+  const page:CostPage={listen:fn=>{frame=fn;},hold(){},inXR:()=>false,picture:()=>"same",seen:()=>true,
+    programs:()=>programs,graphics:()=>null,load:()=>undefined,interruptions:()=>0};
+  const test=new MeasuredRun<"burst">({ready:()=>true,inPlace:()=>true,lend(){},away(){},measuringEvent:name=>name==="burst"},
+    page,["burst"],()=>{},{settleMs:1,countMs:100,warmMs:1},()=>["full"],true);
+  const done=test.start();
+  for(let n=0;n<20&&!test.countingFrames;n++)frame!(10*n,10,100,3);
+  expect(test.countingFrames).toBe(true);
+  programs=5;frame!(620,10,100,3);
+  const results=await done;
+  expect(results.turns).toHaveLength(1);
+  expect(results.turns[0]!.longestMs).toBeGreaterThan(400);
+  expect(results.turns[0]!.programs).toBe(5);
+});
