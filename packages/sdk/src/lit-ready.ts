@@ -37,7 +37,7 @@ export interface LitReady<Kind extends string> {
   has(kind: Kind): boolean;
   /** Prioritize a late model or a normally hidden effect over the scene scan. */
   prime(mesh: THREE.Mesh, kind: Kind): void;
-  primeStep(renderer: THREE.WebGLRenderer, camera: THREE.Camera): boolean;
+  primeStep(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void;
   /**
    * A little more of it: call once a picture, inside the scene's own `onBeforeRender` or right before it is drawn. Of several kinds the
    * first that isn't ready goes first, and once all are, each is looked at again when something new was drawn. While a light shines,
@@ -253,15 +253,6 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
         if (program && !made.has(program)) list.set(material.uuid + way, m);
       }
     });
-    for (const [way, [mesh, own]] of depths) {
-      // As they are now: while the light shines, one of them may throw a shadow that throws none yet.
-      const plain = shining().map((l) => (l.castShadow ? double(l) : (Object.create(l, { castShadow: { value: false } }) as THREE.Light)));
-      drawn.add(way);
-      lit(kind, () => {
-        try { rehearse(renderer, mesh, plain, own); } catch { /* made with the first light then, as without this */ }
-      });
-      yield;
-    }
     const programs = owed.get(kind) ?? new Map<Program, Drawn>();
     owed.set(kind, programs);
     // Many materials share a program. One that finds its own made already costs next to nothing, and doesn't wait for a picture.
@@ -282,6 +273,17 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
       if (had !== undefined && count() === had && performance.now() - from < SHARE_MS) continue;
       yield;
       from = performance.now();
+    }
+    // Start the expensive colour programs first. The GPU can finish
+    // linking them while the depth variants are rehearsed.
+    for (const [way, [mesh, own]] of depths) {
+      // As they are now: while the light shines, one of them may throw a shadow that throws none yet.
+      const plain = shining().map((l) => (l.castShadow ? double(l) : (Object.create(l, { castShadow: { value: false } }) as THREE.Light)));
+      drawn.add(way);
+      lit(kind, () => {
+        try { rehearse(renderer, mesh, plain, own); } catch { /* made with the first light then, as without this */ }
+      });
+      yield;
     }
     const draw = (...meshes: Drawn[]): void => lit(kind, () => {
       try { touch(renderer, meshes); } catch { /* as above */ }
@@ -323,7 +325,7 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
           const program = programOf(renderer, m);
           if (program) linking.add(program);
         }
-        return true;
+        return;
       }
       for (const program of linking) {
         try {
@@ -331,9 +333,8 @@ export function createLitReady<Kind extends string>(scene: THREE.Scene, lit: (ki
           program.getUniforms?.();
         } catch { /* disposed while linking */ }
         linking.delete(program);
-        return true;
+        return;
       }
-      return false;
     },
     has: (kind) => done.has(kind),
     step(renderer, camera, asked) {
