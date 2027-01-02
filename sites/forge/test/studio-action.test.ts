@@ -107,6 +107,7 @@ it("keeps the authored target through a glove swap and releases at every phase",
     press("action-phase", String(phase));
     const item = camera.getObjectByName("forge-studio-open-cover")!;
     if (phase === 55) {
+      await vi.waitFor(() => expect(hands.shown).toBe(true));
       const lip = item.getObjectByName("cover-lip-" + bench.draft.part.id)!;
       const before = lip.getWorldPosition(new T.Vector3());
       await hands.wear("bulky");
