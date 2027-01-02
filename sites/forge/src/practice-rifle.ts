@@ -70,8 +70,7 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
   const home=()=>{
     f.group.add(gun);
     gun.rotation.set(0,181*Math.PI/180,-Math.PI/2,"YXZ");
-    gun.position.set(6.49,.76,6.21).add(new T.Vector3(0,-.1375,-.055).applyQuaternion(gun.quaternion));
-    gun.position.y=.809;
+    gun.position.set(6.49,.809,6.21).add(new T.Vector3(0,-.1375,-.055).applyQuaternion(gun.quaternion));
     desk=false;
     f.torch.primeFlash=false;
     f.torch.clearFlash();
@@ -103,7 +102,6 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
     may:()=>available() && !desk && hand<0 && !f.blockout.obstructed(f.localEye,gun.position) ? true : "",
     onGrab(slot) {
       hand=slot;
-      f.torch.primeFlash=true;
       const controller=renderer.xr.getController(slot);
       controller.add(gun);
       gun.position.set(0,-.086,-.168);
@@ -128,7 +126,6 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
       const hit=ray.intersectObject(gun,true)[0];
       if(!hit || hit.distance>3 || f.blockout.obstructed(f.localEye,gun.position))return;
       desk=true;
-      f.torch.primeFlash=true;
       camera.add(gun);
       gun.position.set(.155,-.26,-.2);
       gun.rotation.set(0,.06,0);
@@ -148,6 +145,10 @@ export function practiceRifle(kit:WorldKit,f:Forge,file:string) {
     parts.dispose();
   },{once:true});
   return ()=>{
+    // The torch prepares one shader at a time. Begin on approach so
+    // even the first press can borrow its shadow tile. Never warm on a tour.
+    f.torch.primeFlash=available() && f.fx.display.flashLight && kit.controls.theme.motion &&
+      (desk || hand>=0 || f.localEye.distanceToSquared(gun.position)<25);
     if(hand>=0 && (!available() || !renderer.xr.isPresenting))kit.letGo(gun);
     if(desk && (!available() || renderer.xr.isPresenting))home();
   };
